@@ -14,6 +14,7 @@
 
 mod dock;
 mod media;
+mod packs;
 mod peek;
 mod system;
 
@@ -211,6 +212,8 @@ enum UserEvent {
     DockGithub(String),
     /// A agenda baixada (ou o motivo de não ter vindo), para todas as Docks.
     DockAgenda(String),
+    /// Ícones de um pacote, em JSON, para todas as Docks.
+    DockPack(String),
     /// O que está tocando (JSON já conferido), para o widget de mídia.
     Media(String),
     /// Medida nova do sistema: janelas abertas, processador, bateria…
@@ -882,6 +885,11 @@ fn main() {
                 }
                 _ => {}
             },
+            Event::UserEvent(UserEvent::DockPack(json)) => {
+                for d in &docks {
+                    let _ = d.view.evaluate_script(&format!("Dock.packIcons({json})"));
+                }
+            }
             Event::UserEvent(UserEvent::DockAgenda(json)) => {
                 for d in &docks {
                     let _ = d.view.evaluate_script(&format!("Dock.agenda({json})"));
@@ -915,6 +923,24 @@ fn main() {
                             system::press("tray");
                             tray_until = Some(Instant::now() + Duration::from_secs(10));
                         }
+                    }
+                    "packs" => {
+                        let list = serde_json::json!(packs::list(&data_dir().join("icones")));
+                        if let Some(d) = docks.get(i) {
+                            let _ = d.view.evaluate_script(&format!("Dock.packs({list})"));
+                        }
+                    }
+                    "pack" => {
+                        let (name, p) = (arg.to_string(), proxy.clone());
+                        std::thread::spawn(move || {
+                            let icons = packs::load(&data_dir().join("icones"), &name);
+                            let _ = p.send_event(UserEvent::DockPack(serde_json::json!({"name": name, "icons": icons}).to_string()));
+                        });
+                    }
+                    "packdir" => {
+                        let dir = data_dir().join("icones");
+                        let _ = std::fs::create_dir_all(&dir);
+                        system::open_path(&dir.to_string_lossy());
                     }
                     "agenda" => {
                         let (url, p) = (arg.to_string(), proxy.clone());

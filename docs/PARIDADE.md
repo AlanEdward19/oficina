@@ -161,7 +161,7 @@ A Dock do Mac (`app/Sources/Oficina/Dock.swift`) tem a própria lista de pendên
 | Bandeja (rede, som, bateria) | 🟡 widget Ajustes rápidos abre os do Windows e mostra a bateria; widget Bandeja traz a barra do Windows por um instante, já na bandeja. Os ícones não aparecem dentro da própria Dock |
 | Prévia das janelas ao passar o mouse | 🟡 miniaturas vivas do próprio Windows (DWM), clique traz a janela e o botão do meio fecha; sem ler títulos. Falta conferir num Windows de verdade |
 | Dock à esquerda, à direita ou em cima | ✅ embaixo, em cima, à esquerda ou à direita, com auto-ocultar na borda escolhida; de lado, os ícones encolhem até a barra caber na tela |
-| Pacotes de ícones e IconStudio | 🟡 estilos Original, Placas, Mono e Na cor dela (tinge tudo com a cor da Faísca); ícone próprio por app, com letras e cor ou uma imagem sua. Faltam pacotes para baixar |
+| Pacotes de ícones e IconStudio | ✅ estilos Original, Placas, Mono e Na cor dela (tinge tudo com a cor da Faísca); ícone próprio por app, com letras e cor ou uma imagem sua; pacotes de ícones numa pasta (PNG, SVG, WebP, JPG ou ICO com o nome do app), baixados ou feitos à mão |
 | Tema por ambiente | ✅ cada ambiente pode ter o próprio tema, ou seguir o da Dock |
 
 ### Temas

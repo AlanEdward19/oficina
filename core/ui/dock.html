@@ -271,6 +271,9 @@
   .seg { display: flex; gap: 14px; }
   .seg button.on { color: var(--ink); font-weight: 600; text-decoration: underline; text-decoration-color: var(--tint); text-decoration-thickness: 2px; text-underline-offset: 5px; }
   .setrow { display: grid; grid-template-columns: 140px 1fr; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--line); gap: 12px; }
+  .setrow.packrow { grid-template-columns: 140px 1fr auto; }
+  .panel button.link { color: var(--tint); font-size: 12px; white-space: nowrap; }
+  .panel button.link:hover { text-decoration: underline; }
   .setrow:last-child { border-bottom: 0; }
   .setrow > span:first-child { font-weight: 500; }
   input[type=range] { width: 100%; accent-color: var(--tint); }
@@ -618,10 +621,20 @@ function drink(delta) {
 }
 const compact = n => n >= 1e6 ? (n / 1e6).toFixed(1).replace(".", ",") + "M" : n >= 1e3 ? Math.round(n / 1e3) + "k" : String(n);
 
+/// Chave do pacote de ícones: só letras e números, minúsculas (igual ao Rust).
+const packKey = s => (s || "").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+function packIcon(a) {
+  const p = S.pack;
+  if (!p || p.name !== look().iconpack) return null;
+  const stem = (a.path || "").split(/[\\/]/).pop().replace(/\.[^.]*$/, "");
+  return p.icons[packKey(stem)] || p.icons[packKey(a.name)] || null;
+}
 function appFace(a) {
   const own = (look().icons || {})[a.path];
   if (own && own.img) return `<img src="${own.img}" alt="">`;
   if (own && own.letters) return iconSvg(own.letters, own.g);
+  const packed = packIcon(a);
+  if (packed) return `<img src="${packed}" alt="">`;
   const url = S.icons[a.path];
   if (url) return `<img src="${url}" alt="">`;
   const h = hue(a.name || "?");
@@ -637,6 +650,7 @@ function render() {
   document.documentElement.classList.toggle("right", sd === "right");
   document.documentElement.classList.toggle("top", onTop());
   S.size = lk.size;
+  if (lk.iconpack && S.packAsked !== lk.iconpack) { S.packAsked = lk.iconpack; ipc("pack:" + lk.iconpack); }
   const root = document.documentElement.style;
   root.setProperty("--s", S.size + "px");
   // Ajustes por cima do tema: cantos, cor da barra e contorno.
@@ -987,6 +1001,7 @@ function settingsPanel(tab = "aparencia") {
   const head = `<h2>Dock</h2><div class="tabs">${tabs.map(([id, n]) => `<button class="${id === tab ? "on" : ""}" data-h="${on(() => showPop(settingsPanel(id)))}">${n}</button>`).join("")}</div>`;
   let body = "";
   if (tab === "aparencia") {
+    if (S.packs === undefined) { S.packs = null; ipc("packs"); }
     const seg = (key, opts, cur = lk[key]) => `<div class="seg">${opts.map(([v, n]) => `<button class="${cur === v ? "on" : ""}" data-h="${on(() => { setLook({ [key]: v }); showPop(settingsPanel(tab)); })}">${n}</button>`).join("")}</div>`;
     body = `<h3>Tema</h3><div class="themes">${THEMES.map(([id, n]) => `<div class="th${lk.theme === id ? " on" : ""}" data-h="${on(() => { setLook({ theme: id }); showPop(settingsPanel(tab)); })}"><div class="mini"><div class="wall"></div><div class="mbar" data-theme="${id}" style="${miniBar(id)}"><i></i><i></i><i></i><i></i></div></div>${n}</div>`).join("")}</div>
       <h3>Barra</h3>
@@ -996,6 +1011,7 @@ function settingsPanel(tab = "aparencia") {
       <div class="setrow"><span>Ao abrir um app</span>${seg("launch", [["pular", "Pular"], ["pulsar", "Pulsar"], ["nada", "Nada"]])}</div>
       <div class="setrow"><span>App aberto</span>${seg("indicator", [["ponto", "Ponto"], ["linha", "Linha"]])}</div>
       <div class="setrow"><span>Estilo dos ícones</span>${seg("pack", [["original", "Original"], ["placas", "Placas"], ["mono", "Mono"], ["faisca", "Na cor dela"]], lk.pack || (lk.plates ? "placas" : "original"))}</div>
+      <div class="setrow packrow"><span>Pacote de ícones</span>${S.packs && S.packs.length ? seg("iconpack", [[null, "Nenhum"], ...S.packs.slice(0, 6).map(n => [n, esc(n)])], lk.iconpack || null) : `<span class="muted" style="font-size:12px">Nenhum ainda</span>`}<button class="link" title="Cada pasta lá dentro é um pacote; cada imagem tem o nome do app (code.png, spotify.svg)" data-h="${on(() => { ipc("packdir"); S.packs = undefined; })}">Abrir pasta</button></div>
       <div class="setrow"><span>Ocultar depois de</span>${seg("hide_delay", [[400, "Rápido"], [800, "Normal"], [2000, "Devagar"]])}</div>
       <h3>Ajustar o tema</h3>
       <div class="setrow"><span>Cantos</span>${seg("corners", [[undefined, "Do tema"], ["retos", "Retos"], ["suaves", "Suaves"], ["redondos", "Redondos"]])}</div>
@@ -1637,6 +1653,17 @@ window.Dock = {
     const art = m && typeof m.art === "string" && /^data:image\/[\w.+-]+;base64,[A-Za-z0-9+/=]+$/.test(m.art) ? m.art : "";
     S.media = m && m.title ? { title: String(m.title), artist: String(m.artist || ""), playing: !!m.playing, art } : null;
     refreshWidgets();
+  },
+  packs(list) {
+    S.packs = Array.isArray(list) ? list.map(String) : [];
+    if (S.pop && $("pop").querySelector(".packrow")) showPop(settingsPanel("aparencia"));
+  },
+  packIcons(p) {
+    if (!p || p.name !== look().iconpack) return;
+    const icons = {};
+    for (const [k, v] of Object.entries(p.icons || {})) if (/^data:image\/(png|svg\+xml|webp|jpeg|x-icon);base64,[A-Za-z0-9+/=]+$/.test(v)) icons[k] = v;
+    S.pack = { name: p.name, icons };
+    render();
   },
   agenda(r) {
     S.agenda = r && r.ok ? { ok: true, events: icsEvents(String(r.ics), Date.now(), Date.now() + 7 * 864e5).slice(0, 60) } : { ok: false, reason: String((r && r.reason) || "Não consegui ler a agenda.") };
