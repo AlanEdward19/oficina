@@ -230,6 +230,10 @@
   /* Mascote: anda em cima da barra. Cada passo é uma transição de 1 s puxada pelo
      relógio da página; as perninhas mexem por um número contado de vezes. */
   #pet { position: absolute; left: 6px; bottom: calc(100% - 3px); width: calc(var(--pw) * 1px); height: calc(var(--pw) * 25px / 34); z-index: 2; cursor: pointer; transition: transform 1s linear; will-change: transform; }
+  /* No Linux (WebKitGTK, muitas vezes sem placa de vídeo) cada quadro redesenha a
+     janela: o bicho anda em 4 passinhos por segundo, pernas e corpo no mesmo quadro. */
+  #pet.passo { transition: none; } #pet.passo [data-t] { animation: none !important; }
+  #pet.passo.p1 [data-t="1"], #pet.passo.p2 [data-t="2"] { transform: translateY(-1.8px); }
   #pet svg { width: 100%; height: 100%; display: block; overflow: visible; transform: scaleX(var(--dir, 1)); transition: transform .3s; }
   #pet [data-t], #pet .eye { transform-box: fill-box; transform-origin: top; }
   #pet .eye { transform-origin: center; }
@@ -478,6 +482,7 @@ const ipc = m => window.ipc && window.ipc.postMessage(m);
 const C = window.OFICINA || { mode: "casa", token: "" };
 /// No Windows (WebView2) alguns atalhos do próprio sistema valem; no Linux não.
 const WIN = /Windows/.test(navigator.userAgent);
+const STEPS = !WIN && /Linux/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent);
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -2122,7 +2127,7 @@ function petTick(redraw) {
   const cfg = petCfg(), el = $("pet");
   if (!cfg || !el) return;
   const L = S.live, load = (cfg.follows === "mem" ? L.mem : L.cpu) ?? 0, now = Date.now();
-  const pw = el.offsetWidth || 42, full = Math.max(0, $("dock").offsetWidth - pw - 12);
+  const pw = el.offsetWidth || 42, full = Math.max(0, $("dock").offsetWidth - pw - 12), x0 = PET.shown ?? PET.x;
   // "Num cantinho": passeia só perto de onde mora (72% da barra).
   const home = full * .72, lo = cfg.roam === "perto" ? Math.max(0, home - 70) : 0, max = cfg.roam === "perto" ? Math.min(full, home + 70) : full;
   if (PET.x == null) PET.x = Math.round(home);
@@ -2155,17 +2160,45 @@ function petTick(redraw) {
     el.querySelector(".say").textContent = PET_SAYS[cfg.kind] || "";
   }
   const talking = now < (PET.sayUntil || 0);
-  const say = el.querySelector(".say");
-  say.style.left = PET.dir > 0 ? "55%" : "auto"; say.style.right = PET.dir > 0 ? "auto" : "55%";
-  const read = el.querySelector(".read");
-  read.textContent = cfg.reading ? Math.round(load) + "%" : "";
+  // Só mexe no que mudou: no Linux cada mudança redesenha a janela.
+  const say = el.querySelector(".say"), side = PET.dir > 0 ? "left" : "right";
+  if (say.dataset.side !== side) { say.dataset.side = side; say.style.left = side === "left" ? "55%" : "auto"; say.style.right = side === "left" ? "auto" : "55%"; }
+  const read = el.querySelector(".read"), shown = cfg.reading ? Math.round(load) + "%" : "";
+  if (read.textContent !== shown) read.textContent = shown;
   PET.mode = mode;
-  el.className = `${mode} ${PET.flip ? "s1" : "s2"} k-${cfg.kind}${now < PET.loveUntil ? " love" : ""}${talking ? (cfg.kind === "dragao" ? " fire" : " talk") : ""}`;
-  el.style.transitionDuration = tickFast && !still() ? "1s" : "0s";
-  el.style.transform = `translateX(${Math.round(PET.x)}px)`;
-  el.firstElementChild.style.setProperty("--dir", PET.dir);
+  const steppy = STEPS && (mode === "anda" || mode === "corre") && tickFast && !still();
+  const legs = steppy ? (el.classList.contains("p2") ? " passo p2" : " passo p1") : ` ${PET.flip ? "s1" : "s2"}`;
+  const cls = `${mode}${legs} k-${cfg.kind}${now < PET.loveUntil ? " love" : ""}${talking ? (cfg.kind === "dragao" ? " fire" : " talk") : ""}${el.classList.contains("hop") ? " hop" : ""}`;
+  if (el.className !== cls) el.className = cls;
+  const stepMove = STEPS && !redraw && x0 != null && Math.round(PET.x) !== x0;
+  if (steppy || stepMove) {
+    el.style.transitionDuration = "0s";
+    if (stepMove) petSteps(el, x0, Math.round(PET.x));
+    else if (PET.shown == null) { PET.shown = Math.round(PET.x); el.style.transform = `translateX(${PET.shown}px)`; }
+  } else {
+    clearTimeout(PET.stepT);
+    PET.shown = Math.round(PET.x);
+    el.style.transitionDuration = tickFast && !still() ? "1s" : "0s";
+    el.style.transform = `translateX(${PET.shown}px)`;
+  }
+  if (el.firstElementChild.style.getPropertyValue("--dir") !== String(PET.dir)) el.firstElementChild.style.setProperty("--dir", PET.dir);
   const fed = +localStorage.getItem("petFed") || 0;
-  el.title = `${PETS[cfg.kind].name} · ${cfg.follows === "mem" ? "Memória" : "Processador"} ${Math.round(load)}% · ${{ dorme: "dormindo", senta: "de boa", anda: "passeando", corre: "correndo", come: "comendo" }[mode]}${now - fed > 12 * 3600e3 ? " · com fome" : ""}`;
+  const title = `${PETS[cfg.kind].name} · ${cfg.follows === "mem" ? "Memória" : "Processador"} ${Math.round(load)}% · ${{ dorme: "dormindo", senta: "de boa", anda: "passeando", corre: "correndo", come: "comendo" }[mode]}${now - fed > 12 * 3600e3 ? " · com fome" : ""}`;
+  if (el.title !== title) el.title = title;
+}
+/// Linux: do ponto onde está até o novo em 4 passos de 250 ms; a cada passo troca a perna.
+function petSteps(el, from, to) {
+  clearTimeout(PET.stepT);
+  let k = 0;
+  const step = () => {
+    k++;
+    PET.shown = Math.round(from + (to - from) * k / 4);
+    el.style.transform = `translateX(${PET.shown}px)`;
+    el.classList.toggle("p1", k % 2 === 1);
+    el.classList.toggle("p2", k % 2 === 0);
+    if (k < 4) PET.stepT = setTimeout(step, 250);
+  };
+  step();
 }
 /// O que cada um diz de vez em quando (o dragão, em vez de falar, solta fogo).
 const PET_SAYS = { gato: "miau", cachorro: "au au!", raposa: "yip!", dino: "RAWR!", passarinho: "piu piu", pinguim: "quá!", fantasma: "buu!", noel: "Ho ho ho!", cavaleiro: "Avante!", robo: "bip bop" };
