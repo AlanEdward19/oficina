@@ -656,12 +656,14 @@ struct WidgetTile<Content: View>: View {
     let theme: DockTheme
     let size: CGFloat
     var wide = false
+    /// Largura em placas, para quem precisa de mais que a dupla (a música).
+    var span: CGFloat?
     var badge: Int = 0
     @ViewBuilder var content: Content
 
     var body: some View {
         content
-            .frame(width: wide ? size * 2.1 : size, height: size)
+            .frame(width: size * (span ?? (wide ? 2.1 : 1)), height: size)
             .background(theme.tile, in: RoundedRectangle(cornerRadius: size * 0.24, style: .continuous))
             .overlay(alignment: .topTrailing) {
                 if badge > 0 {
@@ -813,7 +815,7 @@ struct DockWidgetsRow: View {
         let now = feeds.nowPlaying
         let feeds = self.feeds
         func control(_ cmd: String) -> () -> Void { { feeds.mediaCommand(cmd) } }
-        return WidgetTile(theme: theme, size: size, wide: true) {
+        return WidgetTile(theme: theme, size: size, wide: true, span: now == nil ? 2.1 : 3.2) {
             HStack(spacing: size * 0.08) {
                 if let now {
                     if let icon = NSWorkspace.shared.urlForApplication(withBundleIdentifier: now.app).map({ NSWorkspace.shared.icon(forFile: $0.path) }) {
