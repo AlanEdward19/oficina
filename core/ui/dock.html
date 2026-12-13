@@ -726,6 +726,8 @@ function render() {
   measureRest();
   if (S.mx != null) magnify(S.mx);
   measure();
+  // Entrou algo que anda por segundo (ponteiro de segundos, tema de época): o relógio acelera já.
+  if (!tickFast && wantsFast()) tick();
 }
 
 function wireRow() {
@@ -1280,6 +1282,7 @@ function startFocus(mins, pause = false) {
   S.focus = { end: Date.now() + mins * 60000, total: mins * 60000, pause };
   if (!pause) ipc("focus:" + mins);
   refreshWidgets();
+  tick();
 }
 function stopFocus() { S.focus = null; ipc("focus:0"); refreshWidgets(); }
 // MARK: Lembretes: a Faísca avisa na hora.
@@ -1581,12 +1584,26 @@ function converterPanel(cat, unit, value) {
 
 /// O relógio de tudo que mexe sozinho, uma vez por segundo. Com a Dock escondida
 /// (ou movimento reduzido no sistema), nada pisca nem voa.
-let ticks = 0, nextBlink = 4;
+let ticks = 0, nextBlink = 4, lastTick = Date.now();
+var tickT = 0;
 const REDUCE = matchMedia("(prefers-reduced-motion: reduce)");
+/// O relógio da página: de segundo em segundo só quando algo anda por segundo
+/// (foco contando, ponteiro de segundos, pisca-pisca de época); no resto, de
+/// 5 em 5 s, para a página não acordar à toa.
+var tickFast = false;
+function wantsFast() { return !!(S.focus || document.querySelector(".sec") || ["natal", "halloween"].includes(theme())); }
+function tick() {
+  everySecond();
+  tickFast = wantsFast();
+  clearTimeout(tickT);
+  tickT = setTimeout(tick, tickFast ? 1000 - Date.now() % 1000 + 5 : 5000);
+}
 function everySecond() {
   tickFocus();
+  const now = Date.now(), step = Math.max(1, Math.round((now - lastTick) / 1000));
+  lastTick = now;
   if (document.hidden) return;
-  ticks++;
+  ticks += step;
   const d = new Date();
   for (const el of document.querySelectorAll(".sec")) el.style.transform = `rotate(${d.getSeconds() * 6}deg)`;
   if (REDUCE.matches) return;
@@ -1857,7 +1874,7 @@ new ResizeObserver(() => measure()).observe($("stage"));
 // Relógio no minuto certo; anéis e foco a cada segundo só se mudarem.
 const minute = () => { refreshWidgets(); setTimeout(minute, 60000 - Date.now() % 60000 + 30); };
 setTimeout(minute, 60000 - Date.now() % 60000 + 30);
-setInterval(everySecond, 1000);
+tick();
 setInterval(tickReminders, 5000);
 setInterval(tickAgenda, 30000);
 setInterval(loadAgenda, 15 * 60000);
