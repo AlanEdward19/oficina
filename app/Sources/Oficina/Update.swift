@@ -1,4 +1,5 @@
 import AppKit
+import UserNotifications
 
 /// Procura uma build nova da Oficina na página de builds do GitHub. Só os apps
 /// publicados pela main têm número de build; compilado em casa, não procura nada.
@@ -17,6 +18,12 @@ final class Updates {
 
     func start() {
         guard Self.build != nil else { return }
+        // A notificação do macOS com o botão Atualizar (o macOS pede permissão na primeira).
+        let center = UNUserNotificationCenter.current()
+        let action = UNNotificationAction(identifier: "atualizar", title: tr("Atualizar"), options: [.foreground])
+        center.setNotificationCategories([UNNotificationCategory(identifier: "build-nova", actions: [action], intentIdentifiers: [])])
+        UpdateNotifier.shared.open = { [weak self] in self?.open() }
+        center.delegate = UpdateNotifier.shared
         DispatchQueue.main.asyncAfter(deadline: .now() + 30) { [weak self] in self?.check() }
         let t = Timer(timeInterval: 6 * 3600, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.check() }
@@ -49,7 +56,20 @@ final class Updates {
             if manual || seen != n {
                 UserDefaults.standard.set(n, forKey: "buildAvisada")
                 found?(n)
+                notify(n)
             }
+        }
+    }
+
+    private func notify(_ n: Int) {
+        let content = UNMutableNotificationContent()
+        content.title = "Oficina"
+        content.body = tr("Saiu uma Oficina nova (build %@).", "\(n)")
+        content.categoryIdentifier = "build-nova"
+        let request = UNNotificationRequest(identifier: "build-\(n)", content: content, trigger: nil)
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert]) { ok, _ in
+            guard ok else { return }
+            UNUserNotificationCenter.current().add(request)
         }
     }
 
@@ -64,5 +84,21 @@ final class Updates {
         let html_url: String
         let assets: [Asset]
         var build: Int? { tag_name.hasPrefix("b") ? Int(tag_name.dropFirst()) : nil }
+    }
+}
+
+/// Recebe o clique na notificação (no botão Atualizar ou nela mesma).
+final class UpdateNotifier: NSObject, UNUserNotificationCenterDelegate {
+    static let shared = UpdateNotifier()
+    var open: (@MainActor () -> Void)?
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler done: @escaping () -> Void) {
+        let open = self.open
+        DispatchQueue.main.async { MainActor.assumeIsolated { open?() } }
+        done()
+    }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification, withCompletionHandler done: @escaping (UNNotificationPresentationOptions) -> Void) {
+        done([.banner])
     }
 }

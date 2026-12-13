@@ -37,6 +37,7 @@ final class DockFocusFollow {
         guard let read = Self.readFocus() else {
             if !warned {
                 warned = true
+                NSLog("Oficina: Foco sem permissão de leitura")
                 store.say(tr("Para a estação seguir o Foco, libere a Oficina em Acesso Total ao Disco."))
                 if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles") {
                     NSWorkspace.shared.open(url)
@@ -48,6 +49,7 @@ final class DockFocusFollow {
         let mode = read.map { "\($0.id)|\($0.name)" }
         guard mode != lastMode else { return }
         lastMode = mode
+        NSLog("Oficina: Foco %@", mode ?? "nenhum")
         if let focus = read, let i = Self.station(for: focus, in: store.envs) {
             if before == nil { before = store.active }
             store.switchTo(i)
@@ -62,8 +64,12 @@ final class DockFocusFollow {
     /// O Foco ativo (nil quando não há nenhum). Volta nil por fora quando não dá para ler.
     static func readFocus() -> Focus?? {
         let db = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/DoNotDisturb/DB")
-        guard let a = try? Data(contentsOf: db.appendingPathComponent("Assertions.json")) else { return nil }
         let modes = try? Data(contentsOf: db.appendingPathComponent("ModeConfigurations.json"))
+        let path = db.appendingPathComponent("Assertions.json").path
+        // Sem Foco ligado, o macOS nem cria Assertions.json: dá para ler a pasta, mas não há Foco.
+        guard let a = FileManager.default.contents(atPath: path) else {
+            return modes != nil && !FileManager.default.fileExists(atPath: path) ? .some(nil) : nil
+        }
         return .some(parse(assertions: a, modes: modes))
     }
 

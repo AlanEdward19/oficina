@@ -73,7 +73,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         tools.restoreOnLaunch()
         tools.onToast = { [weak self] in self?.pet.say($0) }
         updates.found = { [weak self] n in
-            self?.pet.say(tr("Saiu uma Oficina nova (build %@). Para atualizar, use o meu menu.", "\(n)"), force: true)
+            self?.pet.say(tr("Saiu uma Oficina nova (build %@). Para atualizar, use o meu menu.", "\(n)"), force: true, wake: true)
         }
         updates.answer = { [weak self] text in self?.pet.say(text, force: true) }
         updates.start()

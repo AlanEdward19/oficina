@@ -90,14 +90,18 @@ for m in x-estudos com.apple.focus.work com.apple.focus.sleep; do mk $m; "$app/C
 echo '{"data":[{"storeAssertionRecords":[]}]}' > /tmp/foco-a.json
 "$app/Contents/MacOS/Oficina" --testar-foco /tmp/foco-a.json /tmp/foco-m.json >> "$out/relatorio.txt" 2>&1
 ls ~/Library/DoNotDisturb/DB/ >> "$out/relatorio.txt" 2>&1 || echo "sem acesso a ~/Library/DoNotDisturb/DB" >> "$out/relatorio.txt"
+# Liga o "seguir o Foco" no app de verdade: sem Foco ativo, ele não pode reclamar de permissão.
+defaults write $id dockFollowFocus -bool true
 
 # Aviso de Atualizar: esta é a build 0, então a Oficina acha a release mais nova
 # meio minuto depois de abrir, e a Faísca avisa.
 start 45
 /tmp/mouse $((W / 2)) 200; sleep 1
 screencapture -x "$out/atualizar.png"
+grep -h "Foco" "$out/oficina-erros.txt" >> "$out/relatorio.txt" 2>/dev/null
 grep -h "build nova" "$out/oficina-erros.txt" "$out/oficina-saida.txt" >> "$out/relatorio.txt" 2>/dev/null || echo "aviso de build nova: não apareceu" >> "$out/relatorio.txt"
 stop
+defaults delete $id dockFollowFocus
 
 # Medida: tema padrão, todos os widgets, parada.
 defaults write $id dockTheme -string vidro

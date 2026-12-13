@@ -948,8 +948,10 @@ final class PetController {
     }
 
     /// Pensamento em voz alta, de vez em quando. Escondida em casa, fica quieta.
-    func say(_ text: String, force: Bool = false) {
-        guard !away, !hiddenAtHome, !busy(), !resting else { return }
+    /// `wake`: aviso importante (build nova); acorda se estiver descansando.
+    func say(_ text: String, force: Bool = false, wake: Bool = false) {
+        if wake, resting, !away { wakeUp() }
+        guard !away, !hiddenAtHome, wake || !busy(), !resting else { return }
         guard force || Date().timeIntervalSince(lastSaid) > 90 else { return }
         lastSaid = Date()
         figure.say(text, left: screen.minX - origin.x, right: screen.maxX - origin.x)
