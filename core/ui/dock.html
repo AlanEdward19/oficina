@@ -148,6 +148,10 @@
   .netw .face { display: flex; flex-direction: column; justify-content: center; align-items: stretch; gap: 2px; padding: 0 12%; font-size: calc(var(--s) * .17); font-weight: 650; }
   .netw .face span { display: flex; justify-content: space-between; gap: 2px; white-space: nowrap; }
   .netw .face i { font-style: normal; color: #30d158; }
+  .zones .face { display: flex; flex-direction: column; justify-content: center; align-items: stretch; gap: 1px; padding: 0 11%; font-size: calc(var(--s) * .17); }
+  .zones .face span { display: flex; justify-content: space-between; gap: 4px; white-space: nowrap; }
+  .zones .face b { font-weight: 650; }
+  .zones .face em { font-style: normal; opacity: .62; overflow: hidden; text-overflow: ellipsis; }
   .netw .face span + span i { color: #0a84ff; }
   .cnt .face { display: flex; flex-direction: column; background: #fff; color: #111; }
   .cnt .mon { width: 100%; text-align: center; background: var(--tint); color: #fff; font-size: calc(var(--s) * .15); font-weight: 700; padding: 2px 3px 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -450,6 +454,7 @@ const WIDGETS = [
   ["lembretes", "Lembretes", ""], ["conversor", "Conversor", ""], ["bandeja", "Bandeja do Windows", ""], ["clipboard", "Área de transferência", ""], ["emoji", "Emojis", ""],
   ["agenda", "Agenda", ""], ["temporizador", "Temporizador", ""], ["contagem", "Contagem regressiva", ""], ["rede", "Rede", ""],
   ["captura", "Captura de tela", ""], ["favoritos", "Favoritos", ""], ["colecao", "Coleção de apps", ""],
+  ["codex", "Uso do Codex", ""], ["opencode", "Uso do OpenCode", ""], ["cronometro", "Cronômetro", ""], ["mundial", "Relógio mundial", "largo"], ["progresso", "Progresso do tempo", ""],
   ["downloads", "Downloads", ""], ["lixeira", "Lixeira", ""],
 ];
 const ENV_COLORS = ["#0a84ff", "#ff375f", "#ff9f0a", "#30d158", "#bf5af2", "#8e8e93"];
@@ -459,7 +464,7 @@ const DEFAULT_LOOK = { theme: "vidro", position: "baixo", size: 50, effect: "amp
 const S = {
   state: { envs: [], active: 0, apps: [], look: { ...DEFAULT_LOOK } },
   live: { run: {}, open: [], cpu: null, mem: null, battery: null, trash: 0, downloads: 0 },
-  icons: {}, installed: [], weather: null, usage: null, mind: null, github: null, stack: {},
+  icons: {}, installed: [], weather: null, usage: null, agents: null, mind: null, github: null, stack: {},
   focus: null, pop: null, hover: null, rest: [], mx: null, drag: null,
 };
 const look = () => S.state.look;
@@ -706,10 +711,65 @@ function widget(id) {
         html: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><path d="M16.5 13.5v6M13.5 16.5h6" stroke-linecap="round"/></svg>` };
       return { cls: "coll", tip: `Coleção: ${apps.map(a => a.name).join(", ")}`, html: apps.slice(0, 4).map(a => `<div>${appFace(a)}</div>`).join("") };
     }
+    case "codex": {
+      const c = S.agents && S.agents.codex;
+      const h5 = c && c.limits.find(l => l.kind === "5h"), wk = c && c.limits.find(l => l.kind === "semana");
+      if (!h5 && !wk) return { cls: "ring", tip: !c ? "Codex: lendo…" : c.found ? `Codex hoje: ${compact(c.today)} tokens` : "Codex: não encontrei o Codex neste computador", html: ring([[0, "#10a37f"]], c && c.found ? compact(c.today) : "–", "hoje") };
+      const p = h5 ? h5.percent : wk.percent;
+      return { cls: "ring", tip: `Codex: ${h5 ? `5 h ${Math.round(h5.percent)}%` : ""}${h5 && wk ? " · " : ""}${wk ? `semana ${Math.round(wk.percent)}%` : ""}`,
+        html: ring([[p / 100, level(p) || "#10a37f"], ...(h5 && wk ? [[wk.percent / 100, "#7fd1b5"]] : [])], Math.round(p) + "%", h5 ? "5h" : "sem") };
+    }
+    case "opencode": {
+      const o = S.agents && S.agents.opencode;
+      const money = o && o.cost_today > 0;
+      return { cls: "ring", tip: !o ? "OpenCode: lendo…" : !o.found ? "OpenCode: não encontrei o OpenCode neste computador" : `OpenCode hoje: ${compact(o.today)} tokens${money ? " · " + usd(o.cost_today) : ""}`,
+        html: ring([[0, "#f5a524"]], o && o.found ? (money ? usd(o.cost_today) : compact(o.today)) : "–", "hoje") };
+    }
+    case "cronometro": {
+      const w = watch(), ms = watchMs(w);
+      return { cls: "ring", tip: w.running ? `Cronômetro: ${watchText(ms)} · clique para as voltas` : ms ? `Cronômetro parado em ${watchText(ms)}` : "Cronômetro: clique para começar",
+        html: ring([[(ms % 60000) / 60000, w.running ? "#30d158" : "#8e8e93"]], ms >= 3600000 ? Math.floor(ms / 3600000) + "h" + String(Math.floor(ms / 60000) % 60).padStart(2, "0") : Math.floor(ms / 60000) + ":" + String(Math.floor(ms / 1000) % 60).padStart(2, "0"), w.running ? "rodando" : ms ? "pausa" : "crono") };
+    }
+    case "mundial": {
+      const z = zones();
+      return { cls: "zones wide", tip: z.map(x => `${x.name} ${zoneTime(x.tz, d)}`).join(" · "),
+        html: z.slice(0, 2).map(x => `<span><em>${esc(x.name)}</em><b class="num">${zoneTime(x.tz, d)}</b></span>`).join("") };
+    }
+    case "progresso": {
+      const pr = progress(d);
+      return { cls: "ring", tip: `Dia ${pr.dia}% · semana ${pr.semana}% · mês ${pr.mes}% · ano ${pr.ano}%`, html: ring([[pr.dia / 100, "#bf5af2"], [pr.ano / 100, "#5e5ce6"]], pr.dia + "%", "dia") };
+    }
     case "lixeira":
       return { cls: "trash", tip: L.trash ? `Lixeira · ${L.trash} ${L.trash === 1 ? "item" : "itens"}` : "Lixeira", html: trashSvg(L.trash > 0) };
   }
   return null;
+}
+/// Dólares em texto curto: $0,42 ou $12.
+const usd = v => "$" + (v >= 10 ? Math.round(v) : v.toFixed(2).replace(".", ","));
+/// Cronômetro: guardado na página, para sobreviver a um recarregar.
+function watch() { try { return JSON.parse(localStorage.getItem("crono")) || { acc: 0, laps: [] }; } catch (_) { return { acc: 0, laps: [] }; } }
+function saveWatch(w) { localStorage.setItem("crono", JSON.stringify(w)); refreshWidgets(); tick(); }
+const watchMs = w => w.acc + (w.running ? Date.now() - w.running : 0);
+const watchText = ms => { const h = Math.floor(ms / 3600000), m = Math.floor(ms / 60000) % 60, s = Math.floor(ms / 1000) % 60, c = Math.floor(ms / 100) % 10;
+  return (h ? h + ":" + String(m).padStart(2, "0") : String(m)) + ":" + String(s).padStart(2, "0") + (h ? "" : "," + c); };
+function watchToggle() { const w = watch(); if (w.running) { w.acc = watchMs(w); w.running = 0; } else w.running = Date.now(); saveWatch(w); }
+function watchLap() { const w = watch(); if (!w.running) return; w.laps = [watchMs(w), ...(w.laps || [])].slice(0, 20); saveWatch(w); }
+function watchReset() { saveWatch({ acc: 0, laps: [] }); }
+/// Relógio mundial: até quatro cidades, as duas primeiras aparecem na Dock.
+const ZONES = [["São Paulo", "America/Sao_Paulo"], ["Lisboa", "Europe/Lisbon"], ["Londres", "Europe/London"], ["Paris", "Europe/Paris"], ["Berlim", "Europe/Berlin"],
+  ["Nova York", "America/New_York"], ["Chicago", "America/Chicago"], ["Los Angeles", "America/Los_Angeles"], ["Cidade do México", "America/Mexico_City"], ["Buenos Aires", "America/Argentina/Buenos_Aires"],
+  ["Dubai", "Asia/Dubai"], ["Índia", "Asia/Kolkata"], ["Xangai", "Asia/Shanghai"], ["Tóquio", "Asia/Tokyo"], ["Sydney", "Australia/Sydney"], ["UTC", "UTC"]];
+/// Aceita {name, tz} ou só o nome da cidade; ignora o que não reconhece.
+const zones = () => { const z = (look().zones || []).map(x => typeof x === "string" ? (f => f && { name: f[0], tz: f[1] })(ZONES.find(c => c[0] === x)) : x).filter(x => x && x.tz && x.name);
+  return z.length ? z.slice(0, 4) : [{ name: "Lisboa", tz: "Europe/Lisbon" }, { name: "Nova York", tz: "America/New_York" }]; };
+function zoneTime(tz, d) { try { return d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: tz }); } catch (_) { return "--:--"; } }
+/// Quanto do dia, da semana (começa na segunda), do mês e do ano já passou.
+function progress(d) {
+  const pc = (a, b) => Math.min(100, Math.floor((d - a) / (b - a) * 100));
+  const day = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  const wk = new Date(day); wk.setDate(day.getDate() - (day.getDay() + 6) % 7);
+  return { dia: pc(day, new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1)), semana: pc(wk, new Date(wk.getFullYear(), wk.getMonth(), wk.getDate() + 7)),
+    mes: pc(new Date(d.getFullYear(), d.getMonth(), 1), new Date(d.getFullYear(), d.getMonth() + 1, 1)), ano: pc(new Date(d.getFullYear(), 0, 1), new Date(d.getFullYear() + 1, 0, 1)) };
 }
 /// Bytes por segundo em texto curto: 820 B, 12k, 3,4M.
 const rate = b => b >= 1e6 ? (b / 1e6).toFixed(b >= 1e7 ? 0 : 1).replace(".", ",") + "M" : b >= 1e3 ? Math.round(b / 1e3) + "k" : Math.round(b) + " B";
@@ -1030,6 +1090,11 @@ function widgetClick(id, el) {
     case "captura": return ipc("key:shot");
     case "favoritos": return showPop(bookmarksPanel(), el);
     case "colecao": if (!S.installed.length) ipc("picker"); return showPop(collectionPanel(), el);
+    case "codex": return showPop(codexPanel(), el);
+    case "opencode": return showPop(opencodePanel(), el);
+    case "cronometro": return showPop(watchPanel(), el);
+    case "mundial": return showPop(zonesPanel(), el);
+    case "progresso": return showPop(progressPanel(), el);
   }
 }
 
@@ -1055,6 +1120,8 @@ function context(el) {
     if (id === "lixeira") items.push(["Abrir", () => ipc("trash:open")], ["Esvaziar Lixeira…", () => ipc("trash:empty"), "", "danger"]);
     if (id === "downloads") items.push(["Abrir pasta", () => ipc("folder:downloads")]);
     if (id === "claude") items.push(["Atualizar", () => loadUsage(true)]);
+    if (id === "codex" || id === "opencode") items.push(["Atualizar", () => loadAgents()]);
+    if (id === "cronometro") { const w = watch(); items.push([w.running ? "Pausar" : "Começar", watchToggle], ...(w.running ? [["Volta", watchLap]] : []), ...(watchMs(w) ? [["Zerar", watchReset]] : [])); }
     if (id === "agua") {
       const a = water();
       items.push(["Desfazer um copo", () => drink(-a.glass)], ["Zerar o dia", () => setLook({ water: { ...a, ml: 0 } })], "-",
@@ -1247,6 +1314,45 @@ function claudePanel() {
   return `<div class="panel bars" style="width:340px"><h2>Uso do Claude</h2>${bars || `<p class="muted">${esc(u.limits_note || "Limites aparecem depois da próxima resposta do Claude Code.")}</p>`}
     <div class="setrow" style="margin-top:8px"><span>Tokens hoje</span><b class="num">${compact(u.local.today)}</b></div><div class="setrow"><span>Na semana</span><b class="num">${compact(u.local.week)}</b></div>
     ${u.local.projects && u.local.projects[0] ? `<div class="setrow"><span>Projeto do dia</span><span>${esc(u.local.projects[0].name)}</span></div>` : ""}</div>`;
+}
+function codexPanel() {
+  const c = S.agents && S.agents.codex;
+  if (!c || !c.found) return `<div class="panel" style="width:320px"><h2>Uso do Codex</h2><p class="muted">${!c ? "Lendo…" : "Não encontrei a pasta do Codex (~/.codex) neste computador."}</p></div>`;
+  const names = { "5h": "Janela de 5 h", semana: "Semana" };
+  const bars = c.limits.map(l => `<div class="bar"><div class="row2"><span>${names[l.kind] || l.kind}</span><b class="num">${Math.round(l.percent)}%</b></div><div class="track"><i style="width:${clamp(l.percent, 0, 100)}%;${level(l.percent) ? "background:" + level(l.percent) : ""}"></i></div><div class="muted">${l.resets_at ? "volta " + new Date(l.resets_at * 1000).toLocaleString("pt-BR", { weekday: "short", hour: "2-digit", minute: "2-digit" }) : ""}</div></div>`).join("");
+  return `<div class="panel bars" style="width:340px"><h2>Uso do Codex</h2>${bars || `<p class="muted">Os limites do plano aparecem depois da próxima resposta do Codex.</p>`}
+    <div class="setrow" style="margin-top:8px"><span>Tokens hoje</span><b class="num">${compact(c.today)}</b></div><div class="setrow"><span>Na semana</span><b class="num">${compact(c.week)}</b></div>
+    <div class="muted" style="margin-top:6px">Lido dos registros do próprio Codex, sem login e sem internet.</div></div>`;
+}
+function opencodePanel() {
+  const o = S.agents && S.agents.opencode;
+  if (!o || !o.found) return `<div class="panel" style="width:320px"><h2>Uso do OpenCode</h2><p class="muted">${!o ? "Lendo…" : "Não encontrei a pasta do OpenCode neste computador."}</p></div>`;
+  const rows = o.providers.map(p => `<div class="setrow"><span>${esc(p.name)}</span><b class="num">${compact(p.tokens)}${p.cost > 0 ? " · " + usd(p.cost) : ""}</b></div>`).join("");
+  return `<div class="panel" style="width:340px"><h2>Uso do OpenCode</h2>
+    <div class="setrow"><span>Hoje</span><b class="num">${compact(o.today)} tokens${o.cost_today > 0 ? " · " + usd(o.cost_today) : ""}</b></div>
+    <div class="setrow"><span>Na semana</span><b class="num">${compact(o.week)} tokens${o.cost_week > 0 ? " · " + usd(o.cost_week) : ""}</b></div>
+    ${rows ? `<div class="muted" style="margin-top:8px">Por provedor, na semana</div>${rows}` : `<p class="muted">Nada nos últimos 7 dias.</p>`}</div>`;
+}
+function watchPanel() {
+  const w = watch(), ms = watchMs(w), el = () => document.querySelector('[data-w="cronometro"]'), again = () => showPop(watchPanel(), el());
+  const laps = (w.laps || []).map((t, i, a) => `<div class="setrow"><span>Volta ${a.length - i}</span><b class="num">${watchText(t - (a[i + 1] || 0))}</b></div>`).join("");
+  return `<div class="panel" style="width:280px"><h2>Cronômetro</h2><div class="countdown num watchcd">${watchText(ms)}</div>
+    <div class="foot"><button data-h="${on(() => { ms && !w.running ? watchReset() : watchLap(); again(); })}"${!ms ? " disabled" : ""}>${ms && !w.running ? "Zerar" : "Volta"}</button>
+    <button class="solid" data-h="${on(() => { watchToggle(); again(); })}">${w.running ? "Pausar" : ms ? "Continuar" : "Começar"}</button></div>${laps}</div>`;
+}
+function zonesPanel() {
+  const z = zones(), d = new Date(), el = () => document.querySelector('[data-w="mundial"]');
+  const save = list => { setLook({ zones: list }); showPop(zonesPanel(), el()); };
+  const rows = z.map((x, i) => `<div class="setrow"><span>${esc(x.name)} <span class="muted num">${zoneTime(x.tz, d)}</span></span>${z.length > 1 ? `<button data-h="${on(() => save(z.filter((_, j) => j !== i)))}">Tirar</button>` : ""}</div>`).join("");
+  const free = ZONES.filter(([, tz]) => !z.some(x => x.tz === tz));
+  return `<div class="panel" style="width:320px"><h2>Relógio mundial</h2>${rows}
+    ${z.length < 4 ? `<div class="qrow"><select id="zadd">${free.map(([n, tz]) => `<option value="${tz}">${n}</option>`).join("")}</select><button data-h="${on(() => { const tz = $("zadd").value, f = ZONES.find(x => x[1] === tz); if (f) save([...z, { name: f[0], tz }]); })}">Adicionar</button></div>` : ""}
+    <div class="muted">As duas primeiras aparecem na Dock.</div></div>`;
+}
+function progressPanel() {
+  const pr = progress(new Date());
+  const bar = (t, v) => `<div class="bar"><div class="row2"><span>${t}</span><b class="num">${v}%</b></div><div class="track"><i style="width:${v}%"></i></div></div>`;
+  return `<div class="panel bars" style="width:300px"><h2>Progresso do tempo</h2>${bar("Dia", pr.dia)}${bar("Semana", pr.semana)}${bar("Mês", pr.mes)}${bar("Ano", pr.ano)}</div>`;
 }
 function focusPanel() {
   const f = S.focus;
@@ -1748,7 +1854,7 @@ const REDUCE = matchMedia("(prefers-reduced-motion: reduce)");
 /// (foco contando, ponteiro de segundos, pisca-pisca de época); no resto, de
 /// 5 em 5 s, para a página não acordar à toa.
 var tickFast = false;
-function wantsFast() { return !!(S.focus || S.timer || document.querySelector(".sec") || ["natal", "halloween"].includes(fam(theme()))); }
+function wantsFast() { return !!(S.focus || S.timer || watch().running || document.querySelector(".sec") || ["natal", "halloween"].includes(fam(theme()))); }
 function tick() {
   everySecond();
   tickFast = wantsFast();
@@ -1758,6 +1864,11 @@ function tick() {
 function everySecond() {
   tickFocus();
   tickTimer();
+  if (watch().running) {
+    refreshWidgets();
+    const cd = S.pop && $("pop").querySelector(".watchcd");
+    if (cd) cd.textContent = watchText(watchMs(watch()));
+  }
   const now = Date.now(), step = Math.max(1, Math.round((now - lastTick) / 1000));
   lastTick = now;
   if (document.hidden) return;
@@ -1832,6 +1943,10 @@ async function core(path) {
 async function loadUsage(force) {
   if (C.mode !== "casa" || !allWidgets().includes("claude")) return;
   try { S.usage = force ? await (await fetch("/v1/usage/refresh", { method: "POST", headers: { Authorization: "Bearer " + C.token } })).json() : await core("/v1/usage"); refreshWidgets(); } catch (_) {}
+}
+async function loadAgents() {
+  if (C.mode !== "casa" || !allWidgets().some(w => w === "codex" || w === "opencode")) return;
+  try { S.agents = await core("/v1/usage/agentes"); refreshWidgets(); } catch (_) {}
 }
 async function loadMind() {
   if (C.mode !== "casa") return;
@@ -2051,12 +2166,13 @@ setInterval(tickAgenda, 30000);
 setInterval(loadAgenda, 15 * 60000);
 setInterval(loadWeather, 20 * 60000);
 setInterval(loadUsage, 60000);
+setInterval(loadAgents, 60000);
 setInterval(loadMind, 15000);
 setInterval(loadGithub, 5 * 60000);
 render();
 ipc("ready");
 loadAgenda();
-setTimeout(() => { loadWeather(); loadUsage(); loadMind(); loadGithub(); }, 400);
+setTimeout(() => { loadWeather(); loadUsage(); loadAgents(); loadMind(); loadGithub(); }, 400);
 }
 </script>
 </body></html>

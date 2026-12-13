@@ -1,3 +1,4 @@
+mod agents;
 mod clean;
 mod body;
 mod config;
@@ -152,6 +153,14 @@ async fn usage(State(app): State<App>) -> impl IntoResponse {
 
 async fn usage_refresh(State(app): State<App>) -> impl IntoResponse {
     Json(app.engine.usage(true))
+}
+
+/// Uso do Codex e do OpenCode, dos arquivos locais deles.
+async fn agents_usage() -> Response {
+    match tokio::task::spawn_blocking(agents::read).await {
+        Ok(a) => Json(a).into_response(),
+        Err(_) => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
 }
 
 async fn mind(State(app): State<App>) -> impl IntoResponse {
@@ -972,6 +981,7 @@ async fn main() {
         .route("/v1/voice/{id}/text", post(voice_text))
         .route("/v1/usage", get(usage))
         .route("/v1/usage/refresh", post(usage_refresh))
+        .route("/v1/usage/agentes", get(agents_usage))
         .route_layer(middleware::from_fn_with_state(app.clone(), auth));
     let router = Router::new()
         .route("/v1/health", get(health))
