@@ -683,10 +683,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         DispatchQueue.main.async { [weak p] in
             guard let p, let view = p.contentViewController?.view else { return }
             // A borda do balão come parte da área: cresce o que faltou para caber o painel inteiro.
-            let want = NSSize(width: 340, height: 482)
-            let got = view.bounds.size
-            if got.width > 0, got.height > 0, got.width < want.width || got.height < want.height {
-                p.contentSize = NSSize(width: p.contentSize.width + max(0, want.width - got.width), height: p.contentSize.height + max(0, want.height - got.height))
+            let inset = view.safeAreaInsets
+            NSLog("Oficina: painel %@, margens %.0f %.0f %.0f %.0f", NSStringFromSize(view.bounds.size), inset.top, inset.left, inset.bottom, inset.right)
+            if inset.left + inset.right + inset.top + inset.bottom > 0 {
+                p.contentSize = NSSize(width: 340 + inset.left + inset.right, height: 482 + inset.top + inset.bottom)
             }
             if !onScreen { Self.keepOnScreen(view.window) }
         }

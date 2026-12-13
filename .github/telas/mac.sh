@@ -146,6 +146,7 @@ for tab in sistema acoes clipboard notas apps; do
   fi
   stop
 done
+grep -h "Oficina: painel" "$out/oficina-erros.txt" | tail -2 >> "$out/relatorio.txt"
 for f in ~/Library/Logs/DiagnosticReports/Oficina*; do [ -f "$f" ] && cp "$f" "$out/"; done
 defaults delete $id cleanLinksOn; defaults delete $id colorFormat; defaults delete $id quitKeep; defaults delete $id clipboardOn; defaults delete $id rascunhos; defaults delete $id rascunhoPrevia
 
