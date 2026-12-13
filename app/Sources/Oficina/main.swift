@@ -664,6 +664,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         let host = NSHostingController(rootView: MenuBarPanel(tools: tools, tint: colorFromHex(core.settings.body_color), openCleaner: { [weak self] in self?.openCleaner() }, close: { [weak self] in self?.popover?.performClose(nil) }))
         // O painel tem tamanho fixo: sem isso, uma lista longa podia esticar o balão para fora da tela.
         host.sizingOptions = []
+        host.preferredContentSize = NSSize(width: 340, height: 482)
         p.contentViewController = host
         p.contentSize = NSSize(width: 340, height: 482)
         popover = p
