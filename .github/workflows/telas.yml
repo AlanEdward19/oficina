@@ -21,3 +21,17 @@ jobs:
         with:
           name: telas-windows
           path: telas
+
+  mac:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Oficina.app
+        run: bash scripts/build.sh
+      - name: Prints e medida
+        run: bash .github/telas/mac.sh build/Oficina.app telas
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: telas-mac
+          path: telas

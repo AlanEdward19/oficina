@@ -751,12 +751,13 @@ function refreshWidgets() {
 const MAX = () => look().effect === "ampliar" ? 1.65 : look().effect === "crescer" ? 1.22 : 1;
 const REACH = () => (S.size || look().size) * 2.6;
 const spreadOf = size => Math.ceil((MAX() - 1) * (size * 2.6 + size) * .55) + 10;
-/// De lado, a altura da tela é o limite: os ícones encolhem até a barra caber.
+/// A tela é o limite (a largura embaixo e em cima, a altura de lado): os
+/// ícones encolhem até a barra caber, como num notebook de tela pequena.
 function fit() {
-  if (!side()) return;
-  const avail = (screen.availHeight || innerHeight) - 16;
+  const v = !!side();
+  const avail = (v ? screen.availHeight || innerHeight : screen.availWidth || innerWidth) - 16;
   for (let i = 0; i < 6 && S.size > 28; i++) {
-    const h = $("dock").offsetHeight + 2 * spreadOf(S.size);
+    const h = (v ? $("dock").offsetHeight : $("dock").offsetWidth) + 2 * spreadOf(S.size);
     if (h <= avail) break;
     S.size = Math.max(28, Math.floor(S.size * avail / h));
     document.documentElement.style.setProperty("--s", S.size + "px");

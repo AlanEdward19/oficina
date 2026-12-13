@@ -61,29 +61,24 @@ mod imp {
     use windows_sys::Win32::{
         Foundation::{HWND, RECT, SIZE},
         Graphics::Dwm::{
-            DWM_THUMBNAIL_PROPERTIES, DWM_TNP_OPACITY, DWM_TNP_RECTDESTINATION, DWM_TNP_SOURCECLIENTAREAONLY, DWM_TNP_VISIBLE, DwmExtendFrameIntoClientArea,
+            DWM_THUMBNAIL_PROPERTIES, DWM_TNP_OPACITY, DWM_TNP_RECTDESTINATION, DWM_TNP_SOURCECLIENTAREAONLY, DWM_TNP_VISIBLE,
             DwmQueryThumbnailSourceSize, DwmRegisterThumbnail, DwmSetWindowAttribute, DwmUnregisterThumbnail, DwmUpdateThumbnailProperties,
         },
-        UI::{
-            Controls::MARGINS,
-            WindowsAndMessaging::{HWND_TOPMOST, SW_HIDE, SWP_NOACTIVATE, SWP_SHOWWINDOW, SetWindowPos, ShowWindow},
-        },
+        UI::WindowsAndMessaging::{HWND_TOPMOST, SW_HIDE, SWP_NOACTIVATE, SWP_SHOWWINDOW, SetWindowPos, ShowWindow},
     };
 
-    /// Prepara a janela da prévia: vidro do sistema (Windows 11) e cantos
-    /// arredondados. Em versões sem isso, fica escura, o que também serve.
+    /// Prepara a janela da prévia: cantos arredondados e escuros (Windows 11).
+    /// O fundo é uma cor sólida, posta na criação da janela: o vidro do sistema
+    /// some sem aviso (Windows 10, transparência desligada, área remota) e a
+    /// prévia ficava sem fundo nenhum.
     pub fn prepare(dest: isize) {
         const DWMWA_WINDOW_CORNER_PREFERENCE: u32 = 33;
         const DWMWCP_ROUND: u32 = 2;
-        const DWMWA_SYSTEMBACKDROP_TYPE: u32 = 38;
-        const DWMSBT_TRANSIENTWINDOW: u32 = 3;
         const DWMWA_USE_IMMERSIVE_DARK_MODE: u32 = 20;
         // SAFETY: hwnd da nossa própria janela; atributos que a versão do
         // Windows não conhece só fazem a chamada falhar.
         unsafe {
-            let margins = MARGINS { cxLeftWidth: -1, cxRightWidth: -1, cyTopHeight: -1, cyBottomHeight: -1 };
-            DwmExtendFrameIntoClientArea(dest as HWND, &margins);
-            for (attr, v) in [(DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND), (DWMWA_SYSTEMBACKDROP_TYPE, DWMSBT_TRANSIENTWINDOW), (DWMWA_USE_IMMERSIVE_DARK_MODE, 1)] {
+            for (attr, v) in [(DWMWA_WINDOW_CORNER_PREFERENCE, DWMWCP_ROUND), (DWMWA_USE_IMMERSIVE_DARK_MODE, 1)] {
                 DwmSetWindowAttribute(dest as HWND, attr, &v as *const u32 as _, 4);
             }
         }

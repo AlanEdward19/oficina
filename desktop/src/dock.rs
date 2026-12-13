@@ -371,6 +371,20 @@ pub fn launch(path: &str) {
 
 // MARK: Ícones
 
+/// Liga o COM nesta thread. Sem ele, o Explorer não lê atalhos .lnk e os apps
+/// fixados ficam sem ícone (os abertos, que são .exe, funcionam mesmo assim).
+#[cfg(windows)]
+pub fn com_init() {
+    use windows_sys::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
+    // SAFETY: chamada única por thread, sem reservado; o COM fica ligado até a thread acabar.
+    unsafe {
+        CoInitializeEx(std::ptr::null(), COINIT_APARTMENTTHREADED as u32);
+    }
+}
+
+#[cfg(not(windows))]
+pub fn com_init() {}
+
 /// O ícone do programa em PNG de até 128×128: o "jumbo" do Explorer, reduzido
 /// pela metade (nítido mesmo ampliado na Dock). Programa antigo sem ícone
 /// grande cai para o de 48.

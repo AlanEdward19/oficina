@@ -561,6 +561,7 @@ fn load_icons(apps: Vec<dock::App>, proxy: tao::event_loop::EventLoopProxy<UserE
         return;
     }
     std::thread::spawn(move || {
+        dock::com_init();
         for a in apps {
             if let Some(png) = dock::icon_png(&a.path) {
                 let _ = proxy.send_event(UserEvent::DockIcon(a.path, dock::base64(&png)));
@@ -667,6 +668,7 @@ fn main() {
             .with_always_on_top(true)
             .with_focused(false)
             .with_visible(false)
+            .with_background_color((32, 32, 36, 255))
             .with_inner_size(LogicalSize::new(240.0, 160.0));
         #[cfg(windows)]
         {
