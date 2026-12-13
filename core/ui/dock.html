@@ -732,7 +732,7 @@ function wireRow() {
       e.preventDefault();
       // O menu de um ícone da bandeja é o do próprio programa.
       const ti = e.target.closest("[data-tray]");
-      if (ti) ipc(`trayclick:${ti.dataset.tray},r`); else context(el);
+      if (ti) { $("tip").classList.remove("on"); ipc(`trayclick:${ti.dataset.tray},r`); } else context(el);
     };
     el.ondblclick = e => { const ti = e.target.closest("[data-tray]"); if (ti) ipc(`trayclick:${ti.dataset.tray},d`); };
     el.onauxclick = e => { if (e.button === 1 && (el.dataset.kind === "app" || el.dataset.kind === "open")) ipc("new:" + el.dataset.path); };
@@ -891,7 +891,7 @@ function launchFx(el) {
 function click(el, e) {
   const k = el.dataset.kind;
   const ti = e.target.closest("[data-tray]");
-  if (ti) return ipc(`trayclick:${ti.dataset.tray},l`);
+  if (ti) { $("tip").classList.remove("on"); return ipc(`trayclick:${ti.dataset.tray},l`); }
   if (e.target.closest("[data-tray-more]")) return ipc("tray");
   const mk = e.target.closest("[data-k]");
   if (mk) {

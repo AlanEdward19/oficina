@@ -543,8 +543,14 @@ fn dock_live(d: &dock::Dock, sample: &system::Sample, targets: &mut std::collect
         let name = sample.names.get(&w.exe).cloned().unwrap_or_else(|| system::app_name(&w.path));
         open.push(serde_json::json!({"name": name, "path": w.path, "front": front}));
     }
+    // Processador e memória mudam a cada medida: só vão à página com o widget
+    // Sistema na Dock, para a página não acordar à toa a cada segundo e meio.
+    let sys = d.look.get("widgets").and_then(|w| w.as_array()).is_none_or(|ws| {
+        ws.iter().any(|w| w.as_str() == Some("sistema") || w.as_array().is_some_and(|s| s.iter().any(|x| x.as_str() == Some("sistema"))))
+    });
     serde_json::json!({
-        "run": run, "open": open, "cpu": sample.cpu.map(|c| c.round()), "mem": sample.mem.map(|m| m.round()),
+        "run": run, "open": open,
+        "cpu": sample.cpu.filter(|_| sys).map(|c| c.round()), "mem": sample.mem.filter(|_| sys).map(|m| m.round()),
         "battery": sample.battery, "trash": sample.trash, "downloads": sample.downloads,
     })
 }
@@ -1393,6 +1399,20 @@ fn settings_tint(token: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn processador_so_vai_com_o_widget_sistema() {
+        let sample = system::Sample { cpu: Some(23.4), mem: Some(61.0), ..Default::default() };
+        let mut targets = std::collections::HashMap::new();
+        let mut d = dock::Dock { look: serde_json::json!({ "widgets": ["relogio", "bandeja"] }), ..Default::default() };
+        let live = dock_live(&d, &sample, &mut targets);
+        assert!(live["cpu"].is_null() && live["mem"].is_null());
+        d.look = serde_json::json!({ "widgets": [["relogio", "sistema"]] });
+        assert_eq!(dock_live(&d, &sample, &mut targets)["cpu"], 23.0);
+        // Sem lista salva, a página usa a padrão, que tem o Sistema.
+        d.look = serde_json::Value::Null;
+        assert_eq!(dock_live(&d, &sample, &mut targets)["mem"], 61.0);
+    }
 
     #[test]
     fn dock_em_cada_borda() {

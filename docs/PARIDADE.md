@@ -145,8 +145,9 @@ prints e mede CPU e memória parada: `.github/workflows/telas.yml`. Últimas med
 
 | | CPU parada (% de um núcleo) | Memória |
 |---|---|---|
-| Windows (Oficina, core e WebView2) | 0,6–0,8% | 140 MB |
-| Mac (Oficina e core, 9 widgets) | 0,25% | 26 MB |
+| Windows (Oficina, core e WebView2) | 0,6–1,1% | 145 MB |
+| Windows com a bandeja dentro da Dock | 1,3% | 149 MB |
+| Mac (Oficina e core, 9 widgets) | 0,16–0,25% | 24 MB |
 
 ### Barra e apps
 | Recurso | Estado |
@@ -166,7 +167,7 @@ prints e mede CPU e memória parada: `.github/workflows/telas.yml`. Últimas med
 | Auto-ocultar | ✅ não some com um painel aberto; atraso rápido, normal ou devagar |
 | Uma Dock por monitor | ✅ |
 | Botão Iniciar | ✅ widget Iniciar |
-| Bandeja (rede, som, bateria) | 🟡 widget Ajustes rápidos abre os do Windows e mostra a bateria; widget Bandeja traz a barra do Windows por um instante, já na bandeja. Os ícones não aparecem dentro da própria Dock |
+| Bandeja (rede, som, bateria) | ✅ widget Bandeja traz os ícones da bandeja do Windows para dentro da Dock: clique, botão direito (o menu do próprio programa) e clique duplo; a bandeja do Windows continua igual. Testado num Windows 11 de verdade |
 | Prévia das janelas ao passar o mouse | ✅ miniaturas vivas do próprio Windows (DWM) num cartão escuro, clique traz a janela e o botão do meio fecha; sem ler títulos. Conferida num Windows de verdade (runner do GitHub, `.github/workflows/telas.yml`) |
 | Dock à esquerda, à direita ou em cima | ✅ embaixo, em cima, à esquerda ou à direita, com auto-ocultar na borda escolhida; de lado, os ícones encolhem até a barra caber na tela |
 | Pacotes de ícones e IconStudio | ✅ estilos Original, Placas, Mono e Na cor dela (tinge tudo com a cor da Faísca); ícone próprio por app, com letras e cor ou uma imagem sua; pacotes de ícones numa pasta (PNG, SVG, WebP, JPG ou ICO com o nome do app), baixados ou feitos à mão |
