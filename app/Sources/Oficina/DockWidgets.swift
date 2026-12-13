@@ -10,7 +10,7 @@ import SwiftUI
 // MARK: Temas
 
 enum DockTheme: String, CaseIterable, Identifiable {
-    case vidro, claro, grafite, faisca, neon, papel, canarinho
+    case vidro, claro, grafite, faisca, neon, papel, canarinho, natal, halloween
 
     var id: String { rawValue }
 
@@ -23,6 +23,18 @@ enum DockTheme: String, CaseIterable, Identifiable {
         case .neon: return tr("Neon")
         case .papel: return tr("Papel")
         case .canarinho: return tr("Canarinho")
+        case .natal: return tr("Natal")
+        case .halloween: return tr("Halloween")
+        }
+    }
+
+    /// O tema da época do ano, para quem liga "Tema da época".
+    static func season(_ date: Date = Date()) -> DockTheme? {
+        let c = Calendar.current.dateComponents([.month, .day], from: date)
+        switch (c.month ?? 0, c.day ?? 0) {
+        case (12, _), (1, 1...6): return .natal
+        case (10, 24...31), (11, 1): return .halloween
+        default: return nil
         }
     }
 
@@ -49,6 +61,8 @@ enum DockTheme: String, CaseIterable, Identifiable {
         case .neon: return Color(red: 0.05, green: 0.04, blue: 0.11)
         case .papel: return Color(red: 0.96, green: 0.93, blue: 0.87)
         case .canarinho: return Color(red: 1, green: 0.84, blue: 0.0)
+        case .natal: return Color(red: 0.07, green: 0.29, blue: 0.19)
+        case .halloween: return Color(red: 0.17, green: 0.06, blue: 0.25)
         }
     }
 
@@ -60,6 +74,8 @@ enum DockTheme: String, CaseIterable, Identifiable {
         case .neon: return Color(red: 1, green: 0.2, blue: 0.85)
         case .papel: return Color(red: 0.55, green: 0.45, blue: 0.33).opacity(0.35)
         case .canarinho: return Color(red: 0, green: 0.61, blue: 0.23)
+        case .natal: return Color(red: 0.89, green: 0.73, blue: 0.29)
+        case .halloween: return Color(red: 1, green: 0.54, blue: 0.12)
         }
     }
 
@@ -68,6 +84,8 @@ enum DockTheme: String, CaseIterable, Identifiable {
         switch self {
         case .neon: return Color(red: 1, green: 0.2, blue: 0.85).opacity(0.55)
         case .faisca: return Color(red: 1, green: 0.55, blue: 0.1).opacity(0.35)
+        case .halloween: return Color(red: 1, green: 0.54, blue: 0.12).opacity(0.4)
+        case .natal: return Color(red: 1, green: 0.84, blue: 0.42).opacity(0.25)
         default: return nil
         }
     }
@@ -79,6 +97,7 @@ enum DockTheme: String, CaseIterable, Identifiable {
         case .papel: return .white.opacity(0.6)
         case .canarinho: return Color(red: 0, green: 0.61, blue: 0.23).opacity(0.14)
         case .neon: return Color(red: 0.2, green: 0.9, blue: 1).opacity(0.10)
+        case .halloween: return Color(red: 1, green: 0.54, blue: 0.12).opacity(0.13)
         default: return .white.opacity(0.10)
         }
     }
@@ -88,6 +107,7 @@ enum DockTheme: String, CaseIterable, Identifiable {
         case .neon: return Color(red: 0.2, green: 0.95, blue: 1)
         case .canarinho: return Color(red: 0, green: 0.47, blue: 0.85)
         case .papel: return Color(red: 0.85, green: 0.42, blue: 0.12)
+        case .natal: return Color(red: 1, green: 0.84, blue: 0.42)
         default: return Color(red: 1, green: 0.62, blue: 0.16)
         }
     }
@@ -96,7 +116,7 @@ enum DockTheme: String, CaseIterable, Identifiable {
 // MARK: Widgets
 
 enum DockWidget: String, CaseIterable, Identifiable {
-    case claude, relogio, analogico, clima, agenda, lembretes, tarefas, nota, sistema, bateria, foco, agua, github, contagotas, transferencia, emojis, downloads, lixeira
+    case claude, relogio, analogico, clima, agenda, lembretes, tarefas, nota, sistema, bateria, foco, agua, github, contagotas, transferencia, emojis, midia, conversor, downloads, lixeira
 
     var id: String { rawValue }
 
@@ -120,10 +140,12 @@ enum DockWidget: String, CaseIterable, Identifiable {
         case .contagotas: return tr("Conta-gotas")
         case .transferencia: return tr("Área de transferência")
         case .emojis: return tr("Emojis")
+        case .midia: return tr("Música")
+        case .conversor: return tr("Conversor")
         }
     }
 
-    var wide: Bool { self == .relogio || self == .clima }
+    var wide: Bool { self == .relogio || self == .clima || self == .midia }
 }
 
 struct DockTask: Codable, Equatable, Identifiable {
@@ -158,6 +180,9 @@ final class DockPrefs: ObservableObject {
     @Published var reminders: [DockReminder] { didSet { store(reminders, "dockReminders") } }
     @Published var colors: [String] { didSet { defaults.set(colors, forKey: "dockColors") } }
     @Published var iconPack: String? { didSet { defaults.set(iconPack, forKey: "dockIconPack") } }
+    @Published var seasonal: Bool { didSet { defaults.set(seasonal, forKey: "dockSeasonal") } }
+    /// Widgets empilhados num lugar só (a roda do mouse troca o da vez).
+    @Published var stacks: [[DockWidget]] { didSet { defaults.set(stacks.map { $0.map(\.rawValue) }, forKey: "dockStacks") } }
     let waterGoal = 8
 
     private let defaults = UserDefaults.standard
@@ -175,6 +200,31 @@ final class DockPrefs: ObservableObject {
         reminders = (Self.load("dockReminders") ?? []).filter { $0.at > Date().addingTimeInterval(-3600) }
         colors = defaults.stringArray(forKey: "dockColors") ?? []
         iconPack = defaults.string(forKey: "dockIconPack")
+        seasonal = defaults.bool(forKey: "dockSeasonal")
+        stacks = ((defaults.array(forKey: "dockStacks") as? [[String]]) ?? []).map { $0.compactMap(DockWidget.init(rawValue:)) }.filter { $0.count > 1 }
+    }
+
+    /// Os lugares da Dock: um widget sozinho ou uma pilha, na ordem da lista.
+    func slots(vertical: Bool) -> [[DockWidget]] {
+        let shown = widgets.filter { !vertical || !$0.wide }
+        var out: [[DockWidget]] = []
+        var used = Set<DockWidget>()
+        for w in shown where !used.contains(w) {
+            let group = stacks.first { $0.contains(w) }?.filter(shown.contains) ?? [w]
+            used.formUnion(group)
+            out.append(group.isEmpty ? [w] : group)
+        }
+        return out
+    }
+
+    /// Junta o lugar com o seguinte numa pilha só.
+    func stack(_ slot: [DockWidget], with next: [DockWidget]) {
+        stacks.removeAll { !Set($0).isDisjoint(with: slot + next) }
+        stacks.append(slot + next)
+    }
+
+    func unstack(_ slot: [DockWidget]) {
+        stacks.removeAll { !Set($0).isDisjoint(with: slot) }
     }
 
     private func store<T: Encodable>(_ value: T, _ key: String) {
@@ -193,6 +243,7 @@ final class DockPrefs: ObservableObject {
     func toggle(_ w: DockWidget) {
         if let i = widgets.firstIndex(of: w) {
             widgets.remove(at: i)
+            stacks = stacks.map { $0.filter { $0 != w } }.filter { $0.count > 1 }
         } else {
             // Volta para a ordem da lista, para os widgets não ficarem soltos.
             let order = DockWidget.allCases
@@ -238,6 +289,13 @@ struct DockEvent: Equatable {
     var allDay: Bool
 }
 
+struct DockNowPlaying: Equatable {
+    var title: String
+    var artist: String
+    var playing: Bool
+    var app: String
+}
+
 struct DockDownload: Equatable {
     var url: URL
     var added: Date
@@ -257,6 +315,7 @@ final class DockFeeds: ObservableObject {
     @Published private(set) var calendarAllowed = false
     @Published private(set) var prs: [DockPR] = []
     @Published private(set) var githubProblem: String?
+    @Published private(set) var nowPlaying: DockNowPlaying?
 
     var newDownloads: Int {
         let seen = UserDefaults.standard.object(forKey: "dockDownloadsSeen") as? Date ?? .distantPast
@@ -273,6 +332,7 @@ final class DockFeeds: ObservableObject {
     private var eventsObserver: NSObjectProtocol?
     private var weatherCity: DockCity?
     private var weatherAt = Date.distantPast
+    private var mediaObservers: [NSObjectProtocol] = []
 
     /// Liga só as medidas dos widgets que estão na Dock.
     func sync(widgets: [DockWidget], city: DockCity?, visible: Bool) {
@@ -289,6 +349,23 @@ final class DockFeeds: ObservableObject {
         if !want.contains(.downloads) { downloadsWatch?.cancel(); downloadsWatch = nil }
         if !want.contains(.lixeira) { trashWatch?.cancel(); trashWatch = nil }
         if !want.contains(.agenda), let o = eventsObserver { NotificationCenter.default.removeObserver(o); eventsObserver = nil }
+        // A música chega por aviso do próprio player (Música e Spotify), sem
+        // perguntar de tempos em tempos.
+        if want.contains(.midia), mediaObservers.isEmpty {
+            for (name, app) in [("com.apple.Music.playerInfo", "com.apple.Music"), ("com.spotify.client.PlaybackStateChanged", "com.spotify.client")] {
+                mediaObservers.append(DistributedNotificationCenter.default().addObserver(forName: .init(name), object: nil, queue: .main) { [weak self] n in
+                    let info = n.userInfo ?? [:]
+                    let state = info["Player State"] as? String ?? ""
+                    let title = info["Name"] as? String ?? ""
+                    let artist = info["Artist"] as? String ?? ""
+                    MainActor.assumeIsolated { self?.mediaChanged(app: app, state: state, title: title, artist: artist) }
+                })
+            }
+        } else if !want.contains(.midia), !mediaObservers.isEmpty {
+            for o in mediaObservers { DistributedNotificationCenter.default().removeObserver(o) }
+            mediaObservers = []
+            nowPlaying = nil
+        }
         guard visible else { return }
         if want.contains(.sistema) { every(.sistema, 5) { $0.measureSystem() } }
         if want.contains(.bateria) { every(.bateria, 60) { $0.measureBattery() } }
@@ -334,6 +411,24 @@ final class DockFeeds: ObservableObject {
         src.setCancelHandler { close(fd) }
         src.resume()
         return src
+    }
+
+    private func mediaChanged(app: String, state: String, title: String, artist: String) {
+        if state == "Stopped" || title.isEmpty {
+            if nowPlaying?.app == app { nowPlaying = nil }
+            return
+        }
+        nowPlaying = DockNowPlaying(title: title, artist: artist, playing: state == "Playing", app: app)
+    }
+
+    /// Tocar, pausar e pular no player da vez (o último que avisou; senão o
+    /// Spotify, se estiver aberto; senão o Música). Pede a permissão de
+    /// automação na primeira vez.
+    func mediaCommand(_ command: String) {
+        let running = Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier))
+        let app = nowPlaying?.app ?? (running.contains("com.spotify.client") ? "com.spotify.client" : "com.apple.Music")
+        if command == "playpause", var n = nowPlaying { n.playing.toggle(); nowPlaying = n }
+        NSAppleScript(source: "tell application id \"\(app)\" to \(command)")?.executeAndReturnError(nil)
     }
 
     // Processador e memória, pelo próprio kernel.
@@ -662,12 +757,27 @@ struct DockWidgetsRow: View {
     var body: some View {
         let gap = dockGap(size)
         let stack = vertical ? AnyLayout(VStackLayout(spacing: gap)) : AnyLayout(HStackLayout(alignment: .bottom, spacing: gap))
+        let slots = prefs.slots(vertical: vertical)
         stack {
-            ForEach(prefs.widgets.filter { !vertical || !$0.wide }) { w in
-                tile(w)
-                    .contextMenu { settingsMenu }
-                    .help(help(w))
-                    .accessibilityLabel(help(w))
+            ForEach(Array(slots.enumerated()), id: \.element) { i, slot in
+                Group {
+                    if slot.count > 1 {
+                        DockStackSlot(ids: slot, size: size, ink: theme.ink) { w in
+                            AnyView(tile(w).help(help(w)).accessibilityLabel(help(w)))
+                        }
+                    } else {
+                        tile(slot[0]).help(help(slot[0])).accessibilityLabel(help(slot[0]))
+                    }
+                }
+                .contextMenu {
+                    if slot.count > 1 {
+                        Button(tr("Desfazer a pilha")) { prefs.unstack(slot) }
+                    } else if i + 1 < slots.count {
+                        Button(tr("Empilhar com o próximo")) { prefs.stack(slot, with: slots[i + 1]) }
+                    }
+                    Divider()
+                    settingsMenu
+                }
             }
         }
     }
@@ -694,6 +804,40 @@ struct DockWidgetsRow: View {
         case .contagotas: picker
         case .transferencia: symbolTile("doc.on.clipboard") { store.openClipboard() }
         case .emojis: symbolTile("face.smiling") { NSApp.orderFrontCharacterPalette(nil) }
+        case .midia: media
+        case .conversor: symbolTile("arrow.left.arrow.right") { DockConverterPanel.shared.show() }
+        }
+    }
+
+    private var media: some View {
+        let now = feeds.nowPlaying
+        let feeds = self.feeds
+        func control(_ cmd: String) -> () -> Void { { feeds.mediaCommand(cmd) } }
+        return WidgetTile(theme: theme, size: size, wide: true) {
+            HStack(spacing: size * 0.08) {
+                if let now {
+                    if let icon = NSWorkspace.shared.urlForApplication(withBundleIdentifier: now.app).map({ NSWorkspace.shared.icon(forFile: $0.path) }) {
+                        Image(nsImage: icon).resizable().frame(width: size * 0.56, height: size * 0.56)
+                    }
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(now.title).font(.system(size: max(9, size * 0.2), weight: .semibold)).lineLimit(1)
+                        if roomy, !now.artist.isEmpty {
+                            Text(now.artist).font(.system(size: max(8, size * 0.17))).opacity(0.7).lineLimit(1)
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    button(control("playpause")) {
+                        Image(systemName: now.playing ? "pause.fill" : "play.fill").font(.system(size: size * 0.3)).frame(width: size * 0.42, height: size * 0.6).contentShape(Rectangle())
+                    }
+                } else {
+                    ForEach([("previous track", "backward.fill"), ("playpause", "playpause.fill"), ("next track", "forward.fill")], id: \.0) { cmd, symbol in
+                        button(control(cmd)) {
+                            Image(systemName: symbol).font(.system(size: size * 0.3)).frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(Rectangle())
+                        }
+                    }
+                }
+            }
+            .padding(.horizontal, size * 0.14)
         }
     }
 
@@ -1140,6 +1284,10 @@ struct DockWidgetsRow: View {
         case .nota: return prefs.note.isEmpty ? tr("Nota: clique para escrever") : String(prefs.note.prefix(80))
         case .github: return feeds.githubProblem ?? tr("GitHub: %@ PRs", "\(feeds.prs.count)")
         case .contagotas: return prefs.colors.first.map { tr("Conta-gotas · última: %@", $0) } ?? tr("Conta-gotas: pega uma cor da tela")
+        case .midia:
+            guard let n = feeds.nowPlaying else { return tr("Música: tocar, pausar e pular") }
+            return (n.playing ? tr("Tocando") : tr("Pausado")) + ": " + n.title + (n.artist.isEmpty ? "" : " — " + n.artist)
+        case .conversor: return tr("Conversor: medidas, peso, temperatura, dados e fusos")
         default: return w.title
         }
     }
@@ -1152,6 +1300,10 @@ struct DockWidgetsRow: View {
                 Button { prefs.theme = t } label: {
                     if t == prefs.theme { Label(t.title, systemImage: "checkmark") } else { Text(t.title) }
                 }
+            }
+            Divider()
+            Button { prefs.seasonal.toggle() } label: {
+                if prefs.seasonal { Label(tr("Tema da época (Natal, Halloween)"), systemImage: "checkmark") } else { Text(tr("Tema da época (Natal, Halloween)")) }
             }
         }
         if store.envs.count > 1 {

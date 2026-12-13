@@ -1,12 +1,14 @@
 #!/bin/bash
 # Abre a Oficina num Mac de verdade (o runner do GitHub), tira prints da Dock em
-# cada tema e mede CPU e memória parada com todos os widgets.
+# cada tema (os de época também), mostra música, conversor e pilha, e mede CPU e
+# memória parada com todos os widgets.
 # Uso: mac.sh <Oficina.app> <pasta de saída>
 set -u
 app="$1"; out="$2"; mkdir -p "$out"
 here="$(cd "$(dirname "$0")" && pwd)"
 id=dev.oficina.app
 swiftc -O -o /tmp/mouse "$here/mouse.swift"
+swiftc -O -o /tmp/notify "$here/notify.swift"
 open -a TextEdit; open -a Calculator; sleep 3
 # Cidade fixa para o clima (São Paulo), sem pedir localização.
 city=$(printf '{"name":"São Paulo","lat":-23.55,"lon":-46.63}' | xxd -p | tr -d '\n')
@@ -35,13 +37,24 @@ stop() { kill $pid 2>/dev/null; pkill -f "$app/Contents/MacOS/oficinad"; sleep 2
 read -r W H < <(swift -e 'import AppKit; let f = NSScreen.main!.frame; print(Int(f.width), Int(f.height))' 2>/dev/null || echo "1024 768")
 echo "tela: ${W}x${H}" >> "$out/relatorio.txt"
 
-for theme in vidro claro grafite faisca neon papel canarinho; do
+for theme in vidro claro grafite faisca neon papel canarinho natal halloween; do
   defaults write $id dockTheme -string $theme
   start 18
   /tmp/mouse $((W / 2)) 200; sleep 1
   screencapture -x "$out/tema-$theme.png"
   stop
 done
+
+# Música, conversor e uma pilha (Água + Foco, a roda do mouse troca).
+defaults write $id dockWidgets -array relogio midia agua foco conversor lixeira
+defaults write $id dockStacks '((agua, foco))'
+start 18
+/tmp/notify; sleep 2
+/tmp/mouse $((W / 2)) 200; sleep 1
+screencapture -x "$out/extras.png"
+stop
+defaults delete $id dockStacks
+defaults write $id dockWidgets -array claude relogio clima agenda sistema foco agua downloads lixeira
 
 # Medida: tema padrão, todos os widgets, parada.
 defaults write $id dockTheme -string vidro

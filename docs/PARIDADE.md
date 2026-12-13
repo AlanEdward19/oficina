@@ -212,10 +212,10 @@ Feita em SwiftUI (`Dock.swift` e `DockWidgets.swift`), sem página web, para gas
 |---|---|
 | Estações com apps próprios, segue os Ajustes de Mesa e Dock, substitui a Dock do macOS | ✅ |
 | Barra cabe na tela | ✅ ícones encolhem até 16 pt e voltam ao tamanho dos Ajustes |
-| Temas | ✅ Vidro escuro e claro, Grafite, Faísca, Neon, Papel, Canarinho; tema próprio por estação |
+| Temas | ✅ Vidro escuro e claro, Grafite, Faísca, Neon, Papel, Canarinho, Natal, Halloween; tema próprio por estação; tema da época liga sozinho |
 | Pacotes de ícones | ✅ a mesma pasta do Windows (`Application Support/Oficina/icones`) |
-| Widgets | ✅ uso do Claude, relógio digital e analógico, clima, agenda, lembretes, tarefas, nota, sistema, bateria, foco, água, GitHub, conta-gotas, área de transferência, emojis, Downloads e Lixeira. Botão direito troca tema e widgets |
-| Temas de época, pilha de widgets, conversor, mídia | ⬜ |
+| Widgets | ✅ uso do Claude, relógio digital e analógico, clima, agenda, lembretes, tarefas, nota, sistema, bateria, foco, água, GitHub, conta-gotas, área de transferência, emojis, música, conversor, Downloads e Lixeira. Botão direito troca tema e widgets |
+| Pilha de widgets, conversor, música | ✅ a roda do mouse troca o widget da pilha; música do app Música e do Spotify, pelo aviso do próprio player |
 | Prévia das janelas | ⬜ no Mac exige gravar a tela (permissão de Gravação de Tela); a Oficina não lê a tela |
 
 ### O que só a Oficina tem

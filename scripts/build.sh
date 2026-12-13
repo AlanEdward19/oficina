@@ -33,7 +33,7 @@ cat > "$out/Info.plist" <<'EOF'
   <key>NSSpeechRecognitionUsageDescription</key><string>A transcrição das reuniões é feita no próprio Mac, sem internet.</string>
   <key>NSAudioCaptureUsageDescription</key><string>Para anotar o que os outros dizem na chamada, a Faísca ouve só o áudio do app da chamada, nunca a tela.</string>
   <key>NSCalendarsFullAccessUsageDescription</key><string>Se você ligar "Usar a agenda", a Faísca lê só o título e o horário dos seus eventos para avisar antes das reuniões e dar nome às anotações.</string>
-  <key>NSAppleEventsUsageDescription</key><string>A Oficina usa automação para esvaziar a Lixeira e trocar o modo escuro quando você pede.</string>
+  <key>NSAppleEventsUsageDescription</key><string>A Oficina usa automação para esvaziar a Lixeira, trocar o modo escuro e tocar, pausar ou pular música quando você pede.</string>
 </dict></plist>
 EOF
 

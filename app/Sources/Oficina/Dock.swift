@@ -279,7 +279,7 @@ final class DockStore: ObservableObject {
 
     /// Tema da estação atual (o dela, ou o da Dock).
     func theme(_ prefs: DockPrefs) -> DockTheme {
-        current.theme.flatMap(DockTheme.init(rawValue:)) ?? prefs.theme
+        current.theme.flatMap(DockTheme.init(rawValue:)) ?? (prefs.seasonal ? DockTheme.season() : nil) ?? prefs.theme
     }
 
     func setStationTheme(_ theme: DockTheme?) {
