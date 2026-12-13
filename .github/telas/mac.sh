@@ -140,6 +140,10 @@ for tab in sistema acoes clipboard notas apps; do
   fi
   kill -0 $pid 2>/dev/null || echo "A Oficina fechou sozinha na aba $tab" >> "$out/relatorio.txt"
   screencapture -x "$out/barra-$tab.png"
+  if [ $tab = clipboard ]; then
+    ps -o pcpu=,rss= -p $pid | sed 's/^/aba Cópias, CPU e memória: /' >> "$out/relatorio.txt"
+    sample $pid 3 -file "$out/amostra-copias.txt" >/dev/null 2>&1
+  fi
   stop
 done
 for f in ~/Library/Logs/DiagnosticReports/Oficina*; do [ -f "$f" ] && cp "$f" "$out/"; done

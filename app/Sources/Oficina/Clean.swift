@@ -57,8 +57,15 @@ struct StartupEntry: Decodable, Identifiable {
 
 private struct TrashInfo: Decodable { let bytes: UInt64? }
 
+private let byteFormatter: ByteCountFormatter = {
+    let f = ByteCountFormatter()
+    f.countStyle = .file
+    f.allowsNonnumericFormatting = false
+    return f
+}()
+
 func bytesText(_ n: UInt64) -> String {
-    ByteCountFormatter.string(fromByteCount: Int64(min(n, UInt64(Int64.max))), countStyle: .file)
+    byteFormatter.string(fromByteCount: Int64(min(n, UInt64(Int64.max))))
 }
 
 private enum Channel: String, CaseIterable, Identifiable {
