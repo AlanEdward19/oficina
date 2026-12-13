@@ -19,6 +19,7 @@ The core is Rust and the app is Swift, with no packages. You need macOS 14 or la
 
 1. Run the core tests: `cd core && cargo test`
 2. Run the end-to-end tests: `cd core && cargo build --release && bash tests/e2e.sh`
+   Pushing to a `claude/**` branch also opens the app on a real Windows and Mac (GitHub runners), takes screenshots of the Dock and measures idle CPU: `.github/workflows/telas.yml`, artifacts `telas-windows` and `telas-mac`.
 3. Build the app: `cd app && swift build -c release`
 4. Build and open the full app: `bash scripts/build.sh && open build/Oficina.app`
 
@@ -30,7 +31,7 @@ CI runs the first three on every pull request. The end-to-end script uses a fake
 |---|---|
 | Outfits (new pieces) | Vocabulary in `core/src/mind/outfit.rs` (`HEADS`, `FACES`, `NECKS`, `PROPS`); drawing in `app/Sources/Oficina/Pet.swift` (`wear`) |
 | Houses (beds, blankets, decorations) | Vocabulary in `core/src/mind/decor.rs` (`BEDS`, `BLANKETS`, `EXTRAS`); drawing in `Pet.swift` (`setDecor`) |
-| Dock widgets | `app/Sources/Oficina/Dock.swift`, in `DockView.widgets` |
+| Dock widgets and themes (Mac) | `app/Sources/Oficina/DockWidgets.swift`; the bar itself in `Dock.swift` |
 | Faísca's behaviour and mood | Network and mind in `core/src/mind/` (`net.rs`, `mod.rs`); animations in `Pet.swift` (`PetFigure`) |
 | Initiatives (what she suggests) | `core/src/mind/mod.rs`, function `best` |
 | Conversation, agents and routing | `core/src/engine.rs` and `core/src/route.rs` |

@@ -138,7 +138,15 @@ clean.oprimo.dev em 09/11/2026; dock.oprimo.dev (Mac 0.15.1, Windows 0.9.0-beta)
 ## PrimoDock
 
 Comparação da Dock da Faísca no **Windows** (`core/ui/dock.html` e `desktop/`) com o PrimoDock para Windows.
-A Dock do Mac (`app/Sources/Oficina/Dock.swift`) tem a própria lista de pendências.
+A Dock do Mac está na seção seguinte.
+
+Cada push num ramo `claude/**` abre a Oficina num Windows e num Mac de verdade (runners do GitHub), tira
+prints e mede CPU e memória parada: `.github/workflows/telas.yml`. Últimas medidas (tela de 1024×768):
+
+| | CPU parada (% de um núcleo) | Memória |
+|---|---|---|
+| Windows (Oficina, core e WebView2) | 0,6–0,8% | 140 MB |
+| Mac (Oficina e core, 9 widgets) | 0,25% | 26 MB |
 
 ### Barra e apps
 | Recurso | Estado |
@@ -159,7 +167,7 @@ A Dock do Mac (`app/Sources/Oficina/Dock.swift`) tem a própria lista de pendên
 | Uma Dock por monitor | ✅ |
 | Botão Iniciar | ✅ widget Iniciar |
 | Bandeja (rede, som, bateria) | 🟡 widget Ajustes rápidos abre os do Windows e mostra a bateria; widget Bandeja traz a barra do Windows por um instante, já na bandeja. Os ícones não aparecem dentro da própria Dock |
-| Prévia das janelas ao passar o mouse | 🟡 miniaturas vivas do próprio Windows (DWM), clique traz a janela e o botão do meio fecha; sem ler títulos. Falta conferir num Windows de verdade |
+| Prévia das janelas ao passar o mouse | ✅ miniaturas vivas do próprio Windows (DWM) num cartão escuro, clique traz a janela e o botão do meio fecha; sem ler títulos. Conferida num Windows de verdade (runner do GitHub, `.github/workflows/telas.yml`) |
 | Dock à esquerda, à direita ou em cima | ✅ embaixo, em cima, à esquerda ou à direita, com auto-ocultar na borda escolhida; de lado, os ícones encolhem até a barra caber na tela |
 | Pacotes de ícones e IconStudio | ✅ estilos Original, Placas, Mono e Na cor dela (tinge tudo com a cor da Faísca); ícone próprio por app, com letras e cor ou uma imagem sua; pacotes de ícones numa pasta (PNG, SVG, WebP, JPG ou ICO com o nome do app), baixados ou feitos à mão |
 | Tema por ambiente | ✅ cada ambiente pode ter o próprio tema, ou seguir o da Dock |
@@ -195,6 +203,20 @@ A Dock do Mac (`app/Sources/Oficina/Dock.swift`) tem a própria lista de pendên
 | Conversor | ✅ distância, peso, volume, dados, temperatura e fusos, sem internet; clique copia |
 | Área de transferência e emojis | ✅ abrem o histórico (Win+V) e os emojis (Win+.) do próprio Windows: a Oficina não guarda o que você copia |
 | Agenda | ✅ endereço iCal secreto (Google, Outlook, iCloud): próximos 7 dias com repetições e fusos; a Faísca avisa 5 min antes |
+
+### Dock do Mac
+
+Feita em SwiftUI (`Dock.swift` e `DockWidgets.swift`), sem página web, para gastar quase nada.
+
+| Recurso | Estado |
+|---|---|
+| Estações com apps próprios, segue os Ajustes de Mesa e Dock, substitui a Dock do macOS | ✅ |
+| Barra cabe na tela | ✅ ícones encolhem até 16 pt e voltam ao tamanho dos Ajustes |
+| Temas | ✅ Vidro escuro e claro, Grafite, Faísca, Neon, Papel, Canarinho; tema próprio por estação |
+| Pacotes de ícones | ✅ a mesma pasta do Windows (`Application Support/Oficina/icones`) |
+| Widgets | ✅ uso do Claude, relógio digital e analógico, clima, agenda, lembretes, tarefas, nota, sistema, bateria, foco, água, GitHub, conta-gotas, área de transferência, emojis, Downloads e Lixeira. Botão direito troca tema e widgets |
+| Temas de época, pilha de widgets, conversor, mídia | ⬜ |
+| Prévia das janelas | ⬜ no Mac exige gravar a tela (permissão de Gravação de Tela); a Oficina não lê a tela |
 
 ### O que só a Oficina tem
 - A Dock é a casa de uma assistente: a Faísca mora no fim da barra, dorme, muda de humor e chama você quando tem uma iniciativa.
