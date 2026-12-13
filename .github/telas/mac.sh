@@ -127,7 +127,9 @@ printf 'Reunião às 15h com o time de design' | pbcopy; sleep 2
 osascript -e 'set the clipboard to POSIX file "/tmp/exemplo.txt"'; sleep 2
 osascript -e 'set the clipboard to (read (POSIX file "/tmp/amostra.png") as «class PNGf»)'; sleep 3
 stop
-for tab in sistema acoes clipboard apps; do
+defaults write $id rascunhos -string '[{"id":"6F1D0C2A-3B4E-4C5D-8E9F-0A1B2C3D4E5F","text":"# Lançamento\n\nPlano da **sexta**, às 15h.\n\n- [x] Prints aprovados\n- [ ] Publicar a build\n- Avisar o time no `#geral`"},{"id":"7A2E1D3B-4C5F-4D6E-9F0A-1B2C3D4E5F60","text":"Ideias soltas"}]'
+defaults write $id rascunhoPrevia -bool true
+for tab in sistema acoes clipboard notas apps; do
   extra=""; [ $tab = apps ] && extra="--fixar=/tmp/amostra.png"
   OFICINA_DOCK_FIXA=1 "$app/Contents/MacOS/Oficina" --abrir-barra=$tab $extra >> "$out/oficina-saida.txt" 2>> "$out/oficina-erros.txt" &
   pid=$!
@@ -139,7 +141,7 @@ for tab in sistema acoes clipboard apps; do
   screencapture -x "$out/barra-$tab.png"
   stop
 done
-defaults delete $id cleanLinksOn; defaults delete $id colorFormat; defaults delete $id quitKeep; defaults delete $id clipboardOn
+defaults delete $id cleanLinksOn; defaults delete $id colorFormat; defaults delete $id quitKeep; defaults delete $id clipboardOn; defaults delete $id rascunhos; defaults delete $id rascunhoPrevia
 
 # Medida: tema padrão, todos os widgets, parada.
 defaults write $id dockTheme -string vidro

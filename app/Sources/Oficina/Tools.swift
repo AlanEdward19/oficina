@@ -4,6 +4,7 @@ import Carbon.HIToolbox
 import IOKit.ps
 import IOKit.pwr_mgt
 import SwiftUI
+import UniformTypeIdentifiers
 import Vision
 
 // Utilitários do dia a dia. Nada aqui roda em ciclo sem pedido: cada recurso
@@ -780,7 +781,6 @@ struct MenuBarPanel: View {
     @State private var running: [NSRunningApplication] = []
     @State private var ports: [PortEntry] = []
     @State private var confirming: String?
-    @AppStorage("rascunho") private var notes = ""
     @AppStorage("dockClickHide") private var dockClickHide = true
     /// Apps que o "Encerrar Vários" deixa abertos, um identificador por linha.
     @AppStorage("quitKeep") private var quitKeep = ""
@@ -1000,20 +1000,7 @@ struct MenuBarPanel: View {
 
     // MARK: Rascunho
 
-    private var scratch: some View {
-        ZStack(alignment: .topLeading) {
-            TextEditor(text: $notes).font(.system(size: 14)).scrollContentBackground(.hidden)
-            if notes.isEmpty {
-                Text(loc("Escreva o que quiser guardar aqui."))
-                    .font(.system(size: 14))
-                    .foregroundStyle(Bench.faint)
-                    .padding(.leading, 5)
-                    .allowsHitTesting(false)
-            }
-        }
-        .padding(.horizontal, 14)
-        .padding(.bottom, 8)
-    }
+    private var scratch: some View { ScratchView(tint: tint) }
 
     // MARK: Área de transferência
 
@@ -1236,4 +1223,157 @@ final class PinnedShotView: NSImageView {
 
     @objc private func copyShot() { onCopy() }
     @objc private func closeShot() { onClose() }
+}
+
+struct ScratchPage: Codable, Identifiable, Equatable {
+    var id = UUID()
+    var text = ""
+}
+
+/// Título da nota: a primeira linha com texto, sem a marca de título do Markdown.
+func scratchTitle(_ text: String) -> String? {
+    guard let line = text.split(separator: "\n").map({ $0.trimmingCharacters(in: CharacterSet(charactersIn: "# \t")) }).first(where: { !$0.isEmpty }) else { return nil }
+    return line.count > 16 ? String(line.prefix(15)) + "…" : line
+}
+
+/// Rascunho com abas, prévia de Markdown e exportação em .md.
+private struct ScratchView: View {
+    var tint: Color
+    @AppStorage("rascunho") private var legacy = ""
+    @AppStorage("rascunhos") private var stored = ""
+    @AppStorage("rascunhoAtual") private var current = 0
+    @State private var pages: [ScratchPage] = []
+    @AppStorage("rascunhoPrevia") private var preview = false
+
+    var body: some View {
+        VStack(spacing: 6) {
+            HStack(spacing: 10) {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 4) {
+                        ForEach(Array(pages.enumerated()), id: \.element.id) { i, _ in tab(i) }
+                    }
+                }
+                Button { add() } label: { Image(systemName: "plus") }
+                    .buttonStyle(QuietStyle(tint: tint)).help(loc("Nova Nota")).accessibilityLabel(loc("Nova Nota"))
+                Button { preview.toggle() } label: { Image(systemName: preview ? "pencil" : "eye") }
+                    .buttonStyle(QuietStyle(tint: tint)).help(loc(preview ? "Editar" : "Ver o Markdown")).accessibilityLabel(loc(preview ? "Editar" : "Ver o Markdown"))
+                Button { export() } label: { Image(systemName: "square.and.arrow.up") }
+                    .buttonStyle(QuietStyle(tint: tint)).help(loc("Exportar em Markdown")).accessibilityLabel(loc("Exportar em Markdown"))
+            }
+            .padding(.horizontal, 18)
+            if preview { rendered } else { editor }
+        }
+        .onAppear(perform: load)
+    }
+
+    private func tab(_ i: Int) -> some View {
+        let on = i == current
+        return Button(scratchTitle(pages[i].text) ?? loc("Nota %@", "\(i + 1)")) { current = i }
+            .buttonStyle(.plain)
+            .font(.system(size: 12, weight: on ? .semibold : .regular))
+            .foregroundStyle(on ? tint : .secondary)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 3)
+            .background(on ? tint.opacity(0.14) : .clear, in: Capsule())
+            .contextMenu {
+                if pages.count > 1 { Button(loc("Apagar Nota"), role: .destructive) { remove(i) } }
+            }
+    }
+
+    private var text: Binding<String> {
+        Binding(
+            get: { pages.indices.contains(current) ? pages[current].text : "" },
+            set: { v in
+                guard pages.indices.contains(current) else { return }
+                pages[current].text = v
+                save()
+            }
+        )
+    }
+
+    private var editor: some View {
+        ZStack(alignment: .topLeading) {
+            TextEditor(text: text).font(.system(size: 14)).scrollContentBackground(.hidden)
+            if text.wrappedValue.isEmpty {
+                Text(loc("Escreva o que quiser guardar aqui. Aceita Markdown."))
+                    .font(.system(size: 14))
+                    .foregroundStyle(Bench.faint)
+                    .padding(.leading, 5)
+                    .allowsHitTesting(false)
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.bottom, 8)
+    }
+
+    private var rendered: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 4) {
+                ForEach(Array(text.wrappedValue.components(separatedBy: "\n").enumerated()), id: \.offset) { _, l in line(l) }
+            }
+            .textSelection(.enabled)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 5)
+        }
+        .padding(.horizontal, 14)
+        .padding(.bottom, 8)
+    }
+
+    private func line(_ l: String) -> Text {
+        var size = 14.0
+        var weight = Font.Weight.regular
+        var body = l
+        let marks: [(String, Double, Font.Weight)] = [("### ", 15, .semibold), ("## ", 17, .semibold), ("# ", 20, .bold)]
+        for (mark, s, w) in marks where l.hasPrefix(mark) {
+            size = s
+            weight = w
+            body = String(l.dropFirst(mark.count))
+            break
+        }
+        if l.hasPrefix("- [ ] ") { body = "☐  " + l.dropFirst(6) } else if l.lowercased().hasPrefix("- [x] ") { body = "☑  " + l.dropFirst(6) } else if l.hasPrefix("- ") || l.hasPrefix("* ") { body = "•  " + l.dropFirst(2) }
+        if body.isEmpty { return Text(" ").font(.system(size: 8)) }
+        let a = (try? AttributedString(markdown: body, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(body)
+        return Text(a).font(.system(size: size, weight: weight))
+    }
+
+    private func load() {
+        if let data = stored.data(using: .utf8), let saved = try? JSONDecoder().decode([ScratchPage].self, from: data), !saved.isEmpty {
+            pages = saved
+        } else {
+            pages = [ScratchPage(text: legacy)]
+        }
+        current = min(max(current, 0), pages.count - 1)
+    }
+
+    private func save() {
+        guard let data = try? JSONEncoder().encode(pages) else { return }
+        stored = String(decoding: data, as: UTF8.self)
+    }
+
+    private func add() {
+        pages.append(ScratchPage())
+        current = pages.count - 1
+        preview = false
+        save()
+    }
+
+    private func remove(_ i: Int) {
+        guard pages.count > 1, pages.indices.contains(i) else { return }
+        pages.remove(at: i)
+        current = min(current, pages.count - 1)
+        save()
+    }
+
+    private func export() {
+        guard pages.indices.contains(current) else { return }
+        let content = pages[current].text
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [UTType(filenameExtension: "md") ?? .plainText]
+        panel.nameFieldStringValue = (scratchTitle(content) ?? loc("Rascunho")).replacingOccurrences(of: "/", with: "-") + ".md"
+        NSApp.activate(ignoringOtherApps: true)
+        panel.begin { answer in
+            guard answer == .OK, let url = panel.url else { return }
+            try? content.write(to: url, atomically: true, encoding: .utf8)
+        }
+    }
 }

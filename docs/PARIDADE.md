@@ -79,7 +79,7 @@ clean.oprimo.dev em 09/11/2026; dock.oprimo.dev (Mac 0.15.1, Windows 0.9.0-beta)
 | Ações rápidas | ✅ modo escuro, ícones da mesa, ejetar, apagar a tela; Lixeira fica na Limpeza |
 | Sair de apps | ✅ um, todos, todos menos o da frente, com apps protegidos (cadeado) |
 | Menu radial | ⬜ |
-| Rascunho | 🟡 uma nota. Falta abas, Markdown, exportar |
+| Rascunho | ✅ notas em abas, prévia de Markdown (títulos, listas, tarefas, negrito, links) e exportar em .md |
 | Modo de limpeza do teclado | ⬜ |
 
 ### Capturar e criar

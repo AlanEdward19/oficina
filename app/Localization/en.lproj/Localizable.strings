@@ -329,3 +329,10 @@
 "Área e Fixar na Tela" = "Area and Pin on Screen";
 "Tira a formatação do que está copiado. Em qualquer app, ⌃⌥⇧V já cola sem formatação." = "Strips formatting from the clipboard. In any app, ⌃⌥⇧V pastes without formatting.";
 "Arraste para mover. Duplo clique fecha." = "Drag to move. Double-click closes.";
+"Nova Nota" = "New Note";
+"Editar" = "Edit";
+"Ver o Markdown" = "View Markdown";
+"Exportar em Markdown" = "Export as Markdown";
+"Nota %@" = "Note %@";
+"Apagar Nota" = "Delete Note";
+"Escreva o que quiser guardar aqui. Aceita Markdown." = "Write whatever you want to keep here. Markdown works.";
