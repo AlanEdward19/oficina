@@ -679,7 +679,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         if !onScreen {
             let anchor = topRightAnchor()
             p.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .minY)
-            DispatchQueue.main.async { [weak p] in Self.keepOnScreen(p?.contentViewController?.view.window) }
+        }
+        DispatchQueue.main.async { [weak p] in
+            guard let p, let view = p.contentViewController?.view else { return }
+            // A borda do balão come parte da área: cresce o que faltou para caber o painel inteiro.
+            let want = NSSize(width: 340, height: 482)
+            let got = view.bounds.size
+            if got.width > 0, got.height > 0, got.width < want.width || got.height < want.height {
+                p.contentSize = NSSize(width: p.contentSize.width + max(0, want.width - got.width), height: p.contentSize.height + max(0, want.height - got.height))
+            }
+            if !onScreen { Self.keepOnScreen(view.window) }
         }
         p.contentViewController?.view.window?.makeKey()
     }
