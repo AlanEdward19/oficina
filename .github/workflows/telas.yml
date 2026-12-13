@@ -12,6 +12,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Pacote para Windows
         shell: bash
+        # Build 0: o app acha a release mais nova e mostra o aviso de Atualizar.
+        env: { OFICINA_BUILD: '0' }
         run: bash scripts/build-windows.sh
       - name: Prints e medida
         shell: pwsh
@@ -27,6 +29,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Oficina.app
+        env: { OFICINA_BUILD: '0' }
         run: bash scripts/build.sh
       - name: Prints e medida
         run: bash .github/telas/mac.sh build/Oficina.app telas

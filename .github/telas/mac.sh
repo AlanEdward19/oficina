@@ -81,6 +81,24 @@ screencapture -x "$out/widgets-novos.png"
 stop
 defaults write $id dockWidgets -array claude relogio clima agenda sistema foco agua downloads lixeira
 
+# Estação que segue o Foco: o leitor com arquivos de exemplo (um Foco próprio
+# "Estudos" e o Foco Trabalho do sistema) e se o runner deixa ler os de verdade.
+mk() { printf '{"data":[{"storeAssertionRecords":[{"assertionDetails":{"assertionDetailsModeIdentifier":"%s"}}]}]}' "$1" > /tmp/foco-a.json; }
+printf '{"data":[{"modeConfigurations":{"com.apple.focus.work":{"mode":{"modeIdentifier":"com.apple.focus.work","name":""}},"x-estudos":{"mode":{"modeIdentifier":"x-estudos","name":"Estudos"}}}}]}' > /tmp/foco-m.json
+echo "== estação que segue o Foco ==" >> "$out/relatorio.txt"
+for m in x-estudos com.apple.focus.work com.apple.focus.sleep; do mk $m; "$app/Contents/MacOS/Oficina" --testar-foco /tmp/foco-a.json /tmp/foco-m.json >> "$out/relatorio.txt" 2>&1; done
+echo '{"data":[{"storeAssertionRecords":[]}]}' > /tmp/foco-a.json
+"$app/Contents/MacOS/Oficina" --testar-foco /tmp/foco-a.json /tmp/foco-m.json >> "$out/relatorio.txt" 2>&1
+ls ~/Library/DoNotDisturb/DB/ >> "$out/relatorio.txt" 2>&1 || echo "sem acesso a ~/Library/DoNotDisturb/DB" >> "$out/relatorio.txt"
+
+# Aviso de Atualizar: esta é a build 0, então a Oficina acha a release mais nova
+# meio minuto depois de abrir, e a Faísca avisa.
+start 45
+/tmp/mouse $((W / 2)) 200; sleep 1
+screencapture -x "$out/atualizar.png"
+grep -h "build nova" "$out/oficina-erros.txt" "$out/oficina-saida.txt" >> "$out/relatorio.txt" 2>/dev/null || echo "aviso de build nova: não apareceu" >> "$out/relatorio.txt"
+stop
+
 # Medida: tema padrão, todos os widgets, parada.
 defaults write $id dockTheme -string vidro
 start 25

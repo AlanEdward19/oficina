@@ -44,6 +44,7 @@ final class Updates {
             let asset = rel.assets.first { $0.name == "Oficina-macOS.zip" }?.browser_download_url ?? rel.html_url
             guard let url = URL(string: asset), url.absoluteString.hasPrefix("https://github.com/AlanEdward19/oficina/releases/") else { return }
             newer = (n, url)
+            NSLog("Oficina: build nova %d em %@", n, url.absoluteString)
             let seen = UserDefaults.standard.integer(forKey: "buildAvisada")
             if manual || seen != n {
                 UserDefaults.standard.set(n, forKey: "buildAvisada")
