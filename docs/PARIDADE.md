@@ -73,7 +73,7 @@ clean.oprimo.dev em 09/11/2026; dock.oprimo.dev (Mac 0.15.1, Windows 0.9.0-beta)
 | Recurso | Estado |
 |---|---|
 | Dynamic Island | 🟡 notch com uso do Claude. Falta música, notificações, calendário, timers, downloads |
-| Agentes de IA | 🟡 Claude. Falta Codex, OpenCode, Copilot |
+| Agentes de IA | 🟡 Claude, Codex e OpenCode (uso, limites e custo na Dock). Falta Copilot |
 | Barra de comandos | ⬜ |
 | Painel rápido | ⬜ |
 | Ações rápidas | ✅ modo escuro, ícones da mesa, ejetar, apagar a tela; Lixeira fica na Limpeza |
