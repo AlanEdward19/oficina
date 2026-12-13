@@ -140,14 +140,17 @@ clean.oprimo.dev em 09/11/2026; dock.oprimo.dev (Mac 0.15.1, Windows 0.9.0-beta)
 Comparação da Dock da Faísca no **Windows** (`core/ui/dock.html` e `desktop/`) com o PrimoDock para Windows.
 A Dock do Mac está na seção seguinte.
 
-Cada push num ramo `claude/**` abre a Oficina num Windows e num Mac de verdade (runners do GitHub), tira
-prints e mede CPU e memória parada: `.github/workflows/telas.yml`. Últimas medidas (tela de 1024×768):
+Cada push num ramo `claude/**` abre a Oficina num Windows, num Mac e num Linux de verdade (runners do GitHub;
+o Linux num Xvfb, sem placa de vídeo), tira prints e mede CPU e memória parada: `.github/workflows/telas.yml`.
+Últimas medidas (Windows e Mac em 1024×768, Linux em 1366×768):
 
 | | CPU parada (% de um núcleo) | Memória |
 |---|---|---|
 | Windows (Oficina, core e WebView2) | 0,6–0,7% | 147 MB |
 | Windows com a bandeja dentro da Dock | 0,6% | 147 MB |
 | Mac (Oficina e core, 9 widgets) | 0,16–0,3% | 24 MB |
+| Linux (Oficina, core e WebKitGTK, widgets padrão) | 0,8–1,2% (antes 4%) | 370 MB |
+| Linux sem o widget Sistema | 0,7% (antes 1,6%) | 360 MB |
 
 ### Barra e apps
 | Recurso | Estado |

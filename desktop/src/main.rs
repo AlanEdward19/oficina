@@ -115,7 +115,9 @@ fn data_dir() -> PathBuf {
     let base = if cfg!(windows) {
         std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_default()
     } else {
+        // Vazia vale como não definida (assim diz a especificação XDG).
         std::env::var_os("XDG_DATA_HOME")
+            .filter(|v| !v.is_empty())
             .map(PathBuf::from)
             .unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".local/share"))
     };
@@ -715,8 +717,9 @@ fn main() {
     let mut tray_last = String::new();
     sync_tray(&mut tray_svc, &dock_data.look, &proxy);
 
-    // O sistema medido a cada segundo e meio, fora do laço de eventos: janelas
-    // abertas, processador, memória, bateria, Lixeira e Downloads novos.
+    // O sistema medido fora do laço de eventos (a cada segundo e meio no
+    // Windows, 5 s no resto): janelas abertas, processador, memória, bateria,
+    // Lixeira e Downloads novos.
     let downloads_seen = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(dock_data.downloads_seen));
     {
         let p = proxy.clone();
@@ -728,13 +731,19 @@ fn main() {
                 if p.send_event(UserEvent::Live(Box::new(s))).is_err() {
                     break;
                 }
-                std::thread::sleep(Duration::from_millis(1500));
+                // No Windows as janelas abertas pedem medida frequente; fora
+                // dele só há processador, memória e Lixeira, que mudam devagar.
+                std::thread::sleep(Duration::from_millis(if cfg!(windows) { 1500 } else { 5000 }));
             }
         });
     }
     let mut sample = system::Sample::default();
     let mut targets: std::collections::HashMap<String, Option<String>> = std::collections::HashMap::new();
     let mut last_live = String::new();
+    // Processador e memória vão à Dock a cada 5 s, não a cada medida: cada
+    // número novo redesenha a barra (no Linux sem placa de vídeo, isso pesa).
+    let mut cpu_shown = serde_json::Value::Null;
+    let mut cpu_at = Instant::now() - Duration::from_secs(60);
     let mut icons_asked: std::collections::HashSet<String> = std::collections::HashSet::new();
     let mut follow = system::Follow::default();
 
@@ -1283,7 +1292,14 @@ fn main() {
             }
             Event::UserEvent(UserEvent::Live(s)) => {
                 sample = *s;
-                let live = dock_live(&dock_data, &sample, &mut targets).to_string();
+                let mut live = dock_live(&dock_data, &sample, &mut targets);
+                if cpu_at.elapsed() >= Duration::from_secs(5) {
+                    cpu_shown = serde_json::json!([live["cpu"], live["mem"]]);
+                    cpu_at = Instant::now();
+                }
+                live["cpu"] = cpu_shown[0].clone();
+                live["mem"] = cpu_shown[1].clone();
+                let live = live.to_string();
                 if live != last_live {
                     for d in &docks {
                         let _ = d.view.evaluate_script(&format!("Dock.live({live})"));

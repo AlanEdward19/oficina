@@ -19,7 +19,7 @@ The core is Rust and the app is Swift, with no packages. You need macOS 14 or la
 
 1. Run the core tests: `cd core && cargo test`
 2. Run the end-to-end tests: `cd core && cargo build --release && bash tests/e2e.sh`
-   Pushing to a `claude/**` branch also opens the app on a real Windows and Mac (GitHub runners), takes screenshots of the Dock and measures idle CPU: `.github/workflows/telas.yml`, artifacts `telas-windows` and `telas-mac`.
+   Pushing to a `claude/**` branch also opens the app on a real Windows, Mac and Linux (GitHub runners; Linux in Xvfb, without a GPU), takes screenshots of the Dock and measures idle CPU: `.github/workflows/telas.yml`, artifacts `telas-windows`, `telas-mac` and `telas-linux`. On Linux, `.github/telas/linux.sh` also runs locally (it uses its own `HOME`).
 3. Build the app: `cd app && swift build -c release`
 4. Build and open the full app: `bash scripts/build.sh && open build/Oficina.app`
 

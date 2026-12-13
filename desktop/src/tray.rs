@@ -8,6 +8,9 @@
 //! programas voltam a falar só com o Windows. A dica de cada ícone só vai para
 //! a Dock; nada disso chega à Faísca.
 
+// Fora do Windows só sobra a parte que se testa (ler avisos, montar a lista).
+#![cfg_attr(not(windows), allow(dead_code))]
+
 use serde_json::Value;
 
 /// O widget Bandeja está na Dock (solto ou numa pilha)?

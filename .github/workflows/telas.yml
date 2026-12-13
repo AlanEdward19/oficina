@@ -1,5 +1,5 @@
 name: Prints da Dock
-# Roda a Oficina num Windows de verdade e guarda os prints e a medida de CPU como artefato.
+# Roda a Oficina num Windows, num Mac e num Linux de verdade e guarda os prints e a medida de CPU como artefato.
 on:
   workflow_dispatch:
   push:
@@ -34,4 +34,23 @@ jobs:
         if: always()
         with:
           name: telas-mac
+          path: telas
+
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Bibliotecas
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev libxdo-dev xvfb imagemagick bc
+      - name: Oficina para Linux
+        run: |
+          (cd core && cargo build --release)
+          (cd desktop && cargo build --release)
+          mkdir -p build/linux && cp core/target/release/oficinad desktop/target/release/Oficina build/linux/
+      - name: Prints e medida
+        run: bash .github/telas/linux.sh build/linux telas
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: telas-linux
           path: telas

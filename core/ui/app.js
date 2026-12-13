@@ -121,7 +121,8 @@ const Pet = {
       f.classList.add("blinking");
       setTimeout(() => f.classList.remove("blinking"), 140);
     }
-    setTimeout(() => this.blink(), 3000 + Math.random() * 4000);
+    // De vez em quando: cada piscada redesenha a janela.
+    setTimeout(() => this.blink(), 10000 + Math.random() * 15000);
   },
 
   mood(m, sleeping) {

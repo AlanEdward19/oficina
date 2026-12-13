@@ -33,7 +33,10 @@
   #dock { position: relative; margin-bottom: 6px; flex-shrink: 0; width: max-content; --l: 0px; --r: 0px; }
   [data-theme="flutuante"] #dock { margin-bottom: calc(var(--s) * .45); }
   #bg { position: absolute; top: 0; bottom: 0; left: calc(0px - var(--l)); right: calc(0px - var(--r)); border-radius: var(--radius); background: var(--bar);
-    backdrop-filter: blur(28px) saturate(1.7); box-shadow: var(--shadow), inset 0 1px 0 var(--edge), inset 0 0 0 1px var(--edge2); }
+    box-shadow: var(--shadow), inset 0 1px 0 var(--edge), inset 0 0 0 1px var(--edge2); }
+  /* Sem backdrop-filter na barra: a janela é transparente e a página não vê a
+     área de trabalho atrás dela, então o desfoque não aparecia e só custava
+     processador a cada redesenho. */
   [data-theme="neon"] #bg, [data-theme="canarinho"] #bg, [data-theme="natal"] #bg, [data-theme="halloween"] #bg { box-shadow: var(--shadow), inset 0 0 0 1.5px var(--edge); }
   #bg::before { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; background: var(--bartint, transparent); opacity: .4; }
   #bg::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity .3s; }
@@ -1593,7 +1596,8 @@ function everySecond() {
   if ((t === "natal" || t === "halloween") && (party ? ticks % 2 === 0 : root.classList.contains("tw"))) root.classList.toggle("tw");
   if (t === "halloween" && !still() && ticks % 45 === 0) { root.classList.add("batfly"); setTimeout(() => root.classList.remove("batfly"), 15000); }
   if (ticks >= nextBlink) {
-    nextBlink = ticks + 3 + Math.floor(Math.random() * 5);
+    // De vez em quando: cada piscada redesenha a barra, e isso custa no Linux.
+    nextBlink = ticks + 10 + Math.floor(Math.random() * 15);
     const h = document.querySelector(".home:not(.sleeping)");
     if (h) { h.classList.add("blinking"); setTimeout(() => h.classList.remove("blinking"), 140); }
   }
