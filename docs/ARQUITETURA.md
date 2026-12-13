@@ -59,6 +59,8 @@ O que segura esses números:
 - A conversa só existe enquanto é usada: nasce ao abrir e, em casa, some um minuto depois de fechada (o
   histórico volta do núcleo). São cerca de 230 MB a menos (a página e o processo de rede dela) enquanto
   ninguém conversa. Longe de casa ela nasce com o app, porque as respostas só existem na página.
+- No Windows, a Dock escondida (auto-ocultar) e a Faísca escondida pedem ao WebView2 o nível de memória
+  baixo; ao voltar, o normal. Não dá para medir daqui (sem Windows).
 
 ## Escolha de modelo
 

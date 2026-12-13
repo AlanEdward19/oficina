@@ -99,6 +99,17 @@ impl<'a> Attach<'a> for WebViewBuilder<'a> {
     }
 }
 
+/// Escondida, a página pede ao WebView2 que gaste pouca memória; ao voltar, o normal.
+/// (WebView2 114 ou mais novo; nos outros sistemas não faz nada.)
+#[cfg_attr(not(windows), allow(unused_variables))]
+fn rest_view(view: &WebView, rest: bool) {
+    #[cfg(windows)]
+    {
+        use wry::{MemoryUsageLevel, WebViewExtWindows};
+        let _ = view.set_memory_usage_level(if rest { MemoryUsageLevel::Low } else { MemoryUsageLevel::Normal });
+    }
+}
+
 fn data_dir() -> PathBuf {
     let base = if cfg!(windows) {
         std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_default()
@@ -759,6 +770,7 @@ fn main() {
     // janela escondida fica visível) e reposiciona no centro do monitor dela.
     let show_dock_win = |d: &mut DockWin| {
         d.win.set_visible(true);
+        rest_view(&d.view, false);
         #[cfg(windows)]
         square_corners(&d.win);
     };
@@ -849,6 +861,7 @@ fn main() {
                         if !d.hidden && !peeking && !picker && now.duration_since(d.seen) > hide_after {
                             d.hidden = true;
                             d.win.set_visible(false);
+                            rest_view(&d.view, true);
                         }
                     }
                 }
@@ -931,8 +944,14 @@ fn main() {
                 "drag" => {
                     let _ = pet.drag_window();
                 }
-                "show" => pet.set_visible(true),
-                "hide" => pet.set_visible(false),
+                "show" => {
+                    pet.set_visible(true);
+                    rest_view(&pet_view, false);
+                }
+                "hide" => {
+                    pet.set_visible(false);
+                    rest_view(&pet_view, true);
+                }
                 "forgotten" => {
                     // Esquecida no Mac: procura de novo na próxima vez que abrir.
                 }
