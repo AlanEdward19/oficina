@@ -551,6 +551,12 @@ struct DockView: View {
         .clipShape(shape)
         .overlay(shape.strokeBorder(theme.stroke, lineWidth: [.neon, .canarinho, .foguete, .bengala, .noiteAssombrada, .noiteDeNeve].contains(theme) ? 1.5 : 1))
         .overlay(alignment: garland) { DockGarland(theme: theme, vertical: vertical) }
+        .overlay(alignment: .top) {
+            // A neve acumula em cima da barra, só com a Dock embaixo.
+            if theme.family == .natal && look.edge == .bottom {
+                DockSnowCap().frame(height: 52).offset(y: -50)
+            }
+        }
         .shadow(color: theme.glow ?? .clear, radius: theme.glow == nil ? 0 : 8)
     }
 

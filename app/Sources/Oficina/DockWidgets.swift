@@ -1507,6 +1507,9 @@ struct DockWidgetsRow: View {
             Button(tr("Exportar…")) { DockBackup.export() }
             Button(tr("Importar…")) { DockBackup.importFile() }
         }
+        if theme.family == .natal && DockSnowPile.shared.average >= 0.5 {
+            Button(tr("Limpar a neve")) { DockSnowPile.shared.plow() }
+        }
         Button { prefs.dropZone.toggle() } label: {
             if prefs.dropZone { Label(tr("Bandeja ao arrastar arquivos"), systemImage: "checkmark") } else { Text(tr("Bandeja ao arrastar arquivos")) }
         }
