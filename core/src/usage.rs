@@ -75,6 +75,10 @@ fn local_day_start(ts: u64) -> u64 {
     (local - local.rem_euclid(DAY as i64) - offset) as u64
 }
 
+pub fn day_start(ts: u64) -> u64 {
+    local_day_start(ts)
+}
+
 /// Converte `2026-11-09T17:29:44.123Z` em segundos Unix.
 pub fn parse_ts(s: &str) -> Option<u64> {
     let b = s.as_bytes();

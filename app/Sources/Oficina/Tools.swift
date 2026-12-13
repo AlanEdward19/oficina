@@ -62,7 +62,7 @@ func cleanedURL(_ text: String) -> String? {
 
 /// Formatos que o conta-gotas sabe copiar.
 enum ColorFormat: String, CaseIterable {
-    case hex = "HEX", rgb = "RGB", hsl = "HSL", swiftUI = "SwiftUI"
+    case hex = "HEX", rgb = "RGB", hsl = "HSL", swiftUI = "SwiftUI", nsColor = "NSColor"
 }
 
 /// A cor em sRGB (0 a 1) escrita no formato pedido.
@@ -73,6 +73,7 @@ func colorText(_ red: Double, _ green: Double, _ blue: Double, _ format: ColorFo
     case .hex: return String(format: "#%02X%02X%02X", R, G, B)
     case .rgb: return "rgb(\(R), \(G), \(B))"
     case .swiftUI: return String(format: "Color(red: %.3f, green: %.3f, blue: %.3f)", r, g, b)
+    case .nsColor: return String(format: "NSColor(srgbRed: %.3f, green: %.3f, blue: %.3f, alpha: 1)", r, g, b)
     case .hsl:
         let hi = max(r, g, b), lo = min(r, g, b), d = hi - lo
         let l = (hi + lo) / 2
@@ -87,12 +88,14 @@ func colorText(_ red: Double, _ green: Double, _ blue: Double, _ format: ColorFo
 }
 
 /// Autoteste das contas puras daqui, rodado no CI com `--testar-ferramentas`.
+@MainActor
 func toolsSelfTest() -> Bool {
     let cases: [(String, String)] = [
         (colorText(1, 0.5, 0, .hex), "#FF8000"),
         (colorText(1, 0.5, 0, .rgb), "rgb(255, 128, 0)"),
         (colorText(1, 0.5, 0, .hsl), "hsl(30, 100%, 50%)"),
         (colorText(1, 0.5, 0, .swiftUI), "Color(red: 1.000, green: 0.500, blue: 0.000)"),
+        (colorText(1, 0.5, 0, .nsColor), "NSColor(srgbRed: 1.000, green: 0.500, blue: 0.000, alpha: 1)"),
         (colorText(0.2, 0.6, 0.8, .hsl), "hsl(200, 60%, 50%)"),
         (colorText(0.5, 0.5, 0.5, .hsl), "hsl(0, 0%, 50%)"),
         (colorText(1.02, -0.01, 1, .hex), "#FF00FF"),
@@ -100,11 +103,23 @@ func toolsSelfTest() -> Bool {
         (cleanedURL("https://exemplo.com/a?id=7") ?? "nil", "nil"),
         (parseHungry(" %CPU COMM\n 87.5 Google Chrome He\n 12,0 WindowServer\n  0.4 ps\n  0.1 launchd\n").map { "\($0.name)=\($0.cpu)" }.joined(separator: ";"),
          "Google Chrome He=87.5;WindowServer=12.0;launchd=0.1"),
+        (dockWatchText(754.5), "12:34,5"),
+        (dockWatchText(3723), "1:02:03"),
+        (DockContrib.parse(Data(#"{"data":{"viewer":{"contributionsCollection":{"contributionCalendar":{"totalContributions":7,"weeks":[{"contributionDays":[{"contributionCount":0},{"contributionCount":3}]},{"contributionDays":[{"contributionCount":4}]}]}}}}}"#.utf8)).map { "\($0.total) \($0.days) \($0.streak)" } ?? "nil", "7 [0, 3, 4] 2"),
+        (dockTokens(2_340_000), "2,3 M"),
+        (dockUSD(1.84), "$1,84"),
+        // Onze bichos, três pelagens cada, todos dentro do quadro e com olhos e pernas.
+        ("\(dockPetTable.count) \(dockPetTable.allSatisfy { $0.coats.count == 3 && $0.coats.allSatisfy { $0.count == 3 } })", "11 true"),
+        ("\(dockPetTable.allSatisfy { sp in sp.shapes.allSatisfy { $0.bounds.minX >= -2 && $0.bounds.maxX <= 32 && $0.bounds.minY >= 0 && $0.bounds.maxY <= 25 } && sp.shapes.contains { $0.tag == "eye" } && sp.shapes.contains { $0.tag == "1" } })", "true"),
     ]
     var ok = true
     for (got, want) in cases {
         print(got == want ? "ok      \(got)" : "FALHOU  \(got) (esperado \(want))")
         ok = ok && got == want
+    }
+    for (name, passed) in DockBackup.selfTest() + ClipVault.selfTest() {
+        print(passed ? "ok      \(name)" : "FALHOU  \(name)")
+        ok = ok && passed
     }
     return ok
 }
@@ -206,7 +221,7 @@ final class Tools: ObservableObject {
     func thumbnail(_ e: ClipEntry) -> NSImage? {
         let key = e.id.uuidString
         if let i = clipImages[key] { return i }
-        guard let i = NSImage(contentsOf: imageFile(e)) else { return nil }
+        guard let raw = try? Data(contentsOf: imageFile(e)), let png = ClipVault.open(raw, dir: supportDir), let i = NSImage(data: png) else { return nil }
         clipImages[key] = i
         return i
     }
@@ -236,7 +251,7 @@ final class Tools: ObservableObject {
         clipTimer?.invalidate()
         clipTimer = nil
         guard clipboardOn || cleanLinksOn else { return }
-        if clipboardOn, clips.isEmpty, let data = try? Data(contentsOf: clipFile), let saved = try? JSONDecoder().decode([ClipEntry].self, from: data) { clips = saved }
+        if clipboardOn, clips.isEmpty, let raw = try? Data(contentsOf: clipFile), let data = ClipVault.open(raw, dir: supportDir), let saved = try? JSONDecoder().decode([ClipEntry].self, from: data) { clips = saved }
         lastChange = NSPasteboard.general.changeCount
         let t = Timer(timeInterval: 1, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.pollClipboard() } }
         t.tolerance = 0.5
@@ -260,7 +275,7 @@ final class Tools: ObservableObject {
         if clipboardOn, board.string(forType: .string) == nil, let png = Self.pngData(board), png.count <= maxImageBytes, let image = NSImage(data: png) {
             let e = ClipEntry(text: "\(Int(image.size.width))×\(Int(image.size.height))", app: app, kind: "image")
             try? FileManager.default.createDirectory(at: clipImageDir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-            guard (try? png.write(to: imageFile(e), options: .atomic)) != nil else { return }
+            guard let sealed = ClipVault.seal(png, dir: supportDir), (try? sealed.write(to: imageFile(e), options: .atomic)) != nil else { return }
             clips.insert(e, at: 0)
             trimClips()
             saveClips()
@@ -318,7 +333,7 @@ final class Tools: ObservableObject {
             lastChange = board.changeCount
             show("Arquivos copiados")
         case "image":
-            guard let data = try? Data(contentsOf: imageFile(e)) else { return show("A imagem não está mais aqui") }
+            guard let raw = try? Data(contentsOf: imageFile(e)), let data = ClipVault.open(raw, dir: supportDir) else { return show("A imagem não está mais aqui") }
             board.clearContents()
             board.setData(data, forType: .png)
             lastChange = board.changeCount
@@ -329,7 +344,8 @@ final class Tools: ObservableObject {
     }
 
     private func saveClips() {
-        guard let data = try? JSONEncoder().encode(clips) else { return }
+        // Cifrado no disco; sem a chave, nada é gravado em texto puro.
+        guard let plain = try? JSONEncoder().encode(clips), let data = ClipVault.seal(plain, dir: supportDir) else { return }
         try? data.write(to: clipFile, options: .atomic)
         try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: clipFile.path)
     }

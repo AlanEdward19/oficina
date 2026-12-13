@@ -148,6 +148,16 @@
   .netw .face { display: flex; flex-direction: column; justify-content: center; align-items: stretch; gap: 2px; padding: 0 12%; font-size: calc(var(--s) * .17); font-weight: 650; }
   .netw .face span { display: flex; justify-content: space-between; gap: 2px; white-space: nowrap; }
   .netw .face i { font-style: normal; color: #30d158; }
+  .zones .face { display: flex; flex-direction: column; justify-content: center; align-items: stretch; gap: 1px; padding: 0 11%; font-size: calc(var(--s) * .17); }
+  .zones .face span { display: flex; justify-content: space-between; gap: 4px; white-space: nowrap; }
+  .zones .face b { font-weight: 650; }
+  .zones .face em { font-style: normal; opacity: .62; overflow: hidden; text-overflow: ellipsis; }
+  .kbd .face { display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1; }
+  .kbd .face b { font-size: calc(var(--s) * .3); font-weight: 750; letter-spacing: .02em; }
+  .kbd .face small { font-size: calc(var(--s) * .14); font-weight: 650; opacity: .6; margin-top: 2px; }
+  .contrib .face { display: flex; align-items: center; justify-content: center; }
+  .contrib .face svg { width: 86%; height: 72%; }
+  .heat { display: block; width: 100%; height: auto; margin: 6px 0 4px; }
   .netw .face span + span i { color: #0a84ff; }
   .cnt .face { display: flex; flex-direction: column; background: #fff; color: #111; }
   .cnt .mon { width: 100%; text-align: center; background: var(--tint); color: #fff; font-size: calc(var(--s) * .15); font-weight: 700; padding: 2px 3px 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -217,6 +227,37 @@
   .batfly .bat svg { animation: flap .28s ease-in-out 32 alternate; }
   @keyframes fly { 0% { transform: translate(-30px, 0); } 25% { transform: translate(calc(var(--w) * .25), -26px); } 50% { transform: translate(calc(var(--w) * .5), -8px); } 75% { transform: translate(calc(var(--w) * .75), -30px); } 100% { transform: translate(calc(var(--w) + 30px), -12px); } }
   @keyframes flap { to { transform: scaleY(.45); } }
+  /* Mascote: anda em cima da barra. Cada passo é uma transição de 1 s puxada pelo
+     relógio da página; as perninhas mexem por um número contado de vezes. */
+  #pet { position: absolute; left: 6px; bottom: calc(100% - 3px); width: calc(var(--pw) * 1px); height: calc(var(--pw) * 25px / 34); z-index: 2; cursor: pointer; transition: transform 1s linear; will-change: transform; }
+  #pet svg { width: 100%; height: 100%; display: block; overflow: visible; transform: scaleX(var(--dir, 1)); transition: transform .3s; }
+  #pet [data-t], #pet .eye { transform-box: fill-box; transform-origin: top; }
+  #pet .eye { transform-origin: center; }
+  @keyframes petLegA { 0%, 49.9% { transform: translateY(-1.8px); } 50%, 100% { transform: none; } }
+  @keyframes petLegB { 0%, 49.9% { transform: translateY(-1.8px); } 50%, 100% { transform: none; } }
+  #pet.anda.s1 [data-t="1"] { animation: petLegA .5s steps(1) 2; } #pet.anda.s1 [data-t="2"] { animation: petLegA .5s .25s steps(1) 2; }
+  #pet.anda.s2 [data-t="1"] { animation: petLegB .5s steps(1) 2; } #pet.anda.s2 [data-t="2"] { animation: petLegB .5s .25s steps(1) 2; }
+  #pet.corre.s1 [data-t="1"] { animation: petLegA .25s steps(1) 4; } #pet.corre.s1 [data-t="2"] { animation: petLegA .25s .12s steps(1) 4; }
+  #pet.corre.s2 [data-t="1"] { animation: petLegB .25s steps(1) 4; } #pet.corre.s2 [data-t="2"] { animation: petLegB .25s .12s steps(1) 4; }
+  #pet.dorme svg { transform: translateY(16%) scaleX(var(--dir, 1)); }
+  #pet.dorme [data-t] { transform: scaleY(.3); }
+  #pet.dorme .eye { transform: scaleY(.15); }
+  @keyframes petEatA { 50% { transform: scaleX(var(--dir, 1)) rotate(calc(var(--dir, 1) * 7deg)) translateY(1px); } }
+  @keyframes petEatB { 50% { transform: scaleX(var(--dir, 1)) rotate(calc(var(--dir, 1) * 7deg)) translateY(1px); } }
+  #pet.come.s1 svg { animation: petEatA .5s ease-in-out 2; } #pet.come.s2 svg { animation: petEatB .5s ease-in-out 2; }
+  @keyframes petHop { 40% { transform: translateY(-38%) scaleX(var(--dir, 1)); } }
+  #pet.hop svg { animation: petHop .45s ease-out 1; }
+  #pet b { position: absolute; font-weight: 800; pointer-events: none; opacity: 0; transition: opacity .3s; text-shadow: 0 1px 2px rgba(0,0,0,.25); }
+  #pet .zz { right: -6px; top: -10px; font-size: 11px; color: #cfe3ff; }
+  #pet .zz small { font-size: 8px; margin-left: 1px; }
+  #pet .heart { left: 50%; top: -14px; font-size: 12px; color: #ff375f; }
+  #pet.dorme .zz, #pet.love .heart, #pet.come .heart { opacity: 1; }
+  #bowl { position: absolute; bottom: calc(100% - 3px); width: 16px; height: 9px; z-index: 1; pointer-events: none; }
+  .vert #pet, .top #pet, .vert #bowl, .top #bowl { display: none; }
+  .petpick { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin: 6px 0; }
+  .petpick > div { border-radius: 10px; padding: 6px 2px 4px; text-align: center; font-size: 11px; cursor: pointer; background: var(--chip, rgba(127,127,127,.12)); }
+  .petpick > div.on { outline: 2px solid var(--tint); }
+  .petpick svg { width: 40px; height: 30px; display: block; margin: 0 auto 2px; overflow: visible; }
   #snow { position: fixed; left: 0; top: 0; width: 100vw; height: 100vh; pointer-events: none; will-change: transform; }
 
   /* Dock de lado: a mesma barra, em pé. --dir aponta para longe da borda. */
@@ -428,6 +469,8 @@ window.__dockBooted = true;
 
 const ipc = m => window.ipc && window.ipc.postMessage(m);
 const C = window.OFICINA || { mode: "casa", token: "" };
+/// No Windows (WebView2) alguns atalhos do próprio sistema valem; no Linux não.
+const WIN = /Windows/.test(navigator.userAgent);
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -450,6 +493,7 @@ const WIDGETS = [
   ["lembretes", "Lembretes", ""], ["conversor", "Conversor", ""], ["bandeja", "Bandeja do Windows", ""], ["clipboard", "Área de transferência", ""], ["emoji", "Emojis", ""],
   ["agenda", "Agenda", ""], ["temporizador", "Temporizador", ""], ["contagem", "Contagem regressiva", ""], ["rede", "Rede", ""],
   ["captura", "Captura de tela", ""], ["favoritos", "Favoritos", ""], ["colecao", "Coleção de apps", ""],
+  ["codex", "Uso do Codex", ""], ["opencode", "Uso do OpenCode", ""], ["cronometro", "Cronômetro", ""], ["mundial", "Relógio mundial", "largo"], ["progresso", "Progresso do tempo", ""], ["layout", "Layout do teclado", ""], ["contribuicoes", "Contribuições no GitHub", "largo"],
   ["downloads", "Downloads", ""], ["lixeira", "Lixeira", ""],
 ];
 const ENV_COLORS = ["#0a84ff", "#ff375f", "#ff9f0a", "#30d158", "#bf5af2", "#8e8e93"];
@@ -459,7 +503,7 @@ const DEFAULT_LOOK = { theme: "vidro", position: "baixo", size: 50, effect: "amp
 const S = {
   state: { envs: [], active: 0, apps: [], look: { ...DEFAULT_LOOK } },
   live: { run: {}, open: [], cpu: null, mem: null, battery: null, trash: 0, downloads: 0 },
-  icons: {}, installed: [], weather: null, usage: null, mind: null, github: null, stack: {},
+  icons: {}, installed: [], weather: null, usage: null, agents: null, mind: null, github: null, stack: {},
   focus: null, pop: null, hover: null, rest: [], mx: null, drag: null,
 };
 const look = () => S.state.look;
@@ -706,10 +750,89 @@ function widget(id) {
         html: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><path d="M16.5 13.5v6M13.5 16.5h6" stroke-linecap="round"/></svg>` };
       return { cls: "coll", tip: `Coleção: ${apps.map(a => a.name).join(", ")}`, html: apps.slice(0, 4).map(a => `<div>${appFace(a)}</div>`).join("") };
     }
+    case "codex": {
+      const c = S.agents && S.agents.codex;
+      const h5 = c && c.limits.find(l => l.kind === "5h"), wk = c && (c.limits.find(l => l.kind === "semana") || c.limits.find(l => l.kind === "mes"));
+      if (!h5 && !wk) return { cls: "ring", tip: !c ? "Codex: lendo…" : c.found ? `Codex hoje: ${compact(c.today)} tokens` : "Codex: não encontrei o Codex neste computador", html: ring([[0, "#10a37f"]], c && c.found ? compact(c.today) : "–", "hoje") };
+      const p = h5 ? h5.percent : wk.percent;
+      return { cls: "ring", tip: `Codex: ${h5 ? `5 h ${Math.round(h5.percent)}%` : ""}${h5 && wk ? " · " : ""}${wk ? `${wk.kind === "mes" ? "mês" : "semana"} ${Math.round(wk.percent)}%` : ""}`,
+        html: ring([[p / 100, level(p) || "#10a37f"], ...(h5 && wk ? [[wk.percent / 100, "#7fd1b5"]] : [])], Math.round(p) + "%", h5 ? "5h" : wk.kind === "mes" ? "mês" : "sem") };
+    }
+    case "opencode": {
+      const o = S.agents && S.agents.opencode;
+      const money = o && o.cost_today > 0;
+      return { cls: "ring", tip: !o ? "OpenCode: lendo…" : !o.found ? "OpenCode: não encontrei o OpenCode neste computador" : `OpenCode hoje: ${compact(o.today)} tokens${money ? " · " + usd(o.cost_today) : ""}`,
+        html: ring([[0, "#f5a524"]], o && o.found ? (money ? usd(o.cost_today) : compact(o.today)) : "–", "hoje") };
+    }
+    case "cronometro": {
+      const w = watch(), ms = watchMs(w);
+      return { cls: "ring", tip: w.running ? `Cronômetro: ${watchText(ms)} · clique para as voltas` : ms ? `Cronômetro parado em ${watchText(ms)}` : "Cronômetro: clique para começar",
+        html: ring([[(ms % 60000) / 60000, w.running ? "#30d158" : "#8e8e93"]], ms >= 3600000 ? Math.floor(ms / 3600000) + "h" + String(Math.floor(ms / 60000) % 60).padStart(2, "0") : Math.floor(ms / 60000) + ":" + String(Math.floor(ms / 1000) % 60).padStart(2, "0"), !w.running && ms ? "pausa" : "crono") };
+    }
+    case "mundial": {
+      const z = zones();
+      return { cls: "zones wide", tip: z.map(x => `${x.name} ${zoneTime(x.tz, d)}`).join(" · "),
+        html: z.slice(0, 2).map(x => `<span><em>${esc(x.name)}</em><b class="num">${zoneTime(x.tz, d)}</b></span>`).join("") };
+    }
+    case "progresso": {
+      const pr = progress(d);
+      return { cls: "ring", tip: `Dia ${pr.dia}% · semana ${pr.semana}% · mês ${pr.mes}% · ano ${pr.ano}%`, html: ring([[pr.dia / 100, "#bf5af2"], [pr.ano / 100, "#5e5ce6"]], pr.dia + "%", "dia") };
+    }
+    case "layout": {
+      const k = L.kbd, [lang, region] = (k || "").split("-");
+      return { cls: "kbd", tip: k ? `Layout do teclado: ${k}${WIN ? " · clique para trocar (Win+Espaço)" : ""}` : "Layout do teclado: lendo…",
+        html: k ? `<b>${esc(lang.toUpperCase())}</b>${region ? `<small>${esc(region)}</small>` : ""}` : `<svg viewBox="0 0 24 24" width="54%" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><rect x="3" y="6" width="18" height="12" rx="2.5"/><path d="M7 10h0M10 10h0M13 10h0M16 10h0M7 14h10"/></svg>` };
+    }
+    case "contribuicoes": {
+      const c = S.github && S.github.ok && S.github.contrib;
+      const tip = !S.github ? "Contribuições no GitHub: carregando…" : !S.github.ok ? "GitHub: " + S.github.reason : !c ? "Contribuições: o gh não deixou ler" : `${c.total} contribuições no último ano · ${streak(c.days)} dias seguidos`;
+      return { cls: "contrib wide", tip, html: heat(c ? c.days : [], 17) };
+    }
     case "lixeira":
       return { cls: "trash", tip: L.trash ? `Lixeira · ${L.trash} ${L.trash === 1 ? "item" : "itens"}` : "Lixeira", html: trashSvg(L.trash > 0) };
   }
   return null;
+}
+/// Gráfico de contribuições: as últimas `weeks` semanas, domingo em cima.
+function heat(days, weeks) {
+  const cols = Math.ceil(days.length / 7), from = Math.max(0, cols - weeks), max = Math.max(1, ...days);
+  // Um verde só, mais forte com mais contribuições: vale para tema claro e escuro.
+  const op = n => [.38, .58, .8, 1][Math.min(3, Math.floor((n / max) * 4 - 1e-9))];
+  let cells = "";
+  for (let c = 0; c < weeks; c++) for (let r = 0; r < 7; r++) {
+    const n = days[(from + c) * 7 + r], none = n === undefined;
+    cells += `<rect x="${c * 12}" y="${r * 12}" width="10" height="10" rx="2.2" fill="${n ? "#2fbf55" : "currentColor"}" fill-opacity="${none ? .1 : n ? op(n) : .13}"/>`;
+  }
+  return `<svg viewBox="0 0 ${weeks * 12 - 2} 82" class="heatsvg">${cells}</svg>`;
+}
+/// Dias seguidos com contribuição até hoje (ontem vale, se hoje ainda está vazio).
+function streak(days) { let i = days.length - 1, n = 0; if (i >= 0 && !days[i]) i--; while (i >= 0 && days[i]) { n++; i--; } return n; }
+/// Dólares em texto curto: $0,42 ou $12.
+const usd = v => "$" + (v >= 10 ? Math.round(v) : v.toFixed(2).replace(".", ","));
+/// Cronômetro: guardado na página, para sobreviver a um recarregar.
+function watch() { try { return JSON.parse(localStorage.getItem("crono")) || { acc: 0, laps: [] }; } catch (_) { return { acc: 0, laps: [] }; } }
+function saveWatch(w) { localStorage.setItem("crono", JSON.stringify(w)); refreshWidgets(); tick(); }
+const watchMs = w => w.acc + (w.running ? Date.now() - w.running : 0);
+const watchText = ms => { const h = Math.floor(ms / 3600000), m = Math.floor(ms / 60000) % 60, s = Math.floor(ms / 1000) % 60, c = Math.floor(ms / 100) % 10;
+  return (h ? h + ":" + String(m).padStart(2, "0") : String(m)) + ":" + String(s).padStart(2, "0") + (h ? "" : "," + c); };
+function watchToggle() { const w = watch(); if (w.running) { w.acc = watchMs(w); w.running = 0; } else w.running = Date.now(); saveWatch(w); }
+function watchLap() { const w = watch(); if (!w.running) return; w.laps = [watchMs(w), ...(w.laps || [])].slice(0, 20); saveWatch(w); }
+function watchReset() { saveWatch({ acc: 0, laps: [] }); }
+/// Relógio mundial: até quatro cidades, as duas primeiras aparecem na Dock.
+const ZONES = [["São Paulo", "America/Sao_Paulo"], ["Lisboa", "Europe/Lisbon"], ["Londres", "Europe/London"], ["Paris", "Europe/Paris"], ["Berlim", "Europe/Berlin"],
+  ["Nova York", "America/New_York"], ["Chicago", "America/Chicago"], ["Los Angeles", "America/Los_Angeles"], ["Cidade do México", "America/Mexico_City"], ["Buenos Aires", "America/Argentina/Buenos_Aires"],
+  ["Dubai", "Asia/Dubai"], ["Índia", "Asia/Kolkata"], ["Xangai", "Asia/Shanghai"], ["Tóquio", "Asia/Tokyo"], ["Sydney", "Australia/Sydney"], ["UTC", "UTC"]];
+/// Aceita {name, tz} ou só o nome da cidade; ignora o que não reconhece.
+const zones = () => { const z = (look().zones || []).map(x => typeof x === "string" ? (f => f && { name: f[0], tz: f[1] })(ZONES.find(c => c[0] === x)) : x).filter(x => x && x.tz && x.name);
+  return z.length ? z.slice(0, 4) : [{ name: "Lisboa", tz: "Europe/Lisbon" }, { name: "Nova York", tz: "America/New_York" }]; };
+function zoneTime(tz, d) { try { return d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: tz }); } catch (_) { return "--:--"; } }
+/// Quanto do dia, da semana (começa na segunda), do mês e do ano já passou.
+function progress(d) {
+  const pc = (a, b) => Math.min(100, Math.floor((d - a) / (b - a) * 100));
+  const day = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  const wk = new Date(day); wk.setDate(day.getDate() - (day.getDay() + 6) % 7);
+  return { dia: pc(day, new Date(day.getFullYear(), day.getMonth(), day.getDate() + 1)), semana: pc(wk, new Date(wk.getFullYear(), wk.getMonth(), wk.getDate() + 7)),
+    mes: pc(new Date(d.getFullYear(), d.getMonth(), 1), new Date(d.getFullYear(), d.getMonth() + 1, 1)), ano: pc(new Date(d.getFullYear(), 0, 1), new Date(d.getFullYear() + 1, 0, 1)) };
 }
 /// Bytes por segundo em texto curto: 820 B, 12k, 3,4M.
 const rate = b => b >= 1e6 ? (b / 1e6).toFixed(b >= 1e7 ? 0 : 1).replace(".", ",") + "M" : b >= 1e3 ? Math.round(b / 1e3) + "k" : Math.round(b) + " B";
@@ -807,6 +930,7 @@ function render() {
     (open ? `<div class="sep"></div>${open}` : "") + (ws ? `<div class="sep"></div>${ws}` : "") + `<div class="sep"></div>${home}`;
   fit();
   effects();
+  renderPet();
   wireRow();
   measureRest();
   if (S.mx != null) magnify(S.mx);
@@ -1030,6 +1154,13 @@ function widgetClick(id, el) {
     case "captura": return ipc("key:shot");
     case "favoritos": return showPop(bookmarksPanel(), el);
     case "colecao": if (!S.installed.length) ipc("picker"); return showPop(collectionPanel(), el);
+    case "codex": return showPop(codexPanel(), el);
+    case "opencode": return showPop(opencodePanel(), el);
+    case "cronometro": return showPop(watchPanel(), el);
+    case "mundial": return showPop(zonesPanel(), el);
+    case "progresso": return showPop(progressPanel(), el);
+    case "layout": if (WIN) ipc("key:kbd"); return;
+    case "contribuicoes": if (!S.github) loadGithub(); return showPop(contribPanel(), el);
   }
 }
 
@@ -1055,6 +1186,8 @@ function context(el) {
     if (id === "lixeira") items.push(["Abrir", () => ipc("trash:open")], ["Esvaziar Lixeira…", () => ipc("trash:empty"), "", "danger"]);
     if (id === "downloads") items.push(["Abrir pasta", () => ipc("folder:downloads")]);
     if (id === "claude") items.push(["Atualizar", () => loadUsage(true)]);
+    if (id === "codex" || id === "opencode") items.push(["Atualizar", () => loadAgents()]);
+    if (id === "cronometro") { const w = watch(); items.push([w.running ? "Pausar" : "Começar", watchToggle], ...(w.running ? [["Volta", watchLap]] : []), ...(watchMs(w) ? [["Zerar", watchReset]] : [])); }
     if (id === "agua") {
       const a = water();
       items.push(["Desfazer um copo", () => drink(-a.glass)], ["Zerar o dia", () => setLook({ water: { ...a, ml: 0 } })], "-",
@@ -1062,7 +1195,7 @@ function context(el) {
         ...[200, 250, 350, 500].map(g => [`Copo de ${g} ml${a.glass === g ? " ✓" : ""}`, () => setLook({ water: { ...a, glass: g } })]));
     }
     if (id === "cor") items.push(["Cores recentes…", () => showPop(colorsPanel(), el)]);
-    if (id === "github") items.push(["Atualizar", () => loadGithub()]);
+    if (id === "github" || id === "contribuicoes") items.push(["Atualizar", () => loadGithub()]);
     if (id === "temporizador") items.push(...[1, 3, 5, 10].map(m => [`${m} min`, () => startTimer(m)]), ...(S.timer ? [["Parar", () => { S.timer = null; refreshWidgets(); }]] : []));
     if (id === "colecao") items.push(["Escolher apps…", () => { if (!S.installed.length) ipc("picker"); showPop(collectionEdit(), el); }]);
     if (el.dataset.stack) items.push(["Desfazer a pilha", () => setLook({ widgets: look().widgets.flatMap(w => Array.isArray(w) && w.join("+") === el.dataset.stack ? w : [w]) })]);
@@ -1076,7 +1209,7 @@ function context(el) {
 }
 function barMenu() {
   return [["t", "Dock"], ["Ajustes da Dock…", () => showPop(settingsPanel())], ["Widgets…", () => showPop(settingsPanel("widgets"))], ["Ambientes…", () => showPop(settingsPanel("ambientes"))], "-",
-    ["Ocultar automaticamente", () => ipc("autohide")]];
+    ["Ocultar automaticamente", () => ipc("autohide")]].concat(pileOn() && pileAvg() >= .5 ? [["Limpar a neve", plowSnow]] : []);
 }
 
 // MARK: Painéis
@@ -1156,6 +1289,7 @@ function settingsPanel(tab = "aparencia") {
       <div class="setrow packrow"><span>Pacote de ícones</span>${S.packs && S.packs.length ? seg("iconpack", [[null, "Nenhum"], ...S.packs.slice(0, 6).map(n => [n, esc(n)])], lk.iconpack || null) : `<span class="muted" style="font-size:12px">Nenhum ainda</span>`}<button class="link" title="Cada pasta lá dentro é um pacote; cada imagem tem o nome do app (code.png, spotify.svg)" data-h="${on(() => { ipc("packdir"); S.packs = undefined; })}">Abrir pasta</button></div>
       <div class="setrow"><span>Movimento</span>${seg("motion", [[undefined, "Normal"], ["minimo", "Mínimo"]])}</div>
       <div class="setrow"><span>Ocultar depois de</span>${seg("hide_delay", [[400, "Rápido"], [800, "Normal"], [2000, "Devagar"]])}</div>
+      ${petSettings(tab)}
       <h3>Ajustar o tema</h3>
       <div class="setrow"><span>Cantos</span>${seg("corners", [[undefined, "Do tema"], ["retos", "Retos"], ["suaves", "Suaves"], ["redondos", "Redondos"]])}</div>
       <div class="setrow"><span>Cor da barra</span><div class="swatches">${[null, "#0a84ff", "#30d158", "#ff9f0a", "#ff375f", "#bf5af2", "#5e5ce6", "#8e8e93"].map(c => `<span class="swatch${(lk.bartint || null) === c ? " on" : ""}${c ? "" : " none"}" title="${c ? c : "Do tema"}" style="${c ? `background:${c}` : ""}" data-h="${on(() => { setLook({ bartint: c }); showPop(settingsPanel(tab)); })}"></span>`).join("")}</div></div>
@@ -1247,6 +1381,47 @@ function claudePanel() {
   return `<div class="panel bars" style="width:340px"><h2>Uso do Claude</h2>${bars || `<p class="muted">${esc(u.limits_note || "Limites aparecem depois da próxima resposta do Claude Code.")}</p>`}
     <div class="setrow" style="margin-top:8px"><span>Tokens hoje</span><b class="num">${compact(u.local.today)}</b></div><div class="setrow"><span>Na semana</span><b class="num">${compact(u.local.week)}</b></div>
     ${u.local.projects && u.local.projects[0] ? `<div class="setrow"><span>Projeto do dia</span><span>${esc(u.local.projects[0].name)}</span></div>` : ""}</div>`;
+}
+function codexPanel() {
+  const c = S.agents && S.agents.codex;
+  if (!c || !c.found) return `<div class="panel" style="width:320px"><h2>Uso do Codex</h2><p class="muted">${!c ? "Lendo…" : "Não encontrei a pasta do Codex (~/.codex) neste computador."}</p></div>`;
+  const names = { "5h": "Janela de 5 h", semana: "Semana", mes: "Mês" };
+  const bars = c.limits.map(l => `<div class="bar"><div class="row2"><span>${names[l.kind] || l.kind}</span><b class="num">${Math.round(l.percent)}%</b></div><div class="track"><i style="width:${clamp(l.percent, 0, 100)}%;${level(l.percent) ? "background:" + level(l.percent) : ""}"></i></div><div class="muted">${l.resets_at ? "volta " + new Date(l.resets_at * 1000).toLocaleString("pt-BR", { weekday: "short", hour: "2-digit", minute: "2-digit" }) : ""}</div></div>`).join("");
+  return `<div class="panel bars" style="width:340px"><h2>Uso do Codex</h2>${bars || `<p class="muted">Os limites do plano aparecem depois da próxima resposta do Codex.</p>`}
+    <div class="setrow" style="margin-top:8px"><span>Tokens hoje</span><b class="num">${compact(c.today)}</b></div><div class="setrow"><span>Na semana</span><b class="num">${compact(c.week)}</b></div>
+    <div class="setrow"><span>Em 30 dias</span><b class="num">${compact(c.month || 0)}</b></div>${c.top_model ? `<div class="setrow"><span>Modelo mais usado</span><b>${esc(c.top_model)}</b></div>` : ""}
+    <div class="muted" style="margin-top:6px">Lido dos registros do próprio Codex, sem login e sem internet.</div></div>`;
+}
+function opencodePanel() {
+  const o = S.agents && S.agents.opencode;
+  if (!o || !o.found) return `<div class="panel" style="width:320px"><h2>Uso do OpenCode</h2><p class="muted">${!o ? "Lendo…" : "Não encontrei a pasta do OpenCode neste computador."}</p></div>`;
+  const rows = o.providers.map(p => `<div class="setrow"><span>${esc(p.name)}</span><b class="num">${compact(p.tokens)}${p.cost > 0 ? " · " + usd(p.cost) : ""}</b></div>`).join("");
+  return `<div class="panel" style="width:340px"><h2>Uso do OpenCode</h2>
+    <div class="setrow"><span>Hoje</span><b class="num">${compact(o.today)} tokens${o.cost_today > 0 ? " · " + usd(o.cost_today) : ""}</b></div>
+    <div class="setrow"><span>Na semana</span><b class="num">${compact(o.week)} tokens${o.cost_week > 0 ? " · " + usd(o.cost_week) : ""}</b></div>
+    <div class="setrow"><span>Em 30 dias</span><b class="num">${compact(o.month || 0)} tokens${o.cost_month > 0 ? " · " + usd(o.cost_month) : ""}</b></div>${o.top_model ? `<div class="setrow"><span>Modelo mais usado</span><b>${esc(o.top_model)}</b></div>` : ""}
+    ${rows ? `<div class="muted" style="margin-top:8px">Por provedor, na semana</div>${rows}` : `<p class="muted">Nada nos últimos 7 dias.</p>`}</div>`;
+}
+function watchPanel() {
+  const w = watch(), ms = watchMs(w), el = () => document.querySelector('[data-w="cronometro"]'), again = () => showPop(watchPanel(), el());
+  const laps = (w.laps || []).map((t, i, a) => `<div class="setrow"><span>Volta ${a.length - i}</span><b class="num">${watchText(t - (a[i + 1] || 0))}</b></div>`).join("");
+  return `<div class="panel" style="width:280px"><h2>Cronômetro</h2><div class="countdown num watchcd">${watchText(ms)}</div>
+    <div class="foot"><button data-h="${on(() => { ms && !w.running ? watchReset() : watchLap(); again(); })}"${!ms ? " disabled" : ""}>${ms && !w.running ? "Zerar" : "Volta"}</button>
+    <button class="solid" data-h="${on(() => { watchToggle(); again(); })}">${w.running ? "Pausar" : ms ? "Continuar" : "Começar"}</button></div>${laps}</div>`;
+}
+function zonesPanel() {
+  const z = zones(), d = new Date(), el = () => document.querySelector('[data-w="mundial"]');
+  const save = list => { setLook({ zones: list }); showPop(zonesPanel(), el()); };
+  const rows = z.map((x, i) => `<div class="setrow"><span>${esc(x.name)} <span class="muted num">${zoneTime(x.tz, d)}</span></span>${z.length > 1 ? `<button data-h="${on(() => save(z.filter((_, j) => j !== i)))}">Tirar</button>` : ""}</div>`).join("");
+  const free = ZONES.filter(([, tz]) => !z.some(x => x.tz === tz));
+  return `<div class="panel" style="width:320px"><h2>Relógio mundial</h2>${rows}
+    ${z.length < 4 ? `<div class="qrow"><select id="zadd">${free.map(([n, tz]) => `<option value="${tz}">${n}</option>`).join("")}</select><button data-h="${on(() => { const tz = $("zadd").value, f = ZONES.find(x => x[1] === tz); if (f) save([...z, { name: f[0], tz }]); })}">Adicionar</button></div>` : ""}
+    <div class="muted">As duas primeiras aparecem na Dock.</div></div>`;
+}
+function progressPanel() {
+  const pr = progress(new Date());
+  const bar = (t, v) => `<div class="bar"><div class="row2"><span>${t}</span><b class="num">${v}%</b></div><div class="track"><i style="width:${v}%"></i></div></div>`;
+  return `<div class="panel bars" style="width:300px"><h2>Progresso do tempo</h2>${bar("Dia", pr.dia)}${bar("Semana", pr.semana)}${bar("Mês", pr.mes)}${bar("Ano", pr.ano)}</div>`;
 }
 function focusPanel() {
   const f = S.focus;
@@ -1363,7 +1538,7 @@ function colorsPanel() {
     <div class="foot">${cs.length ? `<button data-h="${on(() => { setLook({ colors: [] }); closePop(); })}">Limpar</button>` : "<span></span>"}${window.EyeDropper ? `<button class="solid" data-h="${on(() => { closePop(); pickColor(); })}">Pegar cor</button>` : `<span class="muted">Conta-gotas indisponível aqui.</span>`}</div></div>`;
 }
 function loadGithub() {
-  if (!allWidgets().includes("github")) return;
+  if (!allWidgets().some(w => w === "github" || w === "contribuicoes")) return;
   ipc("github");
 }
 function githubPanel() {
@@ -1372,6 +1547,16 @@ function githubPanel() {
   if (!g.ok) return `<div class="panel" style="width:360px"><h2>GitHub</h2><p class="muted">${esc(g.reason)}</p></div>`;
   const list = (title, items) => `<h3>${title}</h3>${items.length ? items.slice(0, 6).map(p => `<div class="rowpick" data-h="${on(() => { ipc("file:" + p.url); closePop(); })}"><span class="prt">${esc(p.title)}</span><span class="muted">${esc(p.repo)}</span></div>`).join("") : `<p class="muted">Nada.</p>`}`;
   return `<div class="panel" style="width:420px"><h2>GitHub</h2>${list("Esperando sua revisão", g.review)}${list("Seus PRs abertos", g.mine)}</div>`;
+}
+function contribPanel() {
+  const g = S.github, c = g && g.ok && g.contrib;
+  if (!c) return `<div class="panel" style="width:360px"><h2>Contribuições</h2><p class="muted">${!g ? "Carregando…" : !g.ok ? esc(g.reason) : "O gh não deixou ler o gráfico. Rode gh auth login de novo."}</p></div>`;
+  const week = c.days.slice(-7).reduce((a, b) => a + b, 0), best = Math.max(0, ...c.days);
+  return `<div class="panel" style="width:520px"><h2>Contribuições no GitHub</h2><div class="heat">${heat(c.days, 40)}</div>
+    <div class="setrow"><span>No último ano</span><b class="num">${c.total}</b></div>
+    <div class="setrow"><span>Nos últimos 7 dias</span><b class="num">${week}</b></div>
+    <div class="setrow"><span>Dias seguidos</span><b class="num">${streak(c.days)}</b></div>
+    <div class="setrow"><span>Melhor dia</span><b class="num">${best}</b></div></div>`;
 }
 function removeWidget(id) {
   setLook({ widgets: look().widgets.map(w => Array.isArray(w) ? (w.filter(x => x !== id).length > 1 ? w.filter(x => x !== id) : w.filter(x => x !== id)[0]) : w).filter(w => w && w !== id) });
@@ -1748,7 +1933,7 @@ const REDUCE = matchMedia("(prefers-reduced-motion: reduce)");
 /// (foco contando, ponteiro de segundos, pisca-pisca de época); no resto, de
 /// 5 em 5 s, para a página não acordar à toa.
 var tickFast = false;
-function wantsFast() { return !!(S.focus || S.timer || document.querySelector(".sec") || ["natal", "halloween"].includes(fam(theme()))); }
+function wantsFast() { return !!(S.focus || S.timer || watch().running || petMoving() || document.querySelector(".sec") || ["natal", "halloween"].includes(fam(theme()))); }
 function tick() {
   everySecond();
   tickFast = wantsFast();
@@ -1758,9 +1943,15 @@ function tick() {
 function everySecond() {
   tickFocus();
   tickTimer();
+  if (watch().running) {
+    refreshWidgets();
+    const cd = S.pop && $("pop").querySelector(".watchcd");
+    if (cd) cd.textContent = watchText(watchMs(watch()));
+  }
   const now = Date.now(), step = Math.max(1, Math.round((now - lastTick) / 1000));
   lastTick = now;
   if (document.hidden) return;
+  petTick();
   ticks += step;
   const d = new Date();
   for (const el of document.querySelectorAll(".sec")) el.style.transform = `rotate(${d.getSeconds() * 6}deg)`;
@@ -1833,6 +2024,10 @@ async function loadUsage(force) {
   if (C.mode !== "casa" || !allWidgets().includes("claude")) return;
   try { S.usage = force ? await (await fetch("/v1/usage/refresh", { method: "POST", headers: { Authorization: "Bearer " + C.token } })).json() : await core("/v1/usage"); refreshWidgets(); } catch (_) {}
 }
+async function loadAgents() {
+  if (C.mode !== "casa" || !allWidgets().some(w => w === "codex" || w === "opencode")) return;
+  try { S.agents = await core("/v1/usage/agentes"); refreshWidgets(); } catch (_) {}
+}
 async function loadMind() {
   if (C.mode !== "casa") return;
   try {
@@ -1844,6 +2039,122 @@ async function loadMind() {
     if (key(old) !== key(m)) render();
     if (news) wakeHome();
   } catch (_) {}
+}
+
+// MARK: Mascote
+
+/// Os bichos, de formas simples (a mesma tabela desenha a Dock do Mac).
+const PETS = {"gato":{"name":"Gato","coats":[["#f0a04b","#c26d1f","#ffe2bf"],["#5b5b66","#33333a","#a6a6b3"],["#f4efe6","#c9bfae","#ffffff"]],"shapes":[["p",[6,15,2,7,4,6,8,13],"b",""],["r",[8,18,2.6,6,1.2],"d","1"],["r",[16,18,2.6,6,1.2],"d","1"],["e",[14,16,9,5],"b",""],["r",[11,18,2.6,6,1.2],"b","2"],["r",[19,18,2.6,6,1.2],"b","2"],["p",[20,8,21,2.5,24,6.5],"b",""],["p",[25,6.5,28,2.5,28.5,8],"b",""],["c",[24.5,11,5],"b",""],["e",[25,13.2,2.6,1.6],"l",""],["c",[22.8,10.3,0.9],"k","eye"],["c",[26.2,10.3,0.9],"k","eye"],["c",[27.5,12.4,0.6],"#ff8fa3",""]]},"cachorro":{"name":"Cachorro","coats":[["#c98b52","#8a5a2b","#f3dcc0"],["#2f2f35","#17171a","#d9d9df"],["#f7f1e3","#d8b98c","#ffffff"]],"shapes":[["p",[6,14,3,7,5,6.5,8,12],"b",""],["r",[8,18,2.8,6,1.2],"d","1"],["r",[16,18,2.8,6,1.2],"d","1"],["e",[14,16,9,5.2],"b",""],["e",[15,17.5,5,2.5],"l",""],["r",[11,18,2.8,6,1.2],"b","2"],["r",[19,18,2.8,6,1.2],"b","2"],["c",[23.5,10.5,5.2],"b",""],["e",[27.8,12.6,3.2,2.3],"l",""],["e",[20.6,10.5,1.8,3.6],"d",""],["c",[30.6,11.9,1],"k",""],["c",[23.8,9.4,0.9],"k","eye"],["c",[26.6,9.6,0.9],"k","eye"]]},"raposa":{"name":"Raposa","coats":[["#f2762e","#b44d14","#fff3e6"],["#d8d4cf","#9c958d","#ffffff"],["#6b4a3a","#3d2a20","#e9d5c4"]],"shapes":[["e",[5,13,4.6,2.8],"b",""],["c",[1.6,12.2,1.6],"l",""],["r",[9,18,2.4,6,1.1],"k","1"],["r",[17,18,2.4,6,1.1],"k","1"],["e",[14,16,8.5,4.8],"b",""],["e",[16,18,4.5,2.2],"l",""],["r",[12,18,2.4,6,1.1],"d","2"],["r",[20,18,2.4,6,1.1],"d","2"],["p",[20.5,8.5,21,2,24.5,7],"b",""],["p",[25,7,28.5,2,28.5,9],"b",""],["p",[20,10,30.5,12.5,24,15.5],"l",""],["c",[24.5,10.5,4.6],"b",""],["p",[24,12,31,12.8,25.5,15.2],"l",""],["c",[31,12.6,0.8],"k",""],["c",[23.2,9.8,0.85],"k","eye"],["c",[26.4,9.8,0.85],"k","eye"]]},"dino":{"name":"Dino","coats":[["#5cc96b","#2e8a3b","#c9f2c9"],["#8f7cf0","#5340b8","#ddd6ff"],["#f2b84b","#b67c12","#ffeac0"]],"shapes":[["p",[7,13,0,19,7,18.5],"b",""],["r",[9,18,3.2,6,1.4],"d","1"],["p",[8,11,9.5,8,11,11,12.5,8,14,11,15.5,8,17,11],"d",""],["e",[13,15.5,8,5.5],"b",""],["e",[14,17.5,5,3],"l",""],["r",[14.5,18,3.2,6,1.4],"b","2"],["r",[18,4.5,10,8,3.4],"b",""],["r",[18.5,10.5,7,6,2.5],"b",""],["r",[21,14,3,1.4,0.7],"d",""],["c",[24.5,7.6,1],"k","eye"],["r",[25,10.4,2.6,0.8,0.4],"d",""]]},"dragao":{"name":"Dragão","coats":[["#e5484d","#a3242a","#ffd4a8"],["#3aa5ff","#1d63b8","#d4ecff"],["#a05cf0","#6930b8","#f1d9ff"]],"shapes":[["p",[7,13,0,17,3,18.5,7,17],"b",""],["p",[0,17,-1,14.5,2,15.5],"d",""],["p",[10,11,13,2.5,15.5,7,19,4,17,12],"d",""],["r",[9,18,3,6,1.4],"d","1"],["e",[13.5,15.5,7.5,5.2],"b",""],["e",[14,17.6,4.6,2.6],"l",""],["r",[15,18,3,6,1.4],"b","2"],["r",[19,6,9.5,7.5,3.2],"b",""],["r",[18.5,11,6,5.5,2.4],"b",""],["p",[20,6.5,19.5,2.5,22.5,6],"l",""],["p",[24,6,25,2.2,26.5,6.2],"l",""],["c",[24.6,8.8,1],"k","eye"],["c",[28,10.6,0.5],"d",""]]},"passarinho":{"name":"Passarinho","coats":[["#3aa5ff","#1d63b8","#fff1c9"],["#ffcc00","#c79400","#fff8d9"],["#e5484d","#a3242a","#ffe0d6"]],"shapes":[["p",[9,15,3,13,4,17],"d",""],["r",[14,19.5,1.1,4.5,0.5],"#ff9f0a","1"],["r",[17.5,19.5,1.1,4.5,0.5],"#ff9f0a","2"],["c",[16,15,6.2],"b",""],["e",[17,17,4,3.2],"l",""],["e",[13.5,15,3.6,2.4],"d",""],["c",[20.5,10,4.2],"b",""],["p",[24,9,28,10.4,24,11.8],"#ff9f0a",""],["c",[21.6,9.2,0.95],"k","eye"]]},"pinguim":{"name":"Pinguim","coats":[["#2b2f3a","#151820","#ffffff"],["#3d5a80","#22344d","#f4f7fb"],["#6b6f7a","#41444c","#ffffff"]],"shapes":[["e",[13.5,22.6,2.6,1.2],"#ff9f0a","1"],["e",[19,22.6,2.6,1.2],"#ff9f0a","2"],["e",[16,14.5,6.6,8.4],"b",""],["e",[17,15.6,4.4,6.6],"l",""],["e",[9.8,15,1.6,4.6],"d",""],["c",[18.2,8.6,1],"k","eye"],["p",[20.5,9.6,24.5,10.5,20.5,11.6],"#ff9f0a",""],["c",[15.2,8.6,1],"k","eye"]]},"fantasma":{"name":"Fantasma","coats":[["#f4f6ff","#c9cfe8","#ffffff"],["#d8f7e4","#9fd9b6","#ffffff"],["#ffe1f0","#f2a9cc","#ffffff"]],"shapes":[["r",[8,3,16,17,8],"b",""],["c",[10,20,2.2],"b","1"],["c",[14.4,20.6,2.2],"b","2"],["c",[18.8,20,2.2],"b","1"],["c",[22,20.4,2],"b","2"],["e",[13,10,1.4,2],"k","eye"],["e",[19,10,1.4,2],"k","eye"],["e",[16,14.6,1.6,1.2],"d",""],["e",[11,13,1.3,0.8],"#ff8fa3",""],["e",[21,13,1.3,0.8],"#ff8fa3",""]]},"noel":{"name":"Papai Noel","coats":[["#e5484d","#a3242a","#ffffff"],["#30a46c","#1b6b44","#ffffff"],["#3e63dd","#253f99","#ffffff"]],"shapes":[["r",[11,18,3,6,1.2],"k","1"],["e",[15,14.5,7.5,6.5],"b",""],["e",[15,20,7,1.6],"l",""],["r",[17,18,3,6,1.2],"k","2"],["r",[7.6,13.6,14.8,2.2,0.6],"k",""],["r",[13.8,13.2,3,3,0.6],"#ffcc00",""],["e",[19.5,14,1.8,3],"d",""],["c",[19,7.5,4.5],"#ffd9b8",""],["p",[16.5,10,24,8.5,23,13.5,19,15.5,16,12.5],"l",""],["p",[14.5,6.2,13,1.6,24,5.8],"b",""],["c",[13,1.8,1.7],"l",""],["r",[14,4.8,10.5,2.4,1.2],"l",""],["c",[21,7.6,0.8],"k","eye"],["c",[23.4,9,0.9],"#ff8fa3",""]]},"cavaleiro":{"name":"Cavaleiro","coats":[["#aeb6bf","#6b7480","#e5484d"],["#d4af37","#8a6d12","#3e63dd"],["#5b5f6b","#33363d","#30a46c"]],"shapes":[["p",[10,11,5.5,21,11,19.5],"l",""],["r",[11,18,2.8,6,1],"d","1"],["r",[9.5,10.5,11,9,3],"b",""],["r",[9.5,14,11,1.6,0.6],"d",""],["r",[16.5,18,2.8,6,1],"d","2"],["r",[22,5,1.3,10.5,0.6],"#e8ecf1",""],["r",[20.3,15.2,4.7,1.4,0.6],"#ffcc00",""],["r",[22,16.4,1.3,2.6,0.5],"#8a5a2b",""],["e",[19.8,15.5,1.8,2.4],"d",""],["p",[12,3.5,8.5,0.5,15.5,1.8],"l",""],["r",[10,2.5,10,9,4],"b",""],["r",[14.5,5.4,6,2.2,0.9],"k",""],["c",[17.6,6.5,0.75],"w","eye"],["c",[19.4,6.5,0.75],"w","eye"]]},"robo":{"name":"Robô","coats":[["#b8c2cc","#6d7885","#5ee0ff"],["#ffb020","#b87300","#fff1b8"],["#7d8cff","#4251c9","#c9ffde"]],"shapes":[["r",[15.4,1,1.2,4,0.6],"d",""],["c",[16,1.4,1.4],"#ff453a",""],["r",[11,18,3,6,1],"d","1"],["r",[18,18,3,6,1],"d","2"],["r",[9,11,14,9,2.5],"b",""],["r",[13,13.5,6,3.5,1.2],"l",""],["r",[10,4,12,8,3],"b",""],["r",[11.5,5.5,9,5,2],"#1c2430",""],["c",[14,8,1.2],"l","eye"],["c",[18,8,1.2],"l","eye"]]}};
+/// O mascote mora em cima da barra (só com a Dock embaixo). Anda conforme o
+/// processador ou a memória: dorme, senta, anda, corre. Cada passo é um movimento
+/// por batida do relógio da página; parado, a página volta às batidas de 5 s.
+const PET = { x: null, dir: 1, mode: "", flip: false, food: null, eatUntil: 0, loveUntil: 0, key: "" };
+const petCfg = () => { const p = look().pet; return p && PETS[p.kind] && !side() && !onTop() ? p : null; };
+const petMoving = () => !!petCfg() && !still() && (PET.food != null || ["anda", "corre", "come"].includes(PET.mode));
+function petSvg(kind, coat) {
+  const sp = PETS[kind], c = sp.coats[(coat || 0) % sp.coats.length];
+  const col = v => ({ b: c[0], d: c[1], l: c[2], k: "#1c1c1e", w: "#ffffff" })[v] || v;
+  return `<svg viewBox="-2 0 34 25">${sp.shapes.map(([t, a, f, tag]) => {
+    const at = `fill="${col(f)}"${tag === "eye" ? ' class="eye"' : tag ? ` data-t="${tag}"` : ""}`;
+    if (t === "c") return `<circle cx="${a[0]}" cy="${a[1]}" r="${a[2]}" ${at}/>`;
+    if (t === "e") return `<ellipse cx="${a[0]}" cy="${a[1]}" rx="${a[2]}" ry="${a[3]}" ${at}/>`;
+    if (t === "r") return `<rect x="${a[0]}" y="${a[1]}" width="${a[2]}" height="${a[3]}" rx="${a[4]}" ${at}/>`;
+    return `<polygon points="${a.join(" ")}" ${at}/>`;
+  }).join("")}</svg>`;
+}
+const BOWL = `<svg viewBox="0 0 16 9"><circle cx="5" cy="3" r="1.6" fill="#a0522d"/><circle cx="8" cy="2.4" r="1.6" fill="#8b4513"/><circle cx="11" cy="3" r="1.6" fill="#a0522d"/><path d="M1 3.5h14l-1.6 5H2.6z" fill="#ff375f"/><rect x="1" y="3.5" width="14" height="1.3" rx=".6" fill="#ff8fa3"/></svg>`;
+function renderPet() {
+  const cfg = petCfg();
+  let el = $("pet");
+  if (!cfg) { if (el) el.remove(); const b = $("bowl"); if (b) b.remove(); PET.food = null; PET.mode = ""; return; }
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "pet";
+    el.onclick = e => { e.stopPropagation(); petLove(); };
+    el.oncontextmenu = e => { e.preventDefault(); e.stopPropagation(); showPop(menu(petMenu())); };
+    $("dock").appendChild(el);
+  }
+  const key = cfg.kind + ":" + (cfg.coat || 0);
+  if (PET.key !== key) { PET.key = key; el.innerHTML = petSvg(cfg.kind, cfg.coat) + `<b class="zz">z<small>z</small></b><b class="heart">♥</b>`; }
+  el.style.setProperty("--pw", Math.round(42 * (cfg.size || 1)));
+  petTick(true);
+  petPace();
+}
+/// Começou a andar: o relógio da página passa a bater de segundo em segundo já.
+function petPace() { if (petMoving() && !tickFast) { clearTimeout(tickT); tickT = setTimeout(tick, 60); } }
+function petMenu() {
+  const cfg = petCfg();
+  return [["t", cfg ? PETS[cfg.kind].name : "Mascote"], ["Colocar comida", petFeed], ["Trocar de bicho…", () => showPop(settingsPanel("aparencia"))], "-", ["Guardar o mascote", () => setLook({ pet: null })]];
+}
+function petLove() {
+  const el = $("pet");
+  if (!el) return;
+  PET.loveUntil = Date.now() + 3000;
+  el.classList.remove("hop"); void el.offsetWidth; el.classList.add("hop", "love");
+  setTimeout(() => { const p = $("pet"); if (p && Date.now() >= PET.loveUntil) p.classList.remove("hop", "love"); }, 3050);
+}
+/// Comida num canto da barra: o bicho corre até lá e come uns segundos.
+function petFeed() {
+  const el = $("pet");
+  if (!el) return;
+  const w = $("dock").offsetWidth;
+  let b = $("bowl");
+  if (!b) { b = document.createElement("i"); b.id = "bowl"; b.innerHTML = BOWL; $("dock").appendChild(b); }
+  const x = PET.x + el.offsetWidth / 2 < w / 2 ? w * (.62 + Math.random() * .25) : w * (.12 + Math.random() * .25);
+  b.style.left = Math.round(x - 8) + "px";
+  PET.food = x;
+  localStorage.setItem("petFed", Date.now());
+  petTick(true);
+  petPace();
+}
+function petTick(redraw) {
+  const cfg = petCfg(), el = $("pet");
+  if (!cfg || !el) return;
+  const L = S.live, load = (cfg.follows === "mem" ? L.mem : L.cpu) ?? 0, now = Date.now();
+  const pw = el.offsetWidth || 42, max = Math.max(0, $("dock").offsetWidth - pw - 12);
+  if (PET.x == null) PET.x = Math.round(max * .72);
+  let mode = load < 8 ? "dorme" : load < 25 ? "senta" : load < 60 ? "anda" : "corre";
+  if (now < PET.eatUntil) mode = "come";
+  else {
+    const b = $("bowl");
+    if (b && PET.food == null) b.remove();
+    if (PET.food != null) mode = "corre";
+  }
+  if (still() && mode !== "dorme") mode = "senta";
+  const speed = PET.food != null ? 60 : mode === "corre" ? 44 : 16;
+  if (!redraw && (mode === "anda" || mode === "corre")) {
+    if (PET.food != null) {
+      const dir = PET.food > PET.x + pw / 2 ? 1 : -1;
+      const goal = clamp(dir > 0 ? PET.food - pw * .86 : PET.food - pw * .14, 0, max + 12);
+      PET.dir = goal > PET.x ? 1 : goal < PET.x ? -1 : dir;
+      if (Math.abs(goal - PET.x) <= speed) { PET.x = goal; PET.dir = dir; PET.food = null; PET.eatUntil = now + 6000; mode = "come"; }
+      else PET.x += PET.dir * speed;
+    } else {
+      if (Math.random() < .07 || PET.x + PET.dir * speed < 0 || PET.x + PET.dir * speed > max) PET.dir *= -1;
+      PET.x = clamp(PET.x + PET.dir * speed, 0, max);
+    }
+  } else if (!redraw && mode === "senta" && Math.random() < .12) PET.dir *= -1;
+  if (PET.x > max + 12) PET.x = max;
+  if (!redraw) PET.flip = !PET.flip;
+  PET.mode = mode;
+  el.className = `${mode} ${PET.flip ? "s1" : "s2"}${now < PET.loveUntil ? " love" : ""}`;
+  el.style.transitionDuration = tickFast && !still() ? "1s" : "0s";
+  el.style.transform = `translateX(${Math.round(PET.x)}px)`;
+  el.firstElementChild.style.setProperty("--dir", PET.dir);
+  const fed = +localStorage.getItem("petFed") || 0;
+  el.title = `${PETS[cfg.kind].name} · ${cfg.follows === "mem" ? "Memória" : "Processador"} ${Math.round(load)}% · ${{ dorme: "dormindo", senta: "de boa", anda: "passeando", corre: "correndo", come: "comendo" }[mode]}${now - fed > 12 * 3600e3 ? " · com fome" : ""}`;
+}
+/// A escolha do bicho nos Ajustes da Dock.
+function petSettings(tab) {
+  const p = look().pet || null;
+  const set = patch => { setLook({ pet: patch && { kind: "gato", coat: 0, size: 1, follows: "cpu", ...(p || {}), ...patch } }); showPop(settingsPanel(tab)); };
+  const seg = (key, opts, cur) => `<div class="seg">${opts.map(([v, n]) => `<button class="${cur === v ? "on" : ""}" data-h="${on(() => set({ [key]: v }))}">${n}</button>`).join("")}</div>`;
+  return `<h3>Mascote</h3><div class="petpick"><div class="${p ? "" : "on"}" data-h="${on(() => set(null))}"><svg viewBox="0 0 34 25"><circle cx="17" cy="13" r="8" fill="none" stroke="currentColor" stroke-width="1.6" opacity=".5"/><path d="M11.5 18.5l11-11" stroke="currentColor" stroke-width="1.6" opacity=".5"/></svg>Nenhum</div>${Object.entries(PETS).map(([id, sp]) =>
+    `<div class="${p && p.kind === id ? "on" : ""}" data-h="${on(() => set({ kind: id, coat: p && p.kind === id ? p.coat : 0 }))}">${petSvg(id, p && p.kind === id ? p.coat : 0)}${sp.name}</div>`).join("")}</div>
+    ${p && PETS[p.kind] ? `<div class="setrow"><span>Pelagem</span><div class="swatches">${PETS[p.kind].coats.map((c, i) => `<span class="swatch${(p.coat || 0) === i ? " on" : ""}" style="background:linear-gradient(135deg, ${c[0]} 55%, ${c[1]} 55%)" data-h="${on(() => set({ coat: i }))}"></span>`).join("")}</div></div>
+    <div class="setrow"><span>Tamanho</span>${seg("size", [[1, "Pequeno"], [1.35, "Grande"]], p.size || 1)}</div>
+    <div class="setrow"><span>Reage a</span>${seg("follows", [["cpu", "Processador"], ["mem", "Memória"]], p.follows || "cpu")}</div>
+    <p class="muted" style="font-size:12px;margin:4px 0">Com o computador parado ele dorme; com muito uso, corre. Clique nele para um carinho; com o botão direito, dê comida.</p>` : ""}`;
 }
 
 // MARK: Efeitos de tema
@@ -1873,40 +2184,158 @@ function effects() {
 /// Movimento mínimo (nos ajustes ou no sistema): sem neve, morcegos nem pisca-pisca.
 const still = () => look().motion === "minimo" || REDUCE.matches;
 let snowRun = null;
+/// A neve que fica: 64 montinhos ao longo da barra, guardados entre uma abertura e
+/// outra. Cada floco que pousa soma um pouco; funda, aparecem bonecos de neve e,
+/// cheia, o limpa-neve passa uma vez. Entre nevadas a tela fica parada.
+const PILE_N = 64, PILE_MAX = 13;
+const pile = (() => {
+  try {
+    const p = JSON.parse(localStorage.getItem("neve") || "null");
+    if (Array.isArray(p) && p.length === PILE_N) return p.map(v => clamp(+v || 0, 0, PILE_MAX));
+  } catch {}
+  return new Array(PILE_N).fill(0);
+})();
+let plowRun = null;
+const pileAvg = () => pile.reduce((a, b) => a + b, 0) / PILE_N;
+const savePile = () => localStorage.setItem("neve", JSON.stringify(pile.map(v => Math.round(v * 10) / 10)));
+/// A pilha só existe com a Dock embaixo e no tema de Natal.
+const pileOn = () => fam(theme()) === "natal" && !side() && !onTop();
+function pileGeo() {
+  const d = $("dock").getBoundingClientRect();
+  return { left: d.left + 8, w: Math.max(1, d.width - 16), base: d.top - 2 };
+}
+function pileAt(g, x) { return pile[clamp(Math.floor((x - g.left) / g.w * PILE_N), 0, PILE_N - 1)]; }
+function landFlake(g, x) {
+  let i = clamp(Math.floor((x - g.left) / g.w * PILE_N), 0, PILE_N - 1);
+  // Neve escorre do montinho cheio para o vizinho mais baixo.
+  for (let k = 0; k < 3 && pile[i] >= PILE_MAX; k++) i = clamp(i + ((pile[i - 1] ?? 99) < (pile[i + 1] ?? 99) ? -1 : 1), 0, PILE_N - 1);
+  pile[i] = Math.min(PILE_MAX, pile[i] + .12);
+  if (i > 0) pile[i - 1] = Math.min(PILE_MAX, pile[i - 1] + .04);
+  if (i < PILE_N - 1) pile[i + 1] = Math.min(PILE_MAX, pile[i + 1] + .04);
+}
+function snowCanvas() {
+  const cv = $("snow");
+  if (cv.width !== innerWidth * devicePixelRatio || cv.height !== innerHeight * devicePixelRatio) { cv.width = innerWidth * devicePixelRatio; cv.height = innerHeight * devicePixelRatio; }
+  const ctx = cv.getContext("2d");
+  ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+  return ctx;
+}
+/// Bonecos de neve: um com a pilha funda, outro quando quase cheia.
+const SNOWMEN = [[.2, 5], [.8, 9]];
+function drawSnowman(ctx, x, y, s) {
+  ctx.save();
+  ctx.translate(x, y); ctx.scale(s, s);
+  ctx.fillStyle = "#ffffff"; ctx.strokeStyle = "rgba(120,150,190,.55)"; ctx.lineWidth = .8;
+  for (const [cy, r] of [[-6, 6.5], [-16, 5], [-24.5, 4]]) { ctx.beginPath(); ctx.arc(0, cy, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
+  ctx.fillStyle = "#e5484d"; ctx.fillRect(-4.6, -21, 9.2, 2.2); ctx.fillRect(1.6, -21, 2.2, 5);
+  ctx.fillStyle = "#1c1c1e"; ctx.fillRect(-4.5, -29.2, 9, 1.4); ctx.fillRect(-3, -35, 6, 6);
+  for (const [ex, ey] of [[-1.5, -25.6], [1.5, -25.6], [0, -16.5], [0, -13.5], [0, -10.5]]) { ctx.beginPath(); ctx.arc(ex, ey, .7, 0, Math.PI * 2); ctx.fill(); }
+  ctx.fillStyle = "#ff9f0a"; ctx.beginPath(); ctx.moveTo(0, -24.6); ctx.lineTo(5, -23.8); ctx.lineTo(0, -23); ctx.fill();
+  ctx.restore();
+}
+function drawPlow(ctx, x, y) {
+  ctx.save();
+  ctx.translate(x, y); ctx.scale(1.55, 1.55);
+  ctx.fillStyle = "#ffcc00"; ctx.fillRect(-22, -12, 16, 9); ctx.fillRect(-14, -18, 8, 7);
+  ctx.fillStyle = "#9fd3ff"; ctx.fillRect(-12.5, -16.5, 5, 4);
+  ctx.fillStyle = "#8e8e93"; ctx.beginPath(); ctx.moveTo(-5, -14); ctx.lineTo(1, -14); ctx.lineTo(3, -1); ctx.lineTo(-5, -1); ctx.fill();
+  ctx.fillStyle = "#1c1c1e"; for (const wx of [-19, -10]) { ctx.beginPath(); ctx.arc(wx, -2.5, 3, 0, Math.PI * 2); ctx.fill(); }
+  ctx.fillStyle = "#ff9f0a"; ctx.fillRect(-12, -20, 3, 2);
+  ctx.restore();
+}
+/// Desenha a pilha (e o que está nela). until: até onde o limpa-neve já passou.
+function drawPile(ctx, g, plowX) {
+  if (!pileOn() || pileAvg() < .05) return;
+  const pts = pile.map((h, i) => [g.left + (i + .5) / PILE_N * g.w, g.base - h]);
+  ctx.fillStyle = "#ffffff";
+  ctx.shadowColor = "rgba(90,140,200,.35)"; ctx.shadowBlur = 3; ctx.shadowOffsetY = 1;
+  ctx.beginPath(); ctx.moveTo(g.left, g.base);
+  ctx.lineTo(pts[0][0], pts[0][1]);
+  for (let i = 1; i < PILE_N; i++) { const mx = (pts[i - 1][0] + pts[i][0]) / 2, my = (pts[i - 1][1] + pts[i][1]) / 2; ctx.quadraticCurveTo(pts[i - 1][0], pts[i - 1][1], mx, my); }
+  ctx.lineTo(pts[PILE_N - 1][0], pts[PILE_N - 1][1]); ctx.lineTo(g.left + g.w, g.base); ctx.closePath(); ctx.fill();
+  ctx.shadowColor = "transparent";
+  const avg = pileAvg();
+  for (const [fx, need] of SNOWMEN) {
+    const x = g.left + fx * g.w;
+    if (avg >= need && !(plowX != null && plowX > x)) drawSnowman(ctx, x, g.base - pileAt(g, x) + 2, .8 + Math.min(1, (avg - need) / 4) * .22);
+  }
+}
+function paintPile() {
+  if (snowRun && snowRun.raf) return; // a nevada redesenha sozinha
+  if (plowRun) return;
+  const ctx = snowCanvas();
+  ctx.clearRect(0, 0, innerWidth, innerHeight);
+  drawPile(ctx, pileGeo());
+}
+/// O limpa-neve: atravessa a barra em 5 s e deixa só um fiapo de neve.
+function plowSnow() {
+  if (plowRun || !pileOn()) return;
+  const t0 = performance.now(), g = pileGeo();
+  if (still()) { pile.fill(0); savePile(); paintPile(); return; }
+  plowRun = { raf: 0, last: 0 };
+  const step = now => {
+    const k = Math.min(1, (now - t0) / 5000);
+    if (k < 1) plowRun.raf = requestAnimationFrame(step);
+    if (k < 1 && now - plowRun.last < 41) return;
+    plowRun.last = now;
+    const x = g.left - 30 + (g.w + 60) * k;
+    for (let i = 0; i < PILE_N; i++) if (g.left + (i + .5) / PILE_N * g.w < x - 2) pile[i] = Math.min(pile[i], .4);
+    const ctx = snowCanvas();
+    ctx.clearRect(0, 0, innerWidth, innerHeight);
+    drawPile(ctx, g, x);
+    drawPlow(ctx, x, g.base + 1);
+    if (k >= 1) { plowRun = null; savePile(); paintPile(); }
+  };
+  plowRun.raf = requestAnimationFrame(step);
+}
+// A janela muda de tamanho com a Dock: a pilha acompanha (só quando há pilha).
+addEventListener("resize", () => { if (pileOn() || pileAvg() > 0) paintPile(); });
 /// Neve em nevadas: cai uns 20 s, para 60 s, a 24 quadros por segundo. Com a Dock
 /// escondida o navegador já não chama o quadro seguinte.
 function snow(onSnow) {
   const cv = $("snow");
-  if (!onSnow) { if (snowRun) { cancelAnimationFrame(snowRun.raf); clearTimeout(snowRun.again); snowRun = null; } cv.getContext("2d").clearRect(0, 0, cv.width, cv.height); return; }
-  if (snowRun) return;
-  const ctx = cv.getContext("2d");
+  if (!onSnow) {
+    if (snowRun) { cancelAnimationFrame(snowRun.raf); clearTimeout(snowRun.again); snowRun = null; }
+    cv.getContext("2d").clearRect(0, 0, cv.width, cv.height);
+    paintPile();
+    return;
+  }
+  if (snowRun) { paintPile(); return; }
   const flakes = [];
   snowRun = { raf: 0, again: 0, until: Date.now() + 20000, last: 0 };
   const run = snowRun;
   const step = now => {
     if (snowRun !== run) return;
     run.raf = requestAnimationFrame(step);
-    if (now - run.last < 41) return;
+    if (now - run.last < 41 || plowRun) return;
     run.last = now;
-    if (cv.width !== innerWidth * devicePixelRatio || cv.height !== innerHeight * devicePixelRatio) { cv.width = innerWidth * devicePixelRatio; cv.height = innerHeight * devicePixelRatio; }
-    const d = $("dock").getBoundingClientRect();
+    const ctx = snowCanvas();
+    const d = $("dock").getBoundingClientRect(), g = pileGeo(), piling = pileOn();
     const falling = Date.now() < run.until;
     if (falling) while (flakes.length < Math.min(60, d.width / 9)) flakes.push({ x: d.left + Math.random() * d.width, y: -4 - Math.random() * d.top, r: .8 + Math.random() * 1.8, v: .5 + Math.random(), p: Math.random() * 6 });
-    ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
     ctx.clearRect(0, 0, innerWidth, innerHeight);
+    drawPile(ctx, g);
     ctx.fillStyle = "rgba(255,255,255,.9)";
     for (let i = flakes.length - 1; i >= 0; i--) {
       const f = flakes[i];
       f.y += f.v * 1.25; f.p += .05; f.x += Math.sin(f.p) * .75;
-      if (f.y > d.top + 2) {
+      const ground = piling && f.x > g.left && f.x < g.left + g.w ? g.base - pileAt(g, f.x) : d.top + 2;
+      if (f.y > ground) {
+        if (piling && f.x > g.left && f.x < g.left + g.w) landFlake(g, f.x);
         if (falling) { f.y = -4; f.x = d.left + Math.random() * d.width; } else { flakes.splice(i, 1); continue; }
       }
       ctx.globalAlpha = clamp(f.y / 20, 0, 1) * .9;
       ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2); ctx.fill();
     }
-    // A nevada acabou e o último floco chegou: para tudo e marca a próxima.
+    ctx.globalAlpha = 1;
+    // A nevada acabou e o último floco chegou: para tudo, guarda a pilha e marca a próxima.
     if (!falling && !flakes.length) {
       cancelAnimationFrame(run.raf);
+      run.raf = 0;
+      savePile();
+      ctx.clearRect(0, 0, innerWidth, innerHeight);
+      drawPile(ctx, g);
+      if (piling && pileAvg() >= PILE_MAX * .92) plowSnow();
       run.again = setTimeout(() => { if (snowRun === run) { run.until = Date.now() + 20000; run.raf = requestAnimationFrame(step); } }, 60000);
     }
   };
@@ -1925,6 +2354,7 @@ window.Dock = {
     const before = JSON.stringify([S.live.run, S.live.open, !!S.live.battery, S.live.trash > 0, S.live.downloads]);
     S.live = { ...S.live, ...l };
     if (before !== JSON.stringify([S.live.run, S.live.open, !!S.live.battery, S.live.trash > 0, S.live.downloads])) render(); else refreshWidgets();
+    if (l.cpu !== undefined || l.mem !== undefined) { petTick(true); petPace(); }
   },
   icon(path, url) {
     S.icons[path] = url;
@@ -2051,12 +2481,13 @@ setInterval(tickAgenda, 30000);
 setInterval(loadAgenda, 15 * 60000);
 setInterval(loadWeather, 20 * 60000);
 setInterval(loadUsage, 60000);
+setInterval(loadAgents, 60000);
 setInterval(loadMind, 15000);
 setInterval(loadGithub, 5 * 60000);
 render();
 ipc("ready");
 loadAgenda();
-setTimeout(() => { loadWeather(); loadUsage(); loadMind(); loadGithub(); }, 400);
+setTimeout(() => { loadWeather(); loadUsage(); loadAgents(); loadMind(); loadGithub(); }, 400);
 }
 </script>
 </body></html>

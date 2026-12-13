@@ -55,6 +55,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         let home = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/Oficina")
         try? FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
         let dockStore = DockStore(home: home)
+        // Cópia dos ambientes e widgets ao abrir (só se mudou desde a última).
+        DockBackup.save()
         dockStore.openChat = { [weak self] in self?.openChat() }
         dockStore.say = { [weak self] text in self?.pet.say(text, force: true) }
         dockStore.openClipboard = { [weak self] in self?.openClipboard() }
@@ -92,6 +94,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
                 }
             }
             .store(in: &bag)
+        core.$agents
+            .receive(on: RunLoop.main)
+            .sink { [weak self] agents in MainActor.assumeIsolated { self?.dock.store.agents = agents } }
+            .store(in: &bag)
+        dock.store.loadAgents = { [weak self] in self?.core.loadAgents() }
+        // O widget aparece antes do core responder: pergunta de novo assim que ele conecta.
+        core.$connected
+            .removeDuplicates()
+            .filter { $0 }
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self, self.dock.store.prefs.widgets.contains(where: { $0 == .codex || $0 == .opencode }) else { return }
+                    self.core.loadAgents()
+                }
+            }
+            .store(in: &bag)
+        // Uso do Codex e do OpenCode: só pergunta se um dos dois está na Dock.
+        let agentsTimer = Timer(timeInterval: 120, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.dock.store.prefs.widgets.contains(where: { $0 == .codex || $0 == .opencode }) else { return }
+                self.core.loadAgents()
+            }
+        }
+        agentsTimer.tolerance = 30
+        RunLoop.main.add(agentsTimer, forMode: .common)
         // Mantém o percentual do notch vivo sem acordar o Mac à toa.
         let timer = Timer(timeInterval: 600, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.core.loadUsage(fresh: false) }
@@ -159,6 +187,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     }
 
     func applicationWillTerminate(_ note: Notification) {
+        DockBackup.save()
         // A Dock do macOS volta enquanto a Oficina estiver fechada.
         SystemDock.restore(keepChoice: true)
         core.stop()
@@ -876,7 +905,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             let id = Int(key.id)
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
-                    if id == 1 { d.togglePanel() } else if let s = Snap(rawValue: UInt32(id)) { d.tools.snap(s) } else if id == 9 { d.openClipboard() } else if id == 10 { d.tools.pastePlain() } else if id >= 11 { d.dock.store.switchTo(id - 11) }
+                    if id == 1 { d.togglePanel() } else if let s = Snap(rawValue: UInt32(id)) { d.tools.snap(s) } else if id == 9 { d.openClipboard() } else if id == 10 { d.tools.pastePlain() } else if id == 20 { d.dock.focusByKeyboard() } else if id >= 11 { d.dock.store.switchTo(id - 11) }
                 }
             }
             return noErr
@@ -890,6 +919,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         var plainKey: EventHotKeyRef?
         RegisterEventHotKey(UInt32(kVK_ANSI_V), UInt32(controlKey | optionKey | shiftKey),
                             EventHotKeyID(signature: signature, id: 10), GetApplicationEventTarget(), 0, &plainKey)
+        // ⌃⌥D leva o foco do teclado para a Dock.
+        var focusKey: EventHotKeyRef?
+        RegisterEventHotKey(UInt32(kVK_ANSI_D), UInt32(controlKey | optionKey),
+                            EventHotKeyID(signature: signature, id: 20), GetApplicationEventTarget(), 0, &focusKey)
         // ⌃⌥1…9 trocam de ambiente da Dock.
         let digits = [kVK_ANSI_1, kVK_ANSI_2, kVK_ANSI_3, kVK_ANSI_4, kVK_ANSI_5, kVK_ANSI_6, kVK_ANSI_7, kVK_ANSI_8, kVK_ANSI_9]
         for (i, code) in digits.enumerated() {

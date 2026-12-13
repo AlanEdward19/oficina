@@ -53,6 +53,28 @@ for theme in vidro claro grafite faisca neon papel canarinho meia-noite cristal 
   stop
 done
 
+# Mascote: com o processador ocupado ele sai passeando pela barra.
+defaults write $id dockPet -string raposa
+defaults write $id dockPetBig -bool true
+yes > /dev/null & carga=$!
+start 18
+sleep 6
+/tmp/mouse $((W / 2)) 200; sleep 1
+screencapture -x "$out/mascote.png"
+stop
+kill $carga 2>/dev/null
+defaults delete $id dockPet; defaults delete $id dockPetBig
+
+# Neve que acumulou em cima da barra, com os dois bonecos de neve.
+defaults write $id dockTheme -string noite-de-neve
+defaults write $id dockSnowPile -array $(python3 -c 'import math; print(" ".join("%.1f" % max(0, min(13, 10.5 + math.sin(i * .7) * 2.2 + math.sin(i * 2.3) * 1.2)) for i in range(48)))')
+start 18
+/tmp/mouse $((W / 2)) 200; sleep 1
+screencapture -x "$out/neve.png"
+stop
+defaults delete $id dockSnowPile
+defaults write $id dockTheme -string doces
+
 # Música, conversor e uma pilha (Água + Foco, a roda do mouse troca).
 defaults write $id dockWidgets -array relogio midia agua foco conversor lixeira
 defaults write $id dockStacks '((agua, foco))'
@@ -79,6 +101,23 @@ sleep 6
 /tmp/mouse $((W / 2)) 200; sleep 1
 screencapture -x "$out/widgets-novos.png"
 stop
+
+# Uso do Codex e do OpenCode (registros sintéticos nas pastas de cada um),
+# cronômetro correndo há 12 min, relógio mundial e progresso do tempo.
+mkdir -p "$HOME/.codex/sessions/x" "$HOME/.local/share/opencode/storage/message/ses_x"
+agora=$(date -u +%Y-%m-%dT%H:%M:%S.000Z); semana=$(( $(date +%s) + 4 * 86400 ))
+printf '{"timestamp":"%s","type":"event_msg","payload":{"type":"token_count","info":{"last_token_usage":{"total_tokens":2340000}},"rate_limits":{"primary":{"used_percent":37,"window_minutes":300,"resets_in_seconds":7200},"secondary":{"used_percent":12,"window_minutes":10080,"resets_at":%d}}}}\n' "$agora" $semana > "$HOME/.codex/sessions/x/rollout-x.jsonl"
+printf '{"role":"assistant","providerID":"anthropic","cost":1.84,"tokens":{"input":900000,"output":80000,"reasoning":0},"time":{"created":%d000}}' $(date +%s) > "$HOME/.local/share/opencode/storage/message/ses_x/msg_x.json"
+defaults write $id dockWidgets -array codex opencode cronometro mundial progresso layout contribuicoes claude lixeira
+defaults write $id dockCronoStart -date "$(date -u -v-754S '+%Y-%m-%d %H:%M:%S +0000')"
+defaults write $id dockZones -array Lisboa "Nova York" "Tóquio"
+start 18
+sleep 4
+/tmp/mouse $((W / 2)) 200; sleep 1
+screencapture -x "$out/widgets-agentes.png"
+stop
+defaults delete $id dockCronoStart; defaults delete $id dockZones
+rm -rf "$HOME/.codex/sessions/x" "$HOME/.local/share/opencode/storage/message/ses_x"
 defaults write $id dockWidgets -array claude relogio clima agenda sistema foco agua downloads lixeira
 
 # Estação que segue o Foco: o leitor com arquivos de exemplo (um Foco próprio

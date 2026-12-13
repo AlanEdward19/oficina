@@ -188,6 +188,7 @@ enum DockTheme: String, CaseIterable, Identifiable {
 enum DockWidget: String, CaseIterable, Identifiable {
     case claude, relogio, analogico, clima, agenda, lembretes, tarefas, nota, sistema, bateria, foco, agua, github, contagotas, transferencia, emojis, midia, conversor
     case temporizador, contagem, rede, captura, favoritos, colecao, airdrop, prateleira, teclado, ventoinhas
+    case codex, opencode, cronometro, mundial, progresso, layout, contribuicoes, atalhos
     case downloads, lixeira
 
     var id: String { rawValue }
@@ -224,10 +225,18 @@ enum DockWidget: String, CaseIterable, Identifiable {
         case .prateleira: return tr("Prateleira")
         case .teclado: return tr("Travar o teclado")
         case .ventoinhas: return tr("Ventoinhas")
+        case .codex: return tr("Uso do Codex")
+        case .opencode: return tr("Uso do OpenCode")
+        case .cronometro: return tr("Cronômetro")
+        case .mundial: return tr("Relógio mundial")
+        case .progresso: return tr("Progresso do tempo")
+        case .layout: return tr("Layout do teclado")
+        case .contribuicoes: return tr("Contribuições no GitHub")
+        case .atalhos: return tr("Atalhos")
         }
     }
 
-    var wide: Bool { self == .relogio || self == .clima || self == .midia }
+    var wide: Bool { self == .relogio || self == .clima || self == .midia || self == .mundial || self == .contribuicoes }
 }
 
 struct DockTask: Codable, Equatable, Identifiable {
@@ -267,6 +276,13 @@ final class DockPrefs: ObservableObject {
     @Published var followFocus: Bool { didSet { defaults.set(followFocus, forKey: "dockFollowFocus") } }
     /// Miniaturas das janelas ao parar o mouse num app aberto (pede Gravação de Tela).
     @Published var previews: Bool { didSet { defaults.set(previews, forKey: "dockPreviews") } }
+    /// Bandeja ao arrastar arquivos (vão para a Prateleira).
+    @Published var dropZone: Bool { didSet { defaults.set(dropZone, forKey: "dockDropZone") } }
+    /// Mascote que anda em cima da barra (nil: nenhum), pelagem, tamanho e o que ele segue.
+    @Published var pet: String? { didSet { defaults.set(pet, forKey: "dockPet") } }
+    @Published var petCoat: Int { didSet { defaults.set(petCoat, forKey: "dockPetCoat") } }
+    @Published var petBig: Bool { didSet { defaults.set(petBig, forKey: "dockPetBig") } }
+    @Published var petMemory: Bool { didSet { defaults.set(petMemory, forKey: "dockPetMemory") } }
     /// Widgets empilhados num lugar só (a roda do mouse troca o da vez).
     @Published var stacks: [[DockWidget]] { didSet { defaults.set(stacks.map { $0.map(\.rawValue) }, forKey: "dockStacks") } }
     @Published var timerEnd: Date? { didSet { defaults.set(timerEnd, forKey: "dockTimerEnd") } }
@@ -297,6 +313,11 @@ final class DockPrefs: ObservableObject {
         seasonal = defaults.bool(forKey: "dockSeasonal")
         followFocus = defaults.bool(forKey: "dockFollowFocus")
         previews = defaults.bool(forKey: "dockPreviews")
+        dropZone = defaults.object(forKey: "dockDropZone") as? Bool ?? true
+        pet = defaults.string(forKey: "dockPet").flatMap { id in dockPetTable.contains { $0.id == id } ? id : nil }
+        petCoat = defaults.integer(forKey: "dockPetCoat")
+        petBig = defaults.bool(forKey: "dockPetBig")
+        petMemory = defaults.bool(forKey: "dockPetMemory")
         stacks = ((defaults.array(forKey: "dockStacks") as? [[String]]) ?? []).map { $0.compactMap(DockWidget.init(rawValue:)) }.filter { $0.count > 1 }
         timerEnd = (defaults.object(forKey: "dockTimerEnd") as? Date).flatMap { $0 > Date() ? $0 : nil }
         timerMinutes = defaults.object(forKey: "dockTimerMinutes") as? Int ?? 5
@@ -422,6 +443,11 @@ final class DockFeeds: ObservableObject {
     @Published private(set) var net: DockNet?
     /// Rotações por minuto de cada ventoinha (vazio: o Mac não tem, ou não deixou ler).
     @Published private(set) var fans: [Int]?
+    /// Calendário de contribuições do GitHub (o gráfico verde do perfil).
+    @Published private(set) var contrib: DockContrib?
+    /// Fonte de entrada (layout do teclado) em uso.
+    @Published private(set) var inputSource: DockInputSource?
+    private var inputObserver: NSObjectProtocol?
     var lastNet: (rx: UInt64, tx: UInt64, at: Date)?
 
     var newDownloads: Int {
@@ -473,6 +499,7 @@ final class DockFeeds: ObservableObject {
             mediaObservers = []
             nowPlaying = nil
         }
+        if !want.contains(.layout), let o = inputObserver { DistributedNotificationCenter.default().removeObserver(o); inputObserver = nil; inputSource = nil }
         if !want.contains(.rede) || !visible { lastNet = nil }
         guard visible else { return }
         if want.contains(.sistema) { every(.sistema, 5) { $0.measureSystem() } }
@@ -492,6 +519,14 @@ final class DockFeeds: ObservableObject {
             }
         }
         if want.contains(.github) { every(.github, 600) { $0.loadGithub() } }
+        if want.contains(.contribuicoes) { every(.contribuicoes, 1800) { $0.loadContrib() } }
+        // O layout chega pelo aviso do próprio sistema quando muda.
+        if want.contains(.layout), inputObserver == nil {
+            inputSource = dockInputSource()
+            inputObserver = DistributedNotificationCenter.default().addObserver(forName: .init("com.apple.Carbon.TISNotifySelectedKeyboardInputSourceChanged"), object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.inputSource = dockInputSource() }
+            }
+        }
         if want.contains(.downloads), downloadsWatch == nil {
             downloadsWatch = watch(Self.downloadsDir) { $0.loadDownloads() }
             loadDownloads()
@@ -667,6 +702,14 @@ final class DockFeeds: ObservableObject {
         }
     }
 
+    func loadContrib() {
+        Task.detached { [weak self] in
+            let data = Self.gh(["api", "graphql", "-f", "query={viewer{contributionsCollection{contributionCalendar{totalContributions weeks{contributionDays{contributionCount date}}}}}}"])
+            let parsed = data.flatMap(DockContrib.parse)
+            await MainActor.run { self?.contrib = parsed }
+        }
+    }
+
     nonisolated private static func gh(_ args: [String]) -> Data? {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/usr/bin/env")
@@ -813,7 +856,7 @@ struct DockRing: View {
                     .stroke(color, style: StrokeStyle(lineWidth: line, lineCap: .round))
                     .rotationEffect(.degrees(-90))
                 VStack(spacing: -1) {
-                    Text(label).font(.system(size: max(6, d * 0.2), weight: .bold)).monospacedDigit().minimumScaleFactor(0.6)
+                    Text(label).font(.system(size: max(6, d * 0.2), weight: .bold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.5)
                     if let caption, d >= 34 { Text(caption).font(.system(size: d * 0.13, weight: .semibold)).opacity(0.7) }
                 }
                 .padding(.horizontal, line)
@@ -931,6 +974,14 @@ struct DockWidgetsRow: View {
         case .prateleira: shelfTile
         case .teclado: keyLockTile
         case .ventoinhas: fansTile
+        case .codex: codexTile
+        case .opencode: opencodeTile
+        case .cronometro: cronoTile
+        case .mundial: zonesTile
+        case .progresso: progressTile
+        case .layout: layoutTile
+        case .contribuicoes: contribTile
+        case .atalhos: symbolTile("square.2.layers.3d.top.filled", color: Color(red: 0.36, green: 0.36, blue: 0.95)) { shortcutsMenu() }
         }
     }
 
@@ -1414,6 +1465,7 @@ struct DockWidgetsRow: View {
             return (n.playing ? tr("Tocando") : tr("Pausado")) + ": " + n.title + (n.artist.isEmpty ? "" : " — " + n.artist)
         case .conversor: return tr("Conversor: medidas, peso, temperatura, dados e fusos")
         case .temporizador, .contagem, .rede, .captura, .favoritos, .colecao, .airdrop, .prateleira, .teclado, .ventoinhas: return moreHelp(w)
+        case .codex, .opencode, .cronometro, .mundial, .progresso, .layout, .contribuicoes, .atalhos: return agentsHelp(w)
         default: return w.title
         }
     }
@@ -1453,6 +1505,41 @@ struct DockWidgetsRow: View {
             if prefs.previews { DockPeek.ask() }
         } label: {
             if prefs.previews { Label(tr("Prévia das janelas"), systemImage: "checkmark") } else { Text(tr("Prévia das janelas")) }
+        }
+        Menu(tr("Cópias dos ambientes")) {
+            let copies = DockBackup.all()
+            if copies.isEmpty { Text(tr("Nenhuma cópia ainda")) }
+            ForEach(copies.prefix(12), id: \.self) { url in
+                Button(DockBackup.title(url)) { DockBackup.restore(url) }
+            }
+            Divider()
+            Button(tr("Exportar…")) { DockBackup.export() }
+            Button(tr("Importar…")) { DockBackup.importFile() }
+        }
+        if theme.family == .natal && DockSnowPile.shared.average >= 0.5 {
+            Button(tr("Limpar a neve")) { DockSnowPile.shared.plow() }
+        }
+        Menu(tr("Mascote")) {
+            Button { prefs.pet = nil } label: {
+                if prefs.pet == nil { Label(tr("Nenhum"), systemImage: "checkmark") } else { Text(tr("Nenhum")) }
+            }
+            ForEach(dockPetTable, id: \.id) { sp in
+                Button { prefs.pet = sp.id; prefs.petCoat = 0 } label: {
+                    if prefs.pet == sp.id { Label(sp.name, systemImage: "checkmark") } else { Text(sp.name) }
+                }
+            }
+            if prefs.pet != nil {
+                Divider()
+                Picker(tr("Pelagem"), selection: $prefs.petCoat) {
+                    ForEach(0..<3, id: \.self) { i in Text(tr("Pelagem %@", "\(i + 1)")).tag(i) }
+                }
+                Toggle(tr("Grande"), isOn: $prefs.petBig)
+                Toggle(tr("Segue a memória"), isOn: $prefs.petMemory)
+                Button(tr("Colocar comida")) { DockPetModel.shared.feed() }
+            }
+        }
+        Button { prefs.dropZone.toggle() } label: {
+            if prefs.dropZone { Label(tr("Bandeja ao arrastar arquivos"), systemImage: "checkmark") } else { Text(tr("Bandeja ao arrastar arquivos")) }
         }
         Menu(tr("Pacote de ícones")) {
             Button { setPack(nil) } label: {

@@ -73,7 +73,7 @@ clean.oprimo.dev em 09/11/2026; dock.oprimo.dev (Mac 0.15.1, Windows 0.9.0-beta)
 | Recurso | Estado |
 |---|---|
 | Dynamic Island | 🟡 notch com uso do Claude. Falta música, notificações, calendário, timers, downloads |
-| Agentes de IA | 🟡 Claude. Falta Codex, OpenCode, Copilot |
+| Agentes de IA | 🟡 Claude, Codex e OpenCode (uso, limites e custo na Dock). Falta Copilot |
 | Barra de comandos | ⬜ |
 | Painel rápido | ⬜ |
 | Ações rápidas | ✅ modo escuro, ícones da mesa, ejetar, apagar a tela; Lixeira fica na Limpeza |
@@ -90,7 +90,7 @@ clean.oprimo.dev em 09/11/2026; dock.oprimo.dev (Mac 0.15.1, Windows 0.9.0-beta)
 | Gravação de tela | ⬜ |
 | Prévia da câmera | ⬜ |
 | Texto da tela e QR code | ✅ |
-| Conta-gotas | ✅ HEX, RGB, HSL e SwiftUI (botão direito troca) |
+| Conta-gotas | ✅ HEX, RGB (CSS), HSL, SwiftUI e NSColor (botão direito troca) |
 | Ferramentas de mídia | ⬜ |
 
 ### Gestão de apps
@@ -213,6 +213,13 @@ o Linux num Xvfb, sem placa de vídeo), tira prints e mede CPU e memória parada
 | Captura de tela | ✅ o recorte do próprio sistema (Win+Shift+S; no Linux, a ferramenta instalada) |
 | Favoritos | ✅ até 24 sites; só abre endereços http e https |
 | Coleção de apps | ✅ até 12 apps num ícone só, os quatro primeiros no desenho |
+| Uso do Codex | ✅ janela de 5 h, semana ou mês no anel com a hora em que volta; tokens de hoje, da semana e de 30 dias, e o modelo mais usado; lê os registros do próprio Codex (`~/.codex/sessions`), sem login e sem internet |
+| Uso do OpenCode | ✅ tokens e custo em dólar de hoje, da semana e de 30 dias, por provedor, e o modelo mais usado; lê o armazenamento do próprio OpenCode (`~/.local/share/opencode`) |
+| Cronômetro | ✅ começar, pausar, voltas e zerar; sobrevive a fechar o app; só atualiza a cada segundo enquanto corre |
+| Relógio mundial | ✅ até 4 cidades, as duas primeiras na Dock |
+| Progresso do tempo | ✅ dia, semana, mês e ano |
+| Layout do teclado | ✅ idioma do layout da janela da frente (Windows) ou do X/GNOME (Linux); no Windows o clique troca (Win+Espaço). Só lê com o widget na Dock |
+| Gráfico de contribuições do GitHub | ✅ últimas 17 semanas na Dock e 40 no painel, com total do ano, últimos 7 dias, dias seguidos e melhor dia; pelo `gh` já logado |
 
 ### Dock do Mac
 
@@ -224,9 +231,17 @@ Feita em SwiftUI (`Dock.swift` e `DockWidgets.swift`), sem página web, para gas
 | Barra cabe na tela | ✅ ícones encolhem até 16 pt e voltam ao tamanho dos Ajustes |
 | Temas | ✅ Vidro escuro e claro, Grafite, Faísca, Neon, Papel, Canarinho, Meia-noite, Cristal, Foguete, Natal, Noite de neve, Bengala doce, Halloween, Noite assombrada e Doces; tema próprio por estação; tema da época liga sozinho |
 | Pacotes de ícones | ✅ a mesma pasta do Windows (`Application Support/Oficina/icones`) |
-| Widgets | ✅ 30: uso do Claude, relógio digital e analógico, clima, agenda, lembretes, tarefas, nota, sistema, bateria, foco, água, GitHub, conta-gotas, área de transferência, emojis, música, conversor, temporizador, contagem regressiva, rede, captura de tela, favoritos, coleção de apps, AirDrop, prateleira, travar o teclado, ventoinhas, Downloads e Lixeira. Botão direito troca tema e widgets |
+| Widgets | ✅ 38: uso do Claude, do Codex e do OpenCode, cronômetro, relógio mundial, progresso do tempo, layout do teclado, contribuições no GitHub, Atalhos, relógio digital e analógico, clima, agenda, lembretes, tarefas, nota, sistema, bateria, foco, água, GitHub, conta-gotas, área de transferência, emojis, música, conversor, temporizador, contagem regressiva, rede, captura de tela, favoritos, coleção de apps, AirDrop, prateleira, travar o teclado, ventoinhas, Downloads e Lixeira. Botão direito troca tema e widgets |
 | Pilha de widgets, conversor, música | ✅ a roda do mouse troca o widget da pilha; música do app Música e do Spotify, pelo aviso do próprio player |
-| Temporizador, contagem, rede, captura, favoritos, coleção | ✅ os mesmos do Windows |
+| Temporizador, contagem, rede, captura, favoritos, coleção, Codex, OpenCode, cronômetro, relógio mundial, progresso do tempo, contribuições no GitHub | ✅ os mesmos do Windows; os painéis viram menus |
+| Foco pelo teclado | ✅ ⌃⌥D leva o foco para a Dock: as setas andam pelos apps, Return ou Espaço abrem, Esc volta ao app de antes |
+| Atalhos | ✅ widget que lista os Atalhos do macOS e roda o escolhido, pelo `shortcuts` do sistema |
+| Bandeja ao arrastar arquivos (Drop Zone) | ✅ ao arrastar arquivos de qualquer app, uma bandeja de vidro aparece no canto de baixo à esquerda; soltou, vão para a Prateleira. Desliga no botão direito da Dock |
+| Cópias automáticas dos ambientes, exportar e importar | ✅ uma cópia ao abrir e outra ao sair (só quando mudou), as 20 mais novas; botão direito › Cópias dos ambientes restaura, exporta e importa. Antes de trocar, a atual vira cópia |
+| Mascote com espécies (gato, cachorro, dragão…) que reage ao processador | ✅ onze bichos (gato, cachorro, raposa, dino, dragão, passarinho, pinguim, fantasma, Papai Noel, cavaleiro, robô), três pelagens e dois tamanhos; dorme, senta, anda e corre conforme o processador ou a memória; clique faz carinho e o menu põe comida. No Mac, no Windows e no Linux, sem relógio próprio: anda a cada medida que já chega à Dock |
+| Neve que acumula na tela e bonecos de neve (Xtreme Xmas) | ✅ no tema de Natal a neve acumula em cima da barra e fica guardada; funda, aparecem dois bonecos de neve; cheia, passa um limpa-neve. "Limpar a neve" no menu. Grátis, nos três sistemas; entre nevadas a tela fica parada |
+| Histórico da área de transferência cifrado no disco | ✅ AES-GCM com uma chave deste Mac (sal aleatório só seu + o identificador do Mac): a cópia levada a outro computador não abre. Sem pedir o Keychain a cada atualização |
+| Layout do teclado | ✅ a fonte de entrada do macOS, pelo aviso do próprio sistema quando muda; o clique lista os layouts ligados para trocar |
 | AirDrop e Prateleira | ✅ solte arquivos no AirDrop para mandar; na Prateleira eles ficam guardados à mão, e arrastar o ícone leva o mais novo |
 | Travar o teclado para limpar | ✅ 30 s ou até clicar de novo; o mouse continua; pede Acessibilidade |
 | Ventoinhas | ✅ rotações lidas do SMC, só leitura (Mac sem ventoinha mostra só o ícone) |

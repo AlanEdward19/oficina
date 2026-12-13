@@ -43,4 +43,14 @@ d["look"] = dict(d.get("look") or {}, widgets=["relogio", "clima", "downloads", 
 json.dump(d, open(p, "w"))
 PY
 run sem-sistema 30 90
+# Mascote: com o processador ocupado (por outro programa) ele passeia.
+python3 - "$HOME/.local/share/oficina/dock.json" <<'PY'
+import json, sys
+p = sys.argv[1]; d = json.load(open(p))
+d["look"] = dict(d.get("look") or {}, widgets=["relogio", "sistema", "lixeira"], pet={"kind": "raposa", "coat": 0, "size": 1.35, "follows": "cpu"})
+json.dump(d, open(p, "w"))
+PY
+yes > /dev/null & c1=$!; yes > /dev/null & c2=$!
+run mascote 30 60
+kill $c1 $c2
 kill $xvfb

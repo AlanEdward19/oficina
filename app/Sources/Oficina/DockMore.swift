@@ -120,10 +120,157 @@ struct DockSnow: View {
                 start = Date()
                 snowing = true
                 try? await Task.sleep(nanoseconds: 20_000_000_000)
+                if !reduce { await MainActor.run { DockSnowPile.shared.snowfall() } }
                 snowing = false
                 try? await Task.sleep(nanoseconds: 60_000_000_000)
             }
         }
+    }
+}
+
+/// A neve que fica em cima da barra (tema de Natal): 48 montinhos guardados entre
+/// aberturas. Cada nevada soma um pouco; funda, aparecem bonecos de neve e, cheia,
+/// o limpa-neve passa uma vez. Entre nevadas nada é redesenhado.
+@MainActor final class DockSnowPile: ObservableObject {
+    static let shared = DockSnowPile()
+    static let count = 48
+    static let maxHeight: CGFloat = 13
+    @Published private(set) var heights: [CGFloat]
+    /// De 0 a 1 enquanto o limpa-neve atravessa a barra.
+    @Published private(set) var plowAt: CGFloat?
+    private var lastFall = Date.distantPast
+
+    init() {
+        let saved = (UserDefaults.standard.array(forKey: "dockSnowPile") ?? []).compactMap { ($0 as? NSNumber)?.doubleValue ?? Double($0 as? String ?? "") }
+        heights = saved.count == Self.count ? saved.map { min(max(CGFloat($0), 0), Self.maxHeight) } : Array(repeating: 0, count: Self.count)
+    }
+
+    var average: CGFloat { heights.reduce(0, +) / CGFloat(Self.count) }
+
+    private func save() {
+        UserDefaults.standard.set(heights.map { (Double($0) * 10).rounded() / 10 }, forKey: "dockSnowPile")
+    }
+
+    /// Uma nevada a mais: cada montinho ganha um pouco, uns mais que outros.
+    /// Com várias telas, cada Dock neva junto: conta uma vez só.
+    func snowfall() {
+        guard Date().timeIntervalSince(lastFall) > 30 else { return }
+        lastFall = Date()
+        let seed = Int(Date().timeIntervalSince1970 / 60) % 89 + 11
+        heights = heights.indices.map { min(Self.maxHeight, heights[$0] + 0.5 + DockSnow.noise($0, seed) * 0.9) }
+        save()
+        if average >= Self.maxHeight * 0.92 { plow() }
+    }
+
+    /// O limpa-neve: atravessa a barra em 5 s e deixa só um fiapo de neve.
+    func plow() {
+        guard plowAt == nil, average > 0.3 else { return }
+        if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            heights = Array(repeating: 0, count: Self.count)
+            save()
+            return
+        }
+        plowAt = 0
+        Task { @MainActor in
+            let start = Date()
+            while true {
+                let k = min(1, CGFloat(Date().timeIntervalSince(start) / 5))
+                plowAt = k
+                let x = -0.05 + 1.1 * k
+                heights = heights.indices.map { (CGFloat($0) + 0.5) / CGFloat(Self.count) < x - 0.01 ? min(heights[$0], 0.4) : heights[$0] }
+                if k >= 1 { break }
+                try? await Task.sleep(nanoseconds: 41_000_000)
+            }
+            plowAt = nil
+            save()
+        }
+    }
+}
+
+/// Desenha a pilha, os bonecos de neve e o limpa-neve logo acima da barra.
+struct DockSnowCap: View {
+    @ObservedObject var pile = DockSnowPile.shared
+
+    var body: some View {
+        Canvas { g, size in
+            let n = DockSnowPile.count, hs = pile.heights
+            guard pile.average > 0.05 || pile.plowAt != nil else { return }
+            let base = size.height - 2, left: CGFloat = 8, w = size.width - 16
+            func x(_ i: Int) -> CGFloat { left + (CGFloat(i) + 0.5) / CGFloat(n) * w }
+            var path = Path()
+            path.move(to: CGPoint(x: left, y: base))
+            path.addLine(to: CGPoint(x: x(0), y: base - hs[0]))
+            for i in 1..<n {
+                let p0 = CGPoint(x: x(i - 1), y: base - hs[i - 1]), p1 = CGPoint(x: x(i), y: base - hs[i])
+                path.addQuadCurve(to: CGPoint(x: (p0.x + p1.x) / 2, y: (p0.y + p1.y) / 2), control: p0)
+            }
+            path.addLine(to: CGPoint(x: x(n - 1), y: base - hs[n - 1]))
+            path.addLine(to: CGPoint(x: left + w, y: base))
+            path.closeSubpath()
+            g.drawLayer { l in
+                l.addFilter(.shadow(color: Color(red: 0.35, green: 0.55, blue: 0.8).opacity(0.35), radius: 1.5, y: 1))
+                l.fill(path, with: .color(.white))
+            }
+            let plowX = pile.plowAt.map { left + (-0.05 + 1.1 * $0) * w }
+            let men: [(CGFloat, CGFloat)] = [(0.2, 5), (0.8, 9)]
+            for (f, need) in men where pile.average >= need {
+                let sx = left + f * w
+                if let p = plowX, p > sx { continue }
+                let i = min(n - 1, max(0, Int(f * CGFloat(n))))
+                snowman(g, at: CGPoint(x: sx, y: base - hs[i] + 2), scale: 0.8 + min(1, (pile.average - need) / 4) * 0.22)
+            }
+            if let p = plowX { truck(g, at: CGPoint(x: p, y: base + 1)) }
+        }
+        .allowsHitTesting(false)
+    }
+
+    private func snowman(_ g: GraphicsContext, at p: CGPoint, scale s: CGFloat) {
+        var c = g
+        c.translateBy(x: p.x, y: p.y)
+        c.scaleBy(x: s, y: s)
+        let edge = Color(red: 0.47, green: 0.59, blue: 0.75).opacity(0.55)
+        let red = Color(red: 0.9, green: 0.28, blue: 0.3), ink = Color(red: 0.11, green: 0.11, blue: 0.12)
+        let balls: [(CGFloat, CGFloat)] = [(-6, 6.5), (-16, 5), (-24.5, 4)]
+        for (cy, r) in balls {
+            let e = Path(ellipseIn: CGRect(x: -r, y: cy - r, width: r * 2, height: r * 2))
+            c.fill(e, with: .color(.white))
+            c.stroke(e, with: .color(edge), lineWidth: 0.8)
+        }
+        c.fill(Path(CGRect(x: -4.6, y: -21, width: 9.2, height: 2.2)), with: .color(red))
+        c.fill(Path(CGRect(x: 1.6, y: -21, width: 2.2, height: 5)), with: .color(red))
+        c.fill(Path(CGRect(x: -4.5, y: -29.2, width: 9, height: 1.4)), with: .color(ink))
+        c.fill(Path(CGRect(x: -3, y: -35, width: 6, height: 6)), with: .color(ink))
+        let dots: [(CGFloat, CGFloat)] = [(-1.5, -25.6), (1.5, -25.6), (0, -16.5), (0, -13.5), (0, -10.5)]
+        for (ex, ey) in dots {
+            c.fill(Path(ellipseIn: CGRect(x: ex - 0.7, y: ey - 0.7, width: 1.4, height: 1.4)), with: .color(ink))
+        }
+        var nose = Path()
+        nose.move(to: CGPoint(x: 0, y: -24.6))
+        nose.addLine(to: CGPoint(x: 5, y: -23.8))
+        nose.addLine(to: CGPoint(x: 0, y: -23))
+        nose.closeSubpath()
+        c.fill(nose, with: .color(.orange))
+    }
+
+    private func truck(_ g: GraphicsContext, at p: CGPoint) {
+        var c = g
+        c.translateBy(x: p.x, y: p.y)
+        c.scaleBy(x: 1.55, y: 1.55)
+        let yellow = Color(red: 1, green: 0.8, blue: 0), ink = Color(red: 0.11, green: 0.11, blue: 0.12)
+        c.fill(Path(CGRect(x: -22, y: -12, width: 16, height: 9)), with: .color(yellow))
+        c.fill(Path(CGRect(x: -14, y: -18, width: 8, height: 7)), with: .color(yellow))
+        c.fill(Path(CGRect(x: -12.5, y: -16.5, width: 5, height: 4)), with: .color(Color(red: 0.62, green: 0.83, blue: 1)))
+        var blade = Path()
+        blade.move(to: CGPoint(x: -5, y: -14))
+        blade.addLine(to: CGPoint(x: 1, y: -14))
+        blade.addLine(to: CGPoint(x: 3, y: -1))
+        blade.addLine(to: CGPoint(x: -5, y: -1))
+        blade.closeSubpath()
+        c.fill(blade, with: .color(Color(red: 0.56, green: 0.56, blue: 0.58)))
+        for wx in [CGFloat(-19), -10] {
+            c.fill(Path(ellipseIn: CGRect(x: wx - 3, y: -5.5, width: 6, height: 6)), with: .color(ink))
+        }
+        c.fill(Path(CGRect(x: -12, y: -20, width: 3, height: 2)), with: .color(.orange))
     }
 }
 

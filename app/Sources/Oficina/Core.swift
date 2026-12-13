@@ -102,6 +102,7 @@ private struct CoreEvent: Decodable {
 final class Core: ObservableObject {
     @Published private(set) var tasks: [TaskItem] = []
     @Published private(set) var usage: UsageData?
+    @Published private(set) var agents: AgentsData?
     @Published private(set) var settings = AssistantSettings()
     @Published private(set) var agentNames: [String: String] = [:]
     @Published private(set) var conversations: [ConversationItem] = []
@@ -411,6 +412,16 @@ final class Core: ObservableObject {
                   let u = try? JSONDecoder().decode(UsageData.self, from: data) else { return }
             // Antes da primeira leitura o core responde vazio; não apaga nada.
             if usage == nil || !u.models.isEmpty || !u.limits.isEmpty { usage = u }
+        }
+    }
+
+    /// Uso do Codex e do OpenCode, lido dos registros locais de cada um.
+    func loadAgents() {
+        let req = request("usage/agentes")
+        Task {
+            guard let (data, _) = try? await session.data(for: req),
+                  let a = try? JSONDecoder().decode(AgentsData.self, from: data) else { return }
+            if agents != a { agents = a }
         }
     }
 

@@ -1,4 +1,5 @@
 import AppKit
+import Carbon.HIToolbox
 import Combine
 import SwiftUI
 
@@ -54,6 +55,11 @@ final class DockStore: ObservableObject {
     @Published private(set) var active: Int
     @Published private(set) var runningIDs: [String] = []
     @Published var usage: UsageData?
+    /// Uso do Codex e do OpenCode, lido pelo core.
+    @Published var agents: AgentsData?
+    var loadAgents: (() -> Void)?
+    /// App com o foco do teclado (⌃⌥D); nil fora desse modo.
+    @Published var keyFocus: String?
     @Published var look = DockLook() {
         didSet { if look.tile != oldValue.tile || look.magnify != oldValue.magnify { icons.removeAll() } }
     }
@@ -545,6 +551,17 @@ struct DockView: View {
         .clipShape(shape)
         .overlay(shape.strokeBorder(theme.stroke, lineWidth: [.neon, .canarinho, .foguete, .bengala, .noiteAssombrada, .noiteDeNeve].contains(theme) ? 1.5 : 1))
         .overlay(alignment: garland) { DockGarland(theme: theme, vertical: vertical) }
+        .overlay(alignment: .topLeading) {
+            if look.edge == .bottom, let id = prefs.pet, let sp = dockPetTable.first(where: { $0.id == id }) {
+                DockPetView(species: sp, coat: prefs.petCoat, big: prefs.petBig, memory: prefs.petMemory, feeds: store.feeds) { prefs.pet = nil }
+            }
+        }
+        .overlay(alignment: .top) {
+            // A neve acumula em cima da barra, só com a Dock embaixo.
+            if theme.family == .natal && look.edge == .bottom {
+                DockSnowCap().frame(height: 52).offset(y: -50)
+            }
+        }
         .shadow(color: theme.glow ?? .clear, radius: theme.glow == nil ? 0 : 8)
     }
 
@@ -572,7 +589,7 @@ struct DockView: View {
     }
 
     private func icon(_ app: DockApp) -> some View {
-        let isHovered = hovered == app.id
+        let isHovered = hovered == app.id || store.keyFocus == app.id
         let wobble = store.nudged == app.id
         return Button { store.open(app.id) } label: {
             Image(nsImage: app.icon)
@@ -763,7 +780,7 @@ final class TrackingHost<Content: View>: NSHostingView<Content> {
 final class DockController {
     let store: DockStore
     private let pointer = DockPointer()
-    private let panel: NSPanel
+    private let panel: DockKeyPanel
     private let host: TrackingHost<DockView>
     private let container = NSView()
     private let edge: NSPanel
@@ -774,6 +791,7 @@ final class DockController {
         }
     }
     private let peek = DockPeek()
+    private var dropZone: DockDropZone?
     private var focusTimer: Timer?
     private lazy var focusFollow = DockFocusFollow(store: store)
     private var focusAt: Date?
@@ -799,7 +817,7 @@ final class DockController {
 
     init(store: DockStore, askName: @escaping (String, String, @escaping (String) -> Void) -> Void) {
         self.store = store
-        panel = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        panel = DockKeyPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.isOpaque = false
         panel.backgroundColor = .clear
         panel.hasShadow = false
@@ -825,6 +843,7 @@ final class DockController {
         edge.contentView = edgeView
 
         relay.receive = { [weak self] f in self?.frames = f }
+        dropZone = DockDropZone(prefs: store.prefs) { [weak self] in self?.enabled ?? false }
         DockIconPacks.shared.select(store.prefs.iconPack)
         store.packIcon = { id, name in DockIconPacks.shared.icon(id: id, name: name) }
         store.look = SystemDock.look()
@@ -884,7 +903,8 @@ final class DockController {
     /// aviso do fim do foco.
     private func syncWidgets() {
         let prefs = store.prefs
-        store.feeds.sync(widgets: prefs.widgets, city: prefs.city, visible: enabled && shown)
+        // O mascote anda conforme o processador: mede mesmo sem o widget Sistema.
+        store.feeds.sync(widgets: prefs.widgets + (prefs.pet != nil && !prefs.widgets.contains(.sistema) ? [.sistema] : []), city: prefs.city, visible: enabled && shown)
         scheduleReminder()
         scheduleTimer()
         focusFollow.update(on: prefs.followFocus && enabled)
@@ -1153,6 +1173,79 @@ final class DockController {
         pendingReveal = t
     }
 
+    // MARK: Teclado
+
+    private var keyMonitor: Any?
+    private var keyResign: NSObjectProtocol?
+    private var keyPrevious: NSRunningApplication?
+
+    private var keyIDs: [String] { (store.pinned + store.others).map(\.id) }
+
+    /// ⌃⌥D leva o foco para a Dock: as setas andam pelos apps, Return ou
+    /// Espaço abrem e Esc sai (de volta ao app de antes).
+    func focusByKeyboard() {
+        guard enabled else { return }
+        if keyMonitor != nil { endKeyboard(); return }
+        guard let first = keyIDs.first else { return }
+        keyPrevious = NSWorkspace.shared.frontmostApplication
+        pendingReveal?.invalidate()
+        if store.look.autohide, !shown {
+            shown = true
+            layout(animated: true)
+        }
+        store.keyFocus = store.pinned.first { $0.running }?.id ?? first
+        panel.keyable = true
+        NSApp.activate(ignoringOtherApps: true)
+        panel.makeKeyAndOrderFront(nil)
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] e in
+            MainActor.assumeIsolated { (self?.handleKey(e) ?? false) ? nil : e }
+        }
+        // Clicou em outro lugar: sai do modo sem roubar o foco de volta.
+        keyResign = NotificationCenter.default.addObserver(forName: NSWindow.didResignKeyNotification, object: panel, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.endKeyboard(restore: false) }
+        }
+    }
+
+    private func handleKey(_ e: NSEvent) -> Bool {
+        let ids = keyIDs
+        guard !ids.isEmpty else { endKeyboard(); return true }
+        var i = store.keyFocus.flatMap { ids.firstIndex(of: $0) } ?? 0
+        let back = store.look.edge == .bottom ? kVK_LeftArrow : kVK_UpArrow
+        let next = store.look.edge == .bottom ? kVK_RightArrow : kVK_DownArrow
+        switch Int(e.keyCode) {
+        case back: i = (i - 1 + ids.count) % ids.count
+        case next: i = (i + 1) % ids.count
+        case kVK_Home: i = 0
+        case kVK_End: i = ids.count - 1
+        case kVK_Return, kVK_Space, kVK_ANSI_KeypadEnter:
+            let id = ids[i]
+            endKeyboard(restore: false)
+            store.open(id)
+            return true
+        case kVK_Escape:
+            endKeyboard()
+            return true
+        default:
+            return true
+        }
+        store.keyFocus = ids[i]
+        return true
+    }
+
+    func endKeyboard(restore: Bool = true) {
+        guard keyMonitor != nil else { return }
+        if let m = keyMonitor { NSEvent.removeMonitor(m) }
+        if let o = keyResign { NotificationCenter.default.removeObserver(o) }
+        keyMonitor = nil
+        keyResign = nil
+        store.keyFocus = nil
+        panel.keyable = false
+        if panel.isKeyWindow { panel.resignKey() }
+        if restore { keyPrevious?.activate() }
+        keyPrevious = nil
+        if store.look.autohide, shown { startWatching() }
+    }
+
     /// Abre na hora, sem o atraso (ex.: arrastando a Faísca até a borda).
     func revealNow() {
         pendingReveal?.invalidate()
@@ -1185,12 +1278,18 @@ final class DockController {
         }
         // Com o botão pressionado (clique ou arraste) ou com a Faísca em cima
         // da Dock, ela não some.
-        if hotZone.contains(NSEvent.mouseLocation) || NSEvent.pressedMouseButtons != 0 || keepOpen() { return }
+        if hotZone.contains(NSEvent.mouseLocation) || NSEvent.pressedMouseButtons != 0 || keepOpen() || store.keyFocus != nil { return }
         // Mouse fora: some na hora, como a Dock do macOS.
         watch?.invalidate()
         shown = false
         layout(animated: true)
     }
+}
+
+/// O painel da Dock só aceita o teclado durante o ⌃⌥D.
+final class DockKeyPanel: NSPanel {
+    var keyable = false
+    override var canBecomeKey: Bool { keyable }
 }
 
 /// Leva os quadros dos ícones da SwiftUI para o controlador. Guarda o último

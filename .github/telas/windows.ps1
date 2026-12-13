@@ -203,3 +203,23 @@ Usage "parada, com os widgets novos (Rede medindo)" 60
 Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
 Get-Process -Name oficinad, msedgewebview2 -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 Get-ChildItem "$env:APPDATA/Oficina" -ErrorAction SilentlyContinue | Select-Object Name, Length | Out-String | Add-Content "$Out/relatorio.txt"
+
+# ---- Mascote: com o processador ocupado ele sai passeando pela barra ----
+if (Test-Path $cfg) {
+  $d = Get-Content -Raw $cfg | ConvertFrom-Json
+  $d.look | Add-Member -Force widgets @("iniciar", "relogio", "sistema", "lixeira")
+  $d.look | Add-Member -Force theme "vidro"
+  $d.look | Add-Member -Force pet ([pscustomobject]@{ kind = "raposa"; coat = 0; size = 1.35; follows = "cpu" })
+  $d | ConvertTo-Json -Depth 30 | Set-Content -Encoding UTF8 $cfg
+}
+$load = 1..2 | ForEach-Object { Start-Job { $end = (Get-Date).AddSeconds(150); while ((Get-Date) -lt $end) { [math]::Sqrt(7) | Out-Null } } }
+$p = Start-Process -FilePath "$App/Oficina.exe" -WorkingDirectory $App -PassThru `
+  -RedirectStandardError "$Out/oficina-erros-4.txt" -RedirectStandardOutput "$Out/oficina-saida-4.txt"
+Start-Sleep -Seconds 25
+[W]::SetCursorPos([int]($screen.Width / 2), 200) | Out-Null
+Start-Sleep -Seconds 2
+Shot "11-mascote"
+Usage "com o mascote passeando (processador ocupado por outro programa)" 60
+Stop-Job $load -ErrorAction SilentlyContinue; Remove-Job $load -Force -ErrorAction SilentlyContinue
+Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+Get-Process -Name oficinad, msedgewebview2 -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
