@@ -256,6 +256,20 @@ enum UserEvent {
     /// Um atalho global foi apertado.
     Hotkey(u32),
     Menu(tray_icon::menu::MenuId),
+    /// Hora de procurar uma build nova (só nas builds publicadas).
+    CheckUpdate,
+}
+
+/// O número da build, posto pelo fluxo que publica as builds da main. Sem ele
+/// (compilado em casa) o app não procura atualização.
+const BUILD: Option<&str> = option_env!("OFICINA_BUILD");
+
+/// "N endereço" vindo da página: só aceita downloads da página de builds da Oficina.
+fn update_link(msg: &str) -> Option<(u32, String)> {
+    let (n, url) = msg.split_once(' ')?;
+    let n: u32 = n.parse().ok()?;
+    let ok = url.starts_with("https://github.com/AlanEdward19/oficina/releases/") && url.len() <= 300 && !url.chars().any(|c| c.is_whitespace() || c.is_control() || c == '"' || c == '\\');
+    ok.then(|| (n, url.to_string()))
 }
 
 /// Ícone da bandeja: uma gota laranja, desenhada aqui (sem arquivo).
@@ -785,8 +799,25 @@ fn main() {
     let call = MenuItem::new("Chamar a Faísca para cá", matches!(mode, Mode::Body { .. }), None);
     let search = MenuItem::new("Procurar a Faísca na rede de novo", true, None);
     let quit = MenuItem::new("Sair", true, None);
+    let update_item = MenuItem::new(if BUILD.is_some() { "Procurar atualização" } else { "Versão de desenvolvimento" }, BUILD.is_some(), None);
+    let mut update_url: Option<String> = None;
     let menu = Menu::new();
-    let _ = menu.append_items(&[&status, &PredefinedMenuItem::separator(), &talk, &call, &show_dock, &autohide, &search, &PredefinedMenuItem::separator(), &quit]);
+    let _ = menu.append_items(&[&status, &PredefinedMenuItem::separator(), &talk, &call, &show_dock, &autohide, &search, &update_item, &PredefinedMenuItem::separator(), &quit]);
+    // Procura build nova meio minuto depois de abrir e a cada 6 horas.
+    if BUILD.is_some() {
+        let p = proxy.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_secs(30));
+            while p.send_event(UserEvent::CheckUpdate).is_ok() {
+                std::thread::sleep(Duration::from_secs(6 * 3600));
+            }
+        });
+    }
+    let check_update = |view: &WebView, manual: bool| {
+        if let Some(b) = BUILD.and_then(|b| b.parse::<u32>().ok()) {
+            let _ = view.evaluate_script(&format!("Oficina.update({b}, \"{}\", {manual})", if cfg!(windows) { "windows" } else { "linux" }));
+        }
+    };
     let p = proxy.clone();
     MenuEvent::set_event_handler(Some(move |e: MenuEvent| {
         let _ = p.send_event(UserEvent::Menu(e.id));
@@ -999,6 +1030,17 @@ fn main() {
                 }
                 "forgotten" => {
                     // Esquecida no Mac: procura de novo na próxima vez que abrir.
+                }
+                m if m.starts_with("update:") => {
+                    if let Some((n, url)) = update_link(&m[7..]) {
+                        update_item.set_text(format!("Atualizar para a build {n}"));
+                        update_url = Some(url);
+                    }
+                }
+                m if m.starts_with("update-open:") => {
+                    if update_link(&format!("0 {}", &m[12..])).is_some() {
+                        system::open_path(&m[12..]);
+                    }
                 }
                 m if m.starts_with("relay:") => {
                     // Longe de casa a resposta só existe na página: cria a conversa (escondida) para guardá-la.
@@ -1345,8 +1387,14 @@ fn main() {
                     let _ = d.view.evaluate_script(&format!("Dock.picker({list})"));
                 }
             }
+            Event::UserEvent(UserEvent::CheckUpdate) => check_update(&pet_view, false),
             Event::UserEvent(UserEvent::Menu(id)) => {
-                if id == *autohide.id() {
+                if id == *update_item.id() {
+                    match &update_url {
+                        Some(url) => system::open_path(url),
+                        None => check_update(&pet_view, true),
+                    }
+                } else if id == *autohide.id() {
                     dock_data.autohide = autohide.is_checked();
                     for d in &mut docks {
                         d.hidden = false;
@@ -1454,6 +1502,16 @@ mod tests {
         d.look = serde_json::json!({ "widgets": ["relogio", ["rede", "agua"]] });
         assert_eq!(dock_live(&d, &sample, &mut targets)["net"], serde_json::json!({"down": 1500.0, "up": 221.0}));
         assert!(!has_widget(&serde_json::Value::Null, "rede"));
+    }
+
+    #[test]
+    fn atualizacao_so_da_pagina_de_builds() {
+        let url = "https://github.com/AlanEdward19/oficina/releases/download/b12/Oficina-Windows.zip";
+        assert_eq!(update_link(&format!("12 {url}")), Some((12, url.to_string())));
+        assert_eq!(update_link("12 https://exemplo.com/Oficina.zip"), None);
+        assert_eq!(update_link("x https://github.com/AlanEdward19/oficina/releases/b1"), None);
+        assert_eq!(update_link("3 https://github.com/AlanEdward19/oficina/releases/a\"b"), None);
+        assert_eq!(update_link("3 https://github.com/AlanEdward19/oficina/releases.evil.com/x"), None);
     }
 
     #[test]

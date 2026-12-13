@@ -289,6 +289,36 @@ window.Oficina = {
   /// A Dock pede para ela falar (o foco acabou, por exemplo).
   say(text) { if ($("faisca")) Pet.say(text); },
   focus() { $("input") && $("input").focus(); },
+
+  /// Procura uma build nova da Oficina (só nos apps baixados da página de builds).
+  /// A única coisa enviada é o pedido à API pública do GitHub, sem dado nenhum de quem usa.
+  async update(build, platform, manual) {
+    const asset = { windows: "Oficina-Windows.zip", linux: "Oficina-Linux.tar.gz" }[platform];
+    let rel;
+    try {
+      const r = await fetch("https://api.github.com/repos/AlanEdward19/oficina/releases/latest", { headers: { Accept: "application/vnd.github+json" } });
+      if (!r.ok) throw 0;
+      rel = await r.json();
+    } catch {
+      if (manual) Pet.say("Não consegui ver se há build nova agora. Tente daqui a pouco.");
+      return;
+    }
+    const n = Number((/^b(\d+)$/.exec(rel.tag_name || "") || [])[1]);
+    if (!(n > build)) {
+      if (manual) Pet.say(`Você já está na build mais nova (${build}).`);
+      return;
+    }
+    const file = (rel.assets || []).find(a => a.name === asset);
+    const url = (file && file.browser_download_url) || rel.html_url;
+    ipc(`update:${n} ${url}`);
+    // Avisa uma vez por build; depois fica só o item na bandeja.
+    if (!manual && localStorage.getItem("build-avisada") === String(n)) return;
+    localStorage.setItem("build-avisada", String(n));
+    if ($("faisca")) Pet.say(`Saiu uma Oficina nova (build ${n}).`, [
+      ["Atualizar", () => ipc(`update-open:${url}`), true],
+      ["Depois", () => {}],
+    ]);
+  },
 };
 
 }

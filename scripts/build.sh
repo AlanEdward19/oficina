@@ -16,7 +16,9 @@ cp -R "$root/app/Localization/"*.lproj "$out/Resources/"
 strip "$out/MacOS/Oficina" 2>/dev/null || true
 strip "$out/MacOS/oficinad" 2>/dev/null || true
 
-cat > "$out/Info.plist" <<'EOF'
+# A build da main recebe um número (OFICINA_BUILD); o app usa para saber se há uma nova.
+build="${OFICINA_BUILD:-}"
+cat > "$out/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
@@ -24,8 +26,10 @@ cat > "$out/Info.plist" <<'EOF'
   <key>CFBundleIdentifier</key><string>dev.oficina.app</string>
   <key>CFBundleExecutable</key><string>Oficina</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>0.1.0</string>
-  <key>LSMinimumSystemVersion</key><string>14.0</string>
+  <key>CFBundleShortVersionString</key><string>0.1.${build:-0}</string>
+  <key>CFBundleVersion</key><string>${build:-0}</string>
+${build:+  <key>OficinaBuild</key><string>$build</string>
+}  <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>LSUIElement</key><true/>
   <key>CFBundleDevelopmentRegion</key><string>pt-BR</string>
   <key>CFBundleLocalizations</key><array><string>pt-BR</string><string>en</string></array>
