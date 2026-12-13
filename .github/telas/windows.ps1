@@ -78,6 +78,9 @@ Usage "parada, Dock visível" 60
 Shot "03-fim"
 Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
 Start-Sleep -Seconds 3
+# Esta é a build 0: meio minuto depois de abrir, o app acha a release mais nova e a Faísca avisa.
+$nova = Select-String -Path "$Out/oficina-erros.txt" -Pattern "build nova" -ErrorAction SilentlyContinue | Select-Object -First 1
+$(if ($nova) { $nova.Line } else { "aviso de build nova: não apareceu" }) | Tee-Object -Append "$Out/relatorio.txt"
 
 # ---- Bandeja: os ícones da bandeja do Windows dentro da Dock ----
 # Liga o widget Bandeja na Dock salva.

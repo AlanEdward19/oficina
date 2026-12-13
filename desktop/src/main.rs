@@ -1033,6 +1033,7 @@ fn main() {
                 }
                 m if m.starts_with("update:") => {
                     if let Some((n, url)) = update_link(&m[7..]) {
+                        eprintln!("Oficina: build nova {n} em {url}");
                         update_item.set_text(format!("Atualizar para a build {n}"));
                         update_url = Some(url);
                     }

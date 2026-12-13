@@ -81,6 +81,37 @@ screencapture -x "$out/widgets-novos.png"
 stop
 defaults write $id dockWidgets -array claude relogio clima agenda sistema foco agua downloads lixeira
 
+# Estação que segue o Foco: o leitor com arquivos de exemplo (um Foco próprio
+# "Estudos" e o Foco Trabalho do sistema) e se o runner deixa ler os de verdade.
+mk() { printf '{"data":[{"storeAssertionRecords":[{"assertionDetails":{"assertionDetailsModeIdentifier":"%s"}}]}]}' "$1" > /tmp/foco-a.json; }
+printf '{"data":[{"modeConfigurations":{"com.apple.focus.work":{"mode":{"modeIdentifier":"com.apple.focus.work","name":""}},"x-estudos":{"mode":{"modeIdentifier":"x-estudos","name":"Estudos"}}}}]}' > /tmp/foco-m.json
+echo "== estação que segue o Foco ==" >> "$out/relatorio.txt"
+for m in x-estudos com.apple.focus.work com.apple.focus.sleep; do mk $m; "$app/Contents/MacOS/Oficina" --testar-foco /tmp/foco-a.json /tmp/foco-m.json >> "$out/relatorio.txt" 2>&1; done
+echo '{"data":[{"storeAssertionRecords":[]}]}' > /tmp/foco-a.json
+"$app/Contents/MacOS/Oficina" --testar-foco /tmp/foco-a.json /tmp/foco-m.json >> "$out/relatorio.txt" 2>&1
+ls ~/Library/DoNotDisturb/DB/ >> "$out/relatorio.txt" 2>&1 || echo "sem acesso a ~/Library/DoNotDisturb/DB" >> "$out/relatorio.txt"
+# Liga o "seguir o Foco" no app de verdade: sem Foco ativo, ele não pode reclamar de permissão.
+defaults write $id dockFollowFocus -bool true
+
+# Aviso de Atualizar: esta é a build 0, então meio minuto depois de abrir a Oficina
+# acha uma build nova e a Faísca avisa. A release vem de um servidor local, com o
+# mesmo formato da API do GitHub (a API limita os pedidos do IP do runner).
+mkdir -p /tmp/rel
+printf '{"tag_name":"b99","html_url":"https://github.com/AlanEdward19/oficina/releases/tag/b99","assets":[{"name":"Oficina-macOS.zip","browser_download_url":"https://github.com/AlanEdward19/oficina/releases/download/b99/Oficina-macOS.zip"}]}' > /tmp/rel/latest
+(cd /tmp/rel && python3 -m http.server 8765 --bind 127.0.0.1 >/dev/null 2>&1) & srv=$!
+export OFICINA_RELEASES_URL=http://127.0.0.1:8765/latest
+start 5
+unset OFICINA_RELEASES_URL
+/tmp/mouse $((W / 2)) 200
+for _ in $(seq 60); do grep -q "build nova" "$out/oficina-erros.txt" && break; sleep 1; done
+sleep 1.5
+screencapture -x "$out/atualizar.png"
+grep -h "Foco" "$out/oficina-erros.txt" >> "$out/relatorio.txt" 2>/dev/null
+grep -h "build nova" "$out/oficina-erros.txt" "$out/oficina-saida.txt" >> "$out/relatorio.txt" 2>/dev/null || echo "aviso de build nova: não apareceu" >> "$out/relatorio.txt"
+stop
+kill $srv 2>/dev/null
+defaults delete $id dockFollowFocus
+
 # Medida: tema padrão, todos os widgets, parada.
 defaults write $id dockTheme -string vidro
 start 25

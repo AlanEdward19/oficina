@@ -775,6 +775,7 @@ final class DockController {
     }
     private let peek = DockPeek()
     private var focusTimer: Timer?
+    private lazy var focusFollow = DockFocusFollow(store: store)
     private var focusAt: Date?
     private var timerTimer: Timer?
     private var timerAt: Date?
@@ -886,6 +887,7 @@ final class DockController {
         store.feeds.sync(widgets: prefs.widgets, city: prefs.city, visible: enabled && shown)
         scheduleReminder()
         scheduleTimer()
+        focusFollow.update(on: prefs.followFocus && enabled)
         guard prefs.focusEnd != focusAt else { return }
         focusAt = prefs.focusEnd
         focusTimer?.invalidate()
