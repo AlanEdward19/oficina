@@ -229,16 +229,16 @@
   @keyframes flap { to { transform: scaleY(.45); } }
   /* Mascote: anda em cima da barra. Cada passo é uma transição de 1 s puxada pelo
      relógio da página; as perninhas mexem por um número contado de vezes. */
-  #pet { position: absolute; left: 6px; bottom: calc(100% - 3px); width: calc(var(--pw) * 1px); height: calc(var(--pw) * 25px / 34); z-index: 2; cursor: pointer; transition: transform 1s linear; }
+  #pet { position: absolute; left: 6px; bottom: calc(100% - 3px); width: calc(var(--pw) * 1px); height: calc(var(--pw) * 25px / 34); z-index: 2; cursor: pointer; transition: transform 1s linear; will-change: transform; }
   #pet svg { width: 100%; height: 100%; display: block; overflow: visible; transform: scaleX(var(--dir, 1)); transition: transform .3s; }
   #pet [data-t], #pet .eye { transform-box: fill-box; transform-origin: top; }
   #pet .eye { transform-origin: center; }
-  @keyframes petLegA { 50% { transform: translateY(-1.8px); } }
-  @keyframes petLegB { 50% { transform: translateY(-1.8px); } }
-  #pet.anda.s1 [data-t="1"] { animation: petLegA .5s linear 2; } #pet.anda.s1 [data-t="2"] { animation: petLegA .5s .25s linear 2; }
-  #pet.anda.s2 [data-t="1"] { animation: petLegB .5s linear 2; } #pet.anda.s2 [data-t="2"] { animation: petLegB .5s .25s linear 2; }
-  #pet.corre.s1 [data-t="1"] { animation: petLegA .25s linear 4; } #pet.corre.s1 [data-t="2"] { animation: petLegA .25s .12s linear 4; }
-  #pet.corre.s2 [data-t="1"] { animation: petLegB .25s linear 4; } #pet.corre.s2 [data-t="2"] { animation: petLegB .25s .12s linear 4; }
+  @keyframes petLegA { 0%, 49.9% { transform: translateY(-1.8px); } 50%, 100% { transform: none; } }
+  @keyframes petLegB { 0%, 49.9% { transform: translateY(-1.8px); } 50%, 100% { transform: none; } }
+  #pet.anda.s1 [data-t="1"] { animation: petLegA .5s steps(1) 2; } #pet.anda.s1 [data-t="2"] { animation: petLegA .5s .25s steps(1) 2; }
+  #pet.anda.s2 [data-t="1"] { animation: petLegB .5s steps(1) 2; } #pet.anda.s2 [data-t="2"] { animation: petLegB .5s .25s steps(1) 2; }
+  #pet.corre.s1 [data-t="1"] { animation: petLegA .25s steps(1) 4; } #pet.corre.s1 [data-t="2"] { animation: petLegA .25s .12s steps(1) 4; }
+  #pet.corre.s2 [data-t="1"] { animation: petLegB .25s steps(1) 4; } #pet.corre.s2 [data-t="2"] { animation: petLegB .25s .12s steps(1) 4; }
   #pet.dorme svg { transform: translateY(16%) scaleX(var(--dir, 1)); }
   #pet.dorme [data-t] { transform: scaleY(.3); }
   #pet.dorme .eye { transform: scaleY(.15); }
