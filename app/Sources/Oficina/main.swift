@@ -662,6 +662,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         p.delegate = self
         p.hasFullSizeContent = true
         p.contentViewController = NSHostingController(rootView: MenuBarPanel(tools: tools, tint: colorFromHex(core.settings.body_color), openCleaner: { [weak self] in self?.openCleaner() }, close: { [weak self] in self?.popover?.performClose(nil) }))
+        p.contentSize = NSSize(width: 340, height: 482)
         popover = p
         NSApp.activate(ignoringOtherApps: true)
         if statusItemVisible(button) {
@@ -674,8 +675,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         if !onScreen {
             let anchor = topRightAnchor()
             p.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .minY)
+            DispatchQueue.main.async { [weak p] in Self.keepOnScreen(p?.contentViewController?.view.window) }
         }
         p.contentViewController?.view.window?.makeKey()
+    }
+
+    private static func keepOnScreen(_ w: NSWindow?) {
+        guard let w, let v = (w.screen ?? NSScreen.main)?.visibleFrame else { return }
+        var f = w.frame
+        f.origin.x = min(max(f.minX, v.minX + 8), v.maxX - f.width - 8)
+        f.origin.y = min(max(f.minY, v.minY + 8), v.maxY - f.height)
+        if f != w.frame { w.setFrame(f, display: true) }
     }
 
     private var popoverAnchor: NSWindow?
