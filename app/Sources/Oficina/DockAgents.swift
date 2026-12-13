@@ -199,7 +199,7 @@ struct DockHeatmap: View {
                     let i = (from + c) * 7 + r
                     let n = i < days.count ? days[i] : -1
                     let rect = CGRect(x: x0 + CGFloat(c) * cell, y: y0 + CGFloat(r) * cell, width: cell - gap, height: cell - gap)
-                    let color: Color = n > 0 ? Color(red: 0.18, green: 0.75, blue: 0.33).opacity([0.38, 0.58, 0.8, 1][min(3, Int(Double(n) / Double(top) * 4 - 1e-9))]) : ink.opacity(n < 0 ? 0.05 : 0.13)
+                    let color: Color = n > 0 ? Color(red: 0.18, green: 0.75, blue: 0.33).opacity([0.38, 0.58, 0.8, 1][min(3, Int(Double(n) / Double(top) * 4 - 1e-9))]) : ink.opacity(n < 0 ? 0.1 : 0.13)
                     ctx.fill(Path(roundedRect: rect, cornerRadius: cell * 0.22), with: .color(color))
                 }
             }

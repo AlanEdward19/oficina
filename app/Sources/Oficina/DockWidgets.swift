@@ -856,7 +856,7 @@ struct DockRing: View {
                     .stroke(color, style: StrokeStyle(lineWidth: line, lineCap: .round))
                     .rotationEffect(.degrees(-90))
                 VStack(spacing: -1) {
-                    Text(label).font(.system(size: max(6, d * 0.2), weight: .bold)).monospacedDigit().minimumScaleFactor(0.6)
+                    Text(label).font(.system(size: max(6, d * 0.2), weight: .bold)).monospacedDigit().lineLimit(1).minimumScaleFactor(0.5)
                     if let caption, d >= 34 { Text(caption).font(.system(size: d * 0.13, weight: .semibold)).opacity(0.7) }
                 }
                 .padding(.horizontal, line)
