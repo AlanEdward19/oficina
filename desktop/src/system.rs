@@ -49,11 +49,20 @@ pub struct Sampler {
     /// A última janela de outro app que esteve na frente: clicar na Dock a põe
     /// na frente por um instante, e o app que estava lá continua sendo "o da frente".
     last_front: isize,
+    /// Executável de cada processo com janela, para não abrir o processo a cada medida.
+    exes: HashMap<u32, String>,
+    /// Lixeira, Downloads e bateria mudam devagar e custam mais (a Lixeira percorre
+    /// todas as unidades): medidos a cada `SLOW` medidas, ou quando Downloads foi visto.
+    slow: Option<(Option<Battery>, u64, usize, u64)>,
+    count: u32,
 }
+
+/// De quantas em quantas medidas (de 1,5 s) olhar Lixeira, Downloads e bateria.
+const SLOW: u32 = 6;
 
 impl Sampler {
     pub fn sample(&mut self, downloads_seen: u64) -> Sample {
-        let mut wins = windows();
+        let mut wins = windows(&mut self.exes);
         if let Some(w) = wins.iter().find(|w| w.front) {
             self.last_front = w.hwnd;
         } else if foreground_is_mine() {
@@ -75,7 +84,13 @@ impl Sampler {
             self.cpu_last = Some((idle, total));
             pct
         });
-        Sample { wins, names, cpu, mem: memory(), battery: battery(), trash: trash_count(), downloads: new_downloads(downloads_seen) }
+        let stale = self.count.is_multiple_of(SLOW) || self.slow.as_ref().is_none_or(|s| s.3 != downloads_seen);
+        self.count = self.count.wrapping_add(1);
+        if stale {
+            self.slow = Some((battery(), trash_count(), new_downloads(downloads_seen), downloads_seen));
+        }
+        let (battery, trash, downloads, _) = self.slow.clone().unwrap_or_default();
+        Sample { wins, names, cpu, mem: memory(), battery, trash, downloads }
     }
 }
 
@@ -133,7 +148,7 @@ fn battery() -> Option<Battery> {
 }
 
 #[cfg(not(windows))]
-fn windows() -> Vec<Win> {
+fn windows(_exes: &mut HashMap<u32, String>) -> Vec<Win> {
     Vec::new()
 }
 
@@ -246,7 +261,8 @@ mod win {
         (f.found != 0).then_some(f.found)
     }
 
-    pub fn windows() -> Vec<Win> {
+    /// `exes` lembra o executável de cada processo; quem não tem mais janela sai dele.
+    pub fn windows(exes: &mut std::collections::HashMap<u32, String>) -> Vec<Win> {
         unsafe extern "system" fn each(hwnd: HWND, l: LPARAM) -> i32 {
             let out = unsafe { &mut *(l as *mut Vec<HWND>) };
             out.push(hwnd);
@@ -259,6 +275,7 @@ mod win {
         // SAFETY: sem argumentos.
         let front = unsafe { GetForegroundWindow() };
         let mut out = Vec::new();
+        let mut alive = std::collections::HashSet::new();
         for hwnd in all {
             // Como a barra de tarefas: visível, sem dono, não é janela de ferramenta,
             // tem título e não está escondida pelo sistema (outra área de trabalho).
@@ -279,15 +296,26 @@ mod win {
             if p == me {
                 continue;
             }
-            let Some(mut path) = exe_of(p) else { continue };
+            let mut exe = |p: u32| {
+                alive.insert(p);
+                if let Some(e) = exes.get(&p) {
+                    return Some(e.clone());
+                }
+                let e = exe_of(p)?;
+                exes.insert(p, e.clone());
+                Some(e)
+            };
+            let Some(mut path) = exe(p) else { continue };
             if let Some(c) = path.to_lowercase().ends_with("applicationframehost.exe").then(|| uwp_child(hwnd, p)).flatten() {
                 p = c;
-                if let Some(real) = exe_of(p) {
+                if let Some(real) = exe(p) {
                     path = real;
                 }
             }
             out.push(Win { exe: path.to_lowercase(), path, hwnd: hwnd as isize, front: hwnd == front });
         }
+        // Processo que fechou sai da lista: o número dele pode voltar com outro programa.
+        exes.retain(|p, _| alive.contains(p));
         out
     }
 

@@ -99,8 +99,29 @@ const Pet = {
       a.appendChild(btn);
     }
     b.classList.add("on");
+    this.wake();
     clearTimeout(this.hideTimer);
     if (!actions || !actions.length) this.hideTimer = setTimeout(() => b.classList.remove("on"), 7000);
+  },
+
+  /// Uma rajada curta de vida: balança e a faísca brilha, depois para.
+  wake() {
+    const f = $("faisca");
+    f.classList.remove("alive");
+    void f.getBoundingClientRect();
+    f.classList.add("alive");
+    clearTimeout(this.aliveTimer);
+    this.aliveTimer = setTimeout(() => f.classList.remove("alive"), 6600);
+  },
+
+  /// Pisca a cada 3 a 7 segundos; com a janela escondida, nada acontece.
+  blink() {
+    const f = $("faisca");
+    if (!document.hidden && !f.classList.contains("sleeping") && !(this.reduce ||= matchMedia("(prefers-reduced-motion: reduce)")).matches) {
+      f.classList.add("blinking");
+      setTimeout(() => f.classList.remove("blinking"), 140);
+    }
+    setTimeout(() => this.blink(), 3000 + Math.random() * 4000);
   },
 
   mood(m, sleeping) {
@@ -239,6 +260,7 @@ window.Oficina = {
     if (this.__petStarted) return;
     this.__petStarted = true;
     Pet.wire();
+    Pet.blink();
     await applyLook();
     if (C.mode === "corpo") petCorpo(); else petCasa();
   },

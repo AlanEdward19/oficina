@@ -38,7 +38,7 @@
   #bg::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity .3s; }
   [data-theme="faisca"] #bg::after { opacity: var(--glow, 0); background: radial-gradient(circle calc(var(--s) * 2.6) at var(--mx, 50%) 110%, color-mix(in srgb, var(--tint) 55%, transparent), transparent 70%); }
   [data-theme="faisca"] #bg { box-shadow: var(--shadow), inset 0 1px 0 color-mix(in srgb, var(--tint) 55%, transparent), inset 0 0 0 1px var(--edge); }
-  #fx { position: absolute; left: calc(0px - var(--l)); right: calc(0px - var(--r)); top: 0; height: 0; pointer-events: none; }
+  #fx { position: absolute; left: calc(0px - var(--l)); right: calc(0px - var(--r)); top: 0; height: 0; pointer-events: none; will-change: transform; }
   #row { position: relative; display: flex; align-items: flex-end; gap: calc(var(--s) * .12); padding: var(--pad) calc(var(--pad) * 1.1); }
 
   /* Itens: o de fora amplia, o de dentro pula. */
@@ -143,32 +143,40 @@
 
   /* A casa da Faísca */
   .home .face { overflow: visible; }
-  .home svg { width: 82%; height: 92%; overflow: visible; filter: drop-shadow(0 3px 4px rgba(0,0,0,.3)); animation: breathe 3.6s ease-in-out infinite; transform-origin: 50% 100%; }
-  .home.sleeping svg { animation-duration: 6s; }
-  .home .eye { transform-box: fill-box; transform-origin: center; animation: blink 5.5s infinite; }
+  /* Nada anima sem parar (cada animação infinita redesenha a Dock 60 vezes por
+     segundo): a Faísca pisca de vez em quando e respira em rajadas, quando pensa algo. */
+  .home svg { width: 82%; height: 92%; overflow: visible; filter: drop-shadow(0 3px 4px rgba(0,0,0,.3)); transform-origin: 50% 100%; }
+  .home.alive svg { animation: breathe 3.6s ease-in-out 2; }
+  .home .eye { transform-box: fill-box; transform-origin: center; }
+  /* Piscar seco: fecha e abre, dois quadros só. A casinha tem camada própria para
+     não redesenhar a barra (com desfoque) junto. */
+  .home .face { contain: paint; will-change: transform; }
+  .home.blinking .eye { transform: scaleY(.1); }
   .home.sleeping .eye { transform: scaleY(.12); animation: none; }
   @keyframes breathe { 50% { transform: scale(1.035, .97); } }
-  @keyframes blink { 0%, 94%, 100% { transform: scaleY(1); } 97% { transform: scaleY(.1); } }
   .home .zz { position: absolute; top: -8%; right: -2%; font-size: calc(var(--s) * .2); font-weight: 700; color: var(--tile-faint); opacity: 0; }
-  .home.sleeping .zz { animation: zz 2.4s ease-in-out infinite; }
-  @keyframes zz { 0% { opacity: 0; transform: translate(0, 4px); } 40% { opacity: 1; } 100% { opacity: 0; transform: translate(6px, -10px); } }
+  .home.sleeping .zz { opacity: .85; transform: translate(4px, -6px); }
 
   /* Efeitos de tema */
-  .bulb { position: absolute; top: -3px; width: 6px; height: 8px; border-radius: 3px 3px 4px 4px; animation: twinkle 2.4s ease-in-out infinite; }
+  .bulb { position: absolute; top: -3px; width: 6px; height: 8px; border-radius: 3px 3px 4px 4px; }
+  /* O pisca-pisca troca de lâmpada a cada 1,5 s, sem animação no meio. */
+  .tw .bulb:nth-child(2n), :root:not(.tw) .bulb:nth-child(2n+1), .tw .pumpkin:nth-child(2n), :root:not(.tw) .pumpkin:nth-child(2n+1) { opacity: .35; filter: none; }
   .bulb::before { content: ""; position: absolute; left: 1px; top: -3px; width: 4px; height: 3px; background: #6b5a1e; border-radius: 1px; }
-  @keyframes twinkle { 50% { opacity: .35; filter: none; } }
   .cap { position: absolute; left: 6px; right: 6px; top: -5px; height: 9px; border-radius: 6px 6px 3px 3px; background:
     radial-gradient(ellipse 14px 6px at 10% 60%, #fff 60%, transparent 62%), radial-gradient(ellipse 22px 7px at 35% 55%, #fff 60%, transparent 62%),
     radial-gradient(ellipse 18px 6px at 62% 62%, #fff 60%, transparent 62%), radial-gradient(ellipse 26px 7px at 88% 55%, #fff 60%, transparent 62%), linear-gradient(#fff, #eef4ff);
     background-size: 100% 100%; clip-path: inset(0 0 3px 0 round 6px); opacity: .95; filter: drop-shadow(0 1px 1px rgba(0,30,60,.25)); }
-  .pumpkin { position: absolute; top: -5px; width: 9px; height: 8px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #ffb35c, #ff7a00 60%, #c24e00); box-shadow: 0 0 8px 2px rgba(255,138,31,.75); animation: twinkle 3s ease-in-out infinite; }
+  .pumpkin { position: absolute; top: -5px; width: 9px; height: 8px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #ffb35c, #ff7a00 60%, #c24e00); box-shadow: 0 0 8px 2px rgba(255,138,31,.75); }
   .pumpkin::before { content: ""; position: absolute; left: 3.5px; top: -2.5px; width: 2px; height: 3px; background: #3f7a1f; border-radius: 1px; }
   .web { position: absolute; left: -2px; top: -2px; width: 34px; height: 34px; opacity: .55; }
-  .bat { position: absolute; width: 22px; height: 10px; animation: fly 9s linear infinite; }
-  .bat svg { width: 100%; height: 100%; animation: flap .28s ease-in-out infinite alternate; transform-origin: center; }
+  /* Os morcegos voam de vez em quando, não o tempo todo. */
+  .bat { position: absolute; width: 22px; height: 10px; opacity: 0; }
+  .batfly .bat { opacity: 1; animation: fly 9s linear 1 both; }
+  .bat svg { width: 100%; height: 100%; transform-origin: center; }
+  .batfly .bat svg { animation: flap .28s ease-in-out 32 alternate; }
   @keyframes fly { 0% { transform: translate(-30px, 0); } 25% { transform: translate(calc(var(--w) * .25), -26px); } 50% { transform: translate(calc(var(--w) * .5), -8px); } 75% { transform: translate(calc(var(--w) * .75), -30px); } 100% { transform: translate(calc(var(--w) + 30px), -12px); } }
   @keyframes flap { to { transform: scaleY(.45); } }
-  #snow { position: fixed; left: 0; top: 0; width: 100vw; height: 100vh; pointer-events: none; }
+  #snow { position: fixed; left: 0; top: 0; width: 100vw; height: 100vh; pointer-events: none; will-change: transform; }
 
   /* Dock de lado: a mesma barra, em pé. --dir aponta para longe da borda. */
   html.vert { --dir: 1; }
@@ -470,7 +478,7 @@ function analogSvg(d) {
   const ticks = Array.from({ length: 12 }, (_, i) => { const a = i * 30 * Math.PI / 180; const r1 = i % 3 ? 14.5 : 13; return `<line x1="${18 + Math.sin(a) * r1}" y1="${18 - Math.cos(a) * r1}" x2="${18 + Math.sin(a) * 16}" y2="${18 - Math.cos(a) * 16}" stroke="currentColor" stroke-opacity="${i % 3 ? .35 : .8}" stroke-width="${i % 3 ? .8 : 1.4}"/>`; }).join("");
   return `<svg viewBox="0 0 36 36">${ticks}<line x1="18" y1="18" x2="18" y2="9.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" transform="rotate(${h} 18 18)"/>
     <line x1="18" y1="18" x2="18" y2="5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" transform="rotate(${m} 18 18)"/>
-    <line x1="18" y1="21" x2="18" y2="4.5" stroke="var(--tint)" stroke-width=".8" stroke-linecap="round" style="transform-origin:18px 18px;animation:sec 60s steps(60) infinite;animation-delay:-${d.getSeconds()}s"/>
+    <line x1="18" y1="21" x2="18" y2="4.5" stroke="var(--tint)" stroke-width=".8" stroke-linecap="round" class="sec" style="transform-origin:18px 18px;transform:rotate(${d.getSeconds() * 6}deg)"/>
     <circle cx="18" cy="18" r="1.4" fill="var(--tint)"/></svg>`;
 }
 
@@ -686,7 +694,7 @@ function render() {
     return wtile(ids[i], w).replace('class="it w ', `data-stack="${esc(key)}" class="it w stacked `).replace(/<\/div>$/, `<div class="dots">${ids.map((_, j) => `<i class="${j === i ? "on" : ""}"></i>`).join("")}</div></div>`);
   }).join("");
   const m = S.mind;
-  const home = `<div class="it home${m && m.sleeping ? " sleeping" : ""}" data-kind="home" data-tip="${esc(m && m.thought ? m.thought.text : "Faísca")}"><div class="face">${faiscaSvg(m && m.mood)}<span class="zz">z</span></div>${m && m.initiative ? `<div class="badge">1</div>` : ""}</div>`;
+  const home = `<div class="it home${m && m.sleeping ? " sleeping" : ""}${S.aliveUntil > Date.now() ? " alive" : ""}" data-kind="home" data-tip="${esc(m && m.thought ? m.thought.text : "Faísca")}"><div class="face">${faiscaSvg(m && m.mood)}<span class="zz">z</span></div>${m && m.initiative ? `<div class="badge">1</div>` : ""}</div>`;
   $("row").innerHTML = start + envs + apps + `<div class="it add" data-kind="add" data-tip="Adicionar app"><div class="face">+</div></div>` +
     (open ? `<div class="sep"></div>${open}` : "") + (ws ? `<div class="sep"></div>${ws}` : "") + `<div class="sep"></div>${home}`;
   fit();
@@ -856,7 +864,12 @@ function launchFx(el) {
 function click(el, e) {
   const k = el.dataset.kind;
   const mk = e.target.closest("[data-k]");
-  if (mk) { ipc("key:" + mk.dataset.k); return; }
+  if (mk) {
+    ipc("key:" + mk.dataset.k);
+    // O Windows só conta de novo daqui a pouco (parado, a cada 5 s): o botão já troca.
+    if (mk.dataset.k === "play" && S.media) { S.media.playing = !S.media.playing; refreshWidgets(); }
+    return;
+  }
   if (k === "app" || k === "open") {
     const running = el.classList.contains("run");
     clearTimeout(S.peekT);
@@ -1012,6 +1025,7 @@ function settingsPanel(tab = "aparencia") {
       <div class="setrow"><span>App aberto</span>${seg("indicator", [["ponto", "Ponto"], ["linha", "Linha"]])}</div>
       <div class="setrow"><span>Estilo dos ícones</span>${seg("pack", [["original", "Original"], ["placas", "Placas"], ["mono", "Mono"], ["faisca", "Na cor dela"]], lk.pack || (lk.plates ? "placas" : "original"))}</div>
       <div class="setrow packrow"><span>Pacote de ícones</span>${S.packs && S.packs.length ? seg("iconpack", [[null, "Nenhum"], ...S.packs.slice(0, 6).map(n => [n, esc(n)])], lk.iconpack || null) : `<span class="muted" style="font-size:12px">Nenhum ainda</span>`}<button class="link" title="Cada pasta lá dentro é um pacote; cada imagem tem o nome do app (code.png, spotify.svg)" data-h="${on(() => { ipc("packdir"); S.packs = undefined; })}">Abrir pasta</button></div>
+      <div class="setrow"><span>Movimento</span>${seg("motion", [[undefined, "Normal"], ["minimo", "Mínimo"]])}</div>
       <div class="setrow"><span>Ocultar depois de</span>${seg("hide_delay", [[400, "Rápido"], [800, "Normal"], [2000, "Devagar"]])}</div>
       <h3>Ajustar o tema</h3>
       <div class="setrow"><span>Cantos</span>${seg("corners", [[undefined, "Do tema"], ["retos", "Retos"], ["suaves", "Suaves"], ["redondos", "Redondos"]])}</div>
@@ -1532,6 +1546,35 @@ function converterPanel(cat, unit, value) {
     <div class="foot"><span class="muted">Clique num resultado para copiar.</span><span></span></div></div>`;
 }
 
+/// O relógio de tudo que mexe sozinho, uma vez por segundo. Com a Dock escondida
+/// (ou movimento reduzido no sistema), nada pisca nem voa.
+let ticks = 0, nextBlink = 4;
+const REDUCE = matchMedia("(prefers-reduced-motion: reduce)");
+function everySecond() {
+  tickFocus();
+  if (document.hidden) return;
+  ticks++;
+  const d = new Date();
+  for (const el of document.querySelectorAll(".sec")) el.style.transform = `rotate(${d.getSeconds() * 6}deg)`;
+  if (REDUCE.matches) return;
+  const root = document.documentElement, t = theme();
+  // O pisca-pisca só pisca durante a nevada (ou o voo dos morcegos); fora dela, fica aceso.
+  const party = !still() && ((snowRun && Date.now() < snowRun.until) || root.classList.contains("batfly"));
+  if ((t === "natal" || t === "halloween") && (party ? ticks % 2 === 0 : root.classList.contains("tw"))) root.classList.toggle("tw");
+  if (t === "halloween" && !still() && ticks % 45 === 0) { root.classList.add("batfly"); setTimeout(() => root.classList.remove("batfly"), 15000); }
+  if (ticks >= nextBlink) {
+    nextBlink = ticks + 3 + Math.floor(Math.random() * 5);
+    const h = document.querySelector(".home:not(.sleeping)");
+    if (h) { h.classList.add("blinking"); setTimeout(() => h.classList.remove("blinking"), 140); }
+  }
+}
+/// Uma rajada de vida na casinha quando a Faísca pensa algo novo.
+function wakeHome() {
+  S.aliveUntil = Date.now() + 7200;
+  const h = document.querySelector(".home");
+  if (h) h.classList.add("alive");
+  setTimeout(() => { const el = document.querySelector(".home"); if (el && Date.now() >= S.aliveUntil) el.classList.remove("alive"); }, 7300);
+}
 function tickFocus() {
   if (!S.focus) return;
   if (Date.now() >= S.focus.end) {
@@ -1571,10 +1614,13 @@ async function loadUsage(force) {
 async function loadMind() {
   if (C.mode !== "casa") return;
   try {
-    const m = await core("/v1/mind");
-    const before = JSON.stringify([S.mind && S.mind.mood, S.mind && S.mind.sleeping, S.mind && !!S.mind.initiative, S.mind && S.mind.thought && S.mind.thought.at]);
+    const m = await core("/v1/mind"), old = S.mind;
+    const key = x => JSON.stringify([x && x.mood, x && x.sleeping, x && !!x.initiative, x && x.thought && x.thought.at]);
+    // Pensamento novo ou iniciativa nova: a casinha ganha uma rajada de vida.
+    const news = old && ((m.thought && (!old.thought || old.thought.at !== m.thought.at)) || (m.initiative && !old.initiative));
     S.mind = m;
-    if (before !== JSON.stringify([m.mood, m.sleeping, !!m.initiative, m.thought && m.thought.at])) render();
+    if (key(old) !== key(m)) render();
+    if (news) wakeHome();
   } catch (_) {}
 }
 
@@ -1590,42 +1636,59 @@ function effects() {
     const n = Math.max(6, Math.floor(w / 26));
     fx.innerHTML = `<div class="cap"></div>` + Array.from({ length: n }, (_, i) => {
       const c = colors[i % colors.length];
-      return `<i class="bulb" style="${at}:${((i + .5) / n * 100).toFixed(2)}%;background:${c};box-shadow:0 0 8px 2px ${c};animation-delay:${(i * .37 % 2.4).toFixed(2)}s"></i>`;
+      return `<i class="bulb" style="${at}:${((i + .5) / n * 100).toFixed(2)}%;background:${c};box-shadow:0 0 8px 2px ${c};"></i>`;
     }).join("");
   } else if (t === "halloween") {
     const w = v ? $("dock").offsetHeight : $("dock").offsetWidth;
     const n = Math.max(5, Math.floor(w / 46));
     const bat = `<svg viewBox="0 0 44 20"><path d="M22 6c1-3 2-4 3-4l1 3c4-3 10-4 18-2-5 1-7 4-7 7-3-2-6-1-8 2-2-2-4-2-7-1-3-1-5-1-7 1-2-3-5-4-8-2 0-3-2-6-7-7 8-2 14-1 18 2l1-3c1 0 2 1 3 4z" fill="#140a1c"/></svg>`;
     fx.innerHTML = `<svg class="web" viewBox="0 0 40 40" fill="none" stroke="#e8dcff" stroke-width=".7"><path d="M0 0L40 40M0 0L40 14M0 0L14 40M0 0L26 40M0 0L40 26"/><path d="M8 0Q7 6 0 8M16 0Q14 13 0 16M25 0Q22 21 0 25M34 0Q30 30 0 34"/></svg>` +
-      Array.from({ length: n }, (_, i) => `<i class="pumpkin" style="${at}:${((i + .5) / n * 100).toFixed(2)}%;animation-delay:${(i * .53 % 3).toFixed(2)}s"></i>`).join("") +
-      [0, 1, 2].map(i => `<div class="bat" style="--w:${w}px;top:${-28 - i * 14}px;animation-delay:-${i * 3.1}s;animation-duration:${9 + i * 2.5}s">${bat}</div>`).join("");
+      Array.from({ length: n }, (_, i) => `<i class="pumpkin" style="${at}:${((i + .5) / n * 100).toFixed(2)}%"></i>`).join("") +
+      [0, 1, 2].map(i => `<div class="bat" style="--w:${w}px;top:${-28 - i * 14}px;animation-delay:${i * 1.4}s;animation-duration:${9 + i * 2.5}s">${bat}</div>`).join("");
   } else fx.innerHTML = "";
-  snow(t === "natal");
+  snow(t === "natal" && !still());
 }
+/// Movimento mínimo (nos ajustes ou no sistema): sem neve, morcegos nem pisca-pisca.
+const still = () => look().motion === "minimo" || REDUCE.matches;
 let snowRun = null;
+/// Neve em nevadas: cai uns 20 s, para 60 s, a 24 quadros por segundo. Com a Dock
+/// escondida o navegador já não chama o quadro seguinte.
 function snow(onSnow) {
   const cv = $("snow");
-  if (!onSnow) { if (snowRun) { cancelAnimationFrame(snowRun.raf); snowRun = null; } cv.getContext("2d").clearRect(0, 0, cv.width, cv.height); return; }
+  if (!onSnow) { if (snowRun) { cancelAnimationFrame(snowRun.raf); clearTimeout(snowRun.again); snowRun = null; } cv.getContext("2d").clearRect(0, 0, cv.width, cv.height); return; }
   if (snowRun) return;
   const ctx = cv.getContext("2d");
   const flakes = [];
-  snowRun = { raf: 0 };
-  const step = () => {
+  snowRun = { raf: 0, again: 0, until: Date.now() + 20000, last: 0 };
+  const run = snowRun;
+  const step = now => {
+    if (snowRun !== run) return;
+    run.raf = requestAnimationFrame(step);
+    if (now - run.last < 41) return;
+    run.last = now;
     if (cv.width !== innerWidth * devicePixelRatio || cv.height !== innerHeight * devicePixelRatio) { cv.width = innerWidth * devicePixelRatio; cv.height = innerHeight * devicePixelRatio; }
     const d = $("dock").getBoundingClientRect();
-    while (flakes.length < Math.min(70, d.width / 8)) flakes.push({ x: d.left + Math.random() * d.width, y: Math.random() * d.top, r: .8 + Math.random() * 1.8, v: .25 + Math.random() * .5, p: Math.random() * 6 });
+    const falling = Date.now() < run.until;
+    if (falling) while (flakes.length < Math.min(60, d.width / 9)) flakes.push({ x: d.left + Math.random() * d.width, y: -4 - Math.random() * d.top, r: .8 + Math.random() * 1.8, v: .5 + Math.random(), p: Math.random() * 6 });
     ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
     ctx.clearRect(0, 0, innerWidth, innerHeight);
     ctx.fillStyle = "rgba(255,255,255,.9)";
-    for (const f of flakes) {
-      f.y += f.v; f.p += .02; f.x += Math.sin(f.p) * .3;
-      if (f.y > d.top + 2) { f.y = -4; f.x = d.left + Math.random() * d.width; }
+    for (let i = flakes.length - 1; i >= 0; i--) {
+      const f = flakes[i];
+      f.y += f.v * 1.25; f.p += .05; f.x += Math.sin(f.p) * .75;
+      if (f.y > d.top + 2) {
+        if (falling) { f.y = -4; f.x = d.left + Math.random() * d.width; } else { flakes.splice(i, 1); continue; }
+      }
       ctx.globalAlpha = clamp(f.y / 20, 0, 1) * .9;
       ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2); ctx.fill();
     }
-    snowRun.raf = requestAnimationFrame(step);
+    // A nevada acabou e o último floco chegou: para tudo e marca a próxima.
+    if (!falling && !flakes.length) {
+      cancelAnimationFrame(run.raf);
+      run.again = setTimeout(() => { if (snowRun === run) { run.until = Date.now() + 20000; run.raf = requestAnimationFrame(step); } }, 60000);
+    }
   };
-  step();
+  run.raf = requestAnimationFrame(step);
 }
 
 // MARK: O que o app chama
@@ -1745,7 +1808,7 @@ new ResizeObserver(() => measure()).observe($("stage"));
 // Relógio no minuto certo; anéis e foco a cada segundo só se mudarem.
 const minute = () => { refreshWidgets(); setTimeout(minute, 60000 - Date.now() % 60000 + 30); };
 setTimeout(minute, 60000 - Date.now() % 60000 + 30);
-setInterval(tickFocus, 1000);
+setInterval(everySecond, 1000);
 setInterval(tickReminders, 5000);
 setInterval(tickAgenda, 30000);
 setInterval(loadAgenda, 15 * 60000);

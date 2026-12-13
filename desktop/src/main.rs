@@ -445,7 +445,8 @@ fn place_dock(win: &Window, view: &WebView, area: (f64, f64, f64, f64), scale: f
 
 /// Onde está o mouse em relação à Dock: (na borda dela, na faixa da Dock;
 /// sobre a Dock). Tudo em pixels físicos, do monitor dela.
-fn dock_pointer(win: &Window, monitor: &tao::monitor::MonitorHandle, edge: Edge) -> Option<(bool, bool)> {
+/// Onde está o mouse em relação à Dock: (encostou na borda, sobre a Dock, perto da borda).
+fn dock_pointer(win: &Window, monitor: &tao::monitor::MonitorHandle, edge: Edge) -> Option<(bool, bool, bool)> {
     let c = win.cursor_position().ok()?;
     let pos = win.outer_position().ok()?;
     let size = win.outer_size();
@@ -467,7 +468,15 @@ fn dock_pointer(win: &Window, monitor: &tao::monitor::MonitorHandle, edge: Edge)
         Edge::Left => c.x <= mleft + 3.0 && c.x >= mleft - 8.0 && c.x < mright && along_y,
         Edge::Right => c.x >= mright - 3.0 && c.x <= mright + 8.0 && c.x > mleft && along_y,
     };
-    Some((at, over))
+    // Perto: a menos de 160 px da borda, na mesma faixa. Só aí vale olhar o mouse depressa.
+    let band = 160.0 * scale;
+    let near = match edge {
+        Edge::Bottom => c.y >= mbottom - band && along_x,
+        Edge::Top => c.y <= mtop + band && along_x,
+        Edge::Left => c.x <= mleft + band && along_y,
+        Edge::Right => c.x >= mright - band && along_y,
+    };
+    Some((at, over, near))
 }
 
 /// O estado que a página da Dock desenha.
@@ -763,11 +772,18 @@ fn main() {
         apps
     };
 
+    let mut pointer_near = false;
     event_loop.run(move |event, _, flow| {
-        // Com auto-ocultar, olha o mouse a cada 120 ms; sem ele, só confere a
-        // área dos monitores a cada 3 s (resolução ou barra de tarefas mudaram).
+        // Com auto-ocultar, olha o mouse a cada 120 ms quando ele está perto da borda
+        // e a cada 400 ms longe dela; sem auto-ocultar, só confere a área dos
+        // monitores a cada 3 s (resolução ou barra de tarefas mudaram).
         let watching = dock_data.visible && dock_data.autohide && docks.iter().any(|d| d.shown);
-        let next = Instant::now() + if watching { Duration::from_millis(120) } else { Duration::from_secs(3) };
+        let next = Instant::now()
+            + match (watching, pointer_near) {
+                (true, true) => Duration::from_millis(120),
+                (true, false) => Duration::from_millis(400),
+                _ => Duration::from_secs(3),
+            };
         let next = peek_hide.map_or(next, |t| t.min(next));
         *flow = ControlFlow::WaitUntil(tray_until.map_or(next, |t| t.min(next)));
         match event {
@@ -799,9 +815,11 @@ fn main() {
                     // Quanto tempo a Dock espera, sem o mouse, para sumir (Ajustes › Aparência).
                     let hide_after = Duration::from_millis(dock_data.look.get("hide_delay").and_then(|v| v.as_u64()).unwrap_or(800).clamp(200, 5000));
                     let peeking = dock_peek_until.is_some_and(|t| now < t);
+                    pointer_near = false;
                     for d in &mut docks {
                         let picker = d.popped;
-                        if let Some((at_edge, over)) = dock_pointer(&d.win, &d.monitor, edge_of(&dock_data.look)) {
+                        if let Some((at_edge, over, near)) = dock_pointer(&d.win, &d.monitor, edge_of(&dock_data.look)) {
+                            pointer_near |= near || over;
                             if over || peek.shown {
                                 d.seen = now;
                             }

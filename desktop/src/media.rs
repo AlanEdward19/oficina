@@ -46,12 +46,15 @@ while ($true) {
     }
     if ($p.Thumbnail) { $out.art = $art }
   }
-  $line = $out | ConvertTo-Json -Compress
-  if ($line -ne $last) {
-    $last = $line
+  # Compara uma chave pequena; o JSON (com a capa) só é montado quando algo muda.
+  $now = "$($out.title)|$($out.artist)|$($out.playing)|$($out.art.Length)"
+  if ($now -ne $last) {
+    $last = $now
+    $line = $out | ConvertTo-Json -Compress
     try { [Console]::Out.WriteLine($line); [Console]::Out.Flush() } catch { exit }
   }
-  Start-Sleep -Milliseconds 1500
+  # Tocando, confere a cada 1,5 s; parado ou sem nada, a cada 5 s.
+  if ($out.playing) { Start-Sleep -Milliseconds 1500 } else { Start-Sleep -Milliseconds 5000 }
 }
 "#;
 
