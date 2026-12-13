@@ -161,14 +161,14 @@ A Dock do Mac (`app/Sources/Oficina/Dock.swift`) tem a própria lista de pendên
 | Bandeja (rede, som, bateria) | 🟡 widget Ajustes rápidos abre os do Windows e mostra a bateria. Falta os ícones da bandeja dentro da Dock |
 | Prévia das janelas ao passar o mouse | ⬜ |
 | Dock à esquerda, à direita ou em cima | ⬜ |
-| Pacotes de ícones e IconStudio | ⬜ |
-| Tema por ambiente | ⬜ |
+| Pacotes de ícones e IconStudio | 🟡 estilos Original, Placas, Mono e Na cor dela (tinge tudo com a cor da Faísca); ícone próprio por app, com letras e cor ou uma imagem sua. Faltam pacotes para baixar |
+| Tema por ambiente | ✅ cada ambiente pode ter o próprio tema, ou seguir o da Dock |
 
 ### Temas
 | Recurso | Estado |
 |---|---|
 | Temas | ✅ Vidro (claro e escuro), Grafite, Faísca (brilho que segue o mouse), Flutuante (com reflexo), Neon, Papel, Canarinho |
-| Temas de época | 🟡 Natal com neve caindo, neve na barra e pisca-pisca. Falta Halloween |
+| Temas de época | ✅ Natal (neve caindo, neve na barra e pisca-pisca) e Halloween (abóboras, teia e morcegos) |
 | Ajustar cores, borda e cantos de cada tema | ⬜ |
 
 ### Widgets
@@ -185,8 +185,13 @@ A Dock do Mac (`app/Sources/Oficina/Dock.swift`) tem a própria lista de pendên
 | Lixeira cheia/vazia, esvaziar com a confirmação do Windows | ✅ |
 | Mídia | 🟡 tocar, pausar e pular em qualquer player. Falta capa e nome da música |
 | Pet que reage ao computador | ✅ melhor: é a Faísca de verdade, com humor, pensamentos e iniciativas; clique para conversar |
-| Pilha de widgets (rolar para trocar) | ⬜ |
-| Agenda, lembretes, água, conversor, conta-gotas, área de transferência, GitHub | ⬜ |
+| Pilha de widgets (rolar para trocar) | ✅ empilhe dois do mesmo tamanho em Ajustes › Widgets; pontos mostram qual está na frente |
+| Reordenar widgets | ✅ ↑ ↓ em Ajustes › Widgets |
+| Água | ✅ meta do dia em anel, um clique por copo |
+| Tarefas | ✅ lista curta com contagem no ícone |
+| Conta-gotas | ✅ pega uma cor da tela e copia em hex, rgb ou hsl; guarda as recentes |
+| GitHub | ✅ seus PRs abertos e os que esperam sua revisão, pelo `gh` já logado; nada sai do seu computador |
+| Agenda, lembretes, conversor, área de transferência | ⬜ |
 
 ### O que só a Oficina tem
 - A Dock é a casa de uma assistente: a Faísca mora no fim da barra, dorme, muda de humor e chama você quando tem uma iniciativa.

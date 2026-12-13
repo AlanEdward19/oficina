@@ -22,6 +22,9 @@ pub struct Env {
     /// Cor do ambiente na barra (a bolinha ao lado do nome).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub color: Option<String>,
+    /// Tema próprio do ambiente; sem ele, vale o tema da Dock.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub theme: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -47,10 +50,10 @@ impl Default for Dock {
     }
 }
 
-/// Aparência guardada só se for um objeto pequeno: a página manda o estado
-/// inteiro a cada mudança, e uma nota gigante não deve inchar o dock.json.
+/// Aparência guardada só se for um objeto de tamanho razoável: a página manda
+/// o estado inteiro a cada mudança (ícones próprios incluídos, ~10 KB cada).
 pub fn valid_look(v: &serde_json::Value) -> bool {
-    v.is_object() && v.to_string().len() <= 16 * 1024
+    v.is_object() && v.to_string().len() <= 1024 * 1024
 }
 
 fn file(dir: &Path) -> PathBuf {
@@ -75,8 +78,8 @@ impl Dock {
         home.dedup_by(|a, b| a.path == b.path);
         Dock {
             envs: vec![
-                Env { name: "Trabalho".into(), apps: work, color: Some("#0a84ff".into()) },
-                Env { name: "Pessoal".into(), apps: home, color: Some("#ff375f".into()) },
+                Env { name: "Trabalho".into(), apps: work, color: Some("#0a84ff".into()), theme: None },
+                Env { name: "Pessoal".into(), apps: home, color: Some("#ff375f".into()), theme: None },
             ],
             downloads_seen: crate::system::now(),
             ..Dock::default()
@@ -137,7 +140,7 @@ impl Dock {
 
     pub fn add_env(&mut self, name: &str) {
         let name = clean_name(name).unwrap_or_else(|| "Novo ambiente".into());
-        self.envs.push(Env { name, apps: Vec::new(), color: None });
+        self.envs.push(Env { name, apps: Vec::new(), color: None, theme: None });
         self.active = self.envs.len() - 1;
     }
 
@@ -154,6 +157,14 @@ impl Dock {
             if self.active >= i && self.active > 0 {
                 self.active -= 1;
             }
+        }
+    }
+
+    /// Tema próprio de um ambiente; vazio volta ao tema da Dock.
+    pub fn theme_env(&mut self, i: usize, theme: &str) {
+        let ok = theme.len() <= 20 && theme.chars().all(|c| c.is_ascii_lowercase());
+        if let (Some(e), true) = (self.envs.get_mut(i), ok) {
+            e.theme = (!theme.is_empty()).then(|| theme.to_string());
         }
     }
 
@@ -573,7 +584,7 @@ mod tests {
     #[test]
     fn ambientes() {
         let mut d = Dock {
-            envs: vec![Env { name: "Trabalho".into(), apps: vec![], color: None }, Env { name: "Pessoal".into(), apps: vec![], color: None }],
+            envs: vec![Env { name: "Trabalho".into(), apps: vec![], color: None, theme: None }, Env { name: "Pessoal".into(), apps: vec![], color: None, theme: None }],
             ..Dock::default()
         };
         let app = App { name: "Terminal".into(), path: "C:/t.lnk".into() };
@@ -592,7 +603,7 @@ mod tests {
     #[test]
     fn ambientes_editados() {
         let app = |n: &str| App { name: n.into(), path: format!("C:/{n}.lnk") };
-        let mut d = Dock { envs: vec![Env { name: "Trabalho".into(), apps: vec![app("a"), app("b"), app("c")], color: None }], ..Dock::default() };
+        let mut d = Dock { envs: vec![Env { name: "Trabalho".into(), apps: vec![app("a"), app("b"), app("c")], color: None, theme: None }], ..Dock::default() };
         d.move_app(0, 2);
         assert_eq!(d.current().unwrap().apps.iter().map(|a| a.name.as_str()).collect::<Vec<_>>(), ["b", "c", "a"]);
         d.move_app(9, 0);
@@ -608,6 +619,12 @@ mod tests {
         d.color_env(1, "#30d158");
         d.color_env(1, "red; x");
         assert_eq!(d.envs[1].color.as_deref(), Some("#30d158"));
+        d.theme_env(1, "natal");
+        assert_eq!(d.envs[1].theme.as_deref(), Some("natal"));
+        d.theme_env(1, "<script>");
+        assert_eq!(d.envs[1].theme.as_deref(), Some("natal"));
+        d.theme_env(1, "");
+        assert_eq!(d.envs[1].theme, None);
         d.switch(1);
         d.delete_env(1);
         assert_eq!((d.envs.len(), d.active), (1, 0));
@@ -622,7 +639,8 @@ mod tests {
         assert!(d.look.is_null());
         assert_eq!(d.downloads_seen, 0);
         assert!(valid_look(&serde_json::json!({"theme": "natal"})));
-        assert!(!valid_look(&serde_json::json!({"note": "x".repeat(20000)})));
+        assert!(valid_look(&serde_json::json!({"note": "x".repeat(20000)})));
+        assert!(!valid_look(&serde_json::json!({"note": "x".repeat(2_000_000)})));
         assert!(!valid_look(&serde_json::json!([1])));
     }
 

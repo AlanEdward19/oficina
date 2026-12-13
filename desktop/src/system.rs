@@ -617,6 +617,74 @@ pub fn launch_new(path: &str) {
     crate::dock::launch(path);
 }
 
+// MARK: GitHub (pelo gh, sem token guardado aqui)
+
+#[derive(Clone, Debug, Serialize, PartialEq)]
+pub struct Pr {
+    pub title: String,
+    pub repo: String,
+    pub url: String,
+}
+
+/// PRs abertos seus e os que esperam sua revisão, pelo GitHub CLI já logado.
+pub fn github() -> serde_json::Value {
+    let search = |q: &str| -> Result<Vec<Pr>, String> {
+        let mut cmd = std::process::Command::new("gh");
+        cmd.args(["api", "-X", "GET", "search/issues", "-f", &format!("q={q}"), "-f", "per_page=20"]);
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            cmd.creation_flags(0x0800_0000);
+        }
+        let out = cmd.output().map_err(|_| "Instale o GitHub CLI (gh) e rode gh auth login.".to_string())?;
+        if !out.status.success() {
+            return Err("Rode gh auth login para entrar no GitHub.".into());
+        }
+        Ok(parse_prs(&String::from_utf8_lossy(&out.stdout)))
+    };
+    match (search("is:pr is:open author:@me archived:false"), search("is:pr is:open review-requested:@me archived:false")) {
+        (Ok(mine), Ok(review)) => serde_json::json!({"ok": true, "mine": mine, "review": review}),
+        (Err(e), _) | (_, Err(e)) => serde_json::json!({"ok": false, "reason": e}),
+    }
+}
+
+pub fn parse_prs(json: &str) -> Vec<Pr> {
+    let v: serde_json::Value = serde_json::from_str(json).unwrap_or_default();
+    v["items"]
+        .as_array()
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(|i| {
+                    let repo = i["repository_url"].as_str()?.rsplitn(3, '/').take(2).collect::<Vec<_>>().into_iter().rev().collect::<Vec<_>>().join("/");
+                    Some(Pr { title: i["title"].as_str()?.to_string(), repo, url: i["html_url"].as_str()?.to_string() })
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Copia texto curto (uma cor) quando a página não consegue.
+pub fn copy(text: &str) {
+    use std::io::Write;
+    let cmd = if cfg!(windows) { "clip" } else { "xclip" };
+    let mut c = std::process::Command::new(cmd);
+    if !cfg!(windows) {
+        c.args(["-selection", "clipboard"]);
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        c.creation_flags(0x0800_0000);
+    }
+    if let Ok(mut child) = c.stdin(std::process::Stdio::piped()).spawn() {
+        if let Some(mut i) = child.stdin.take() {
+            let _ = i.write_all(text.as_bytes());
+        }
+        let _ = child.wait();
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -656,5 +724,12 @@ mod tests {
     #[test]
     fn nome_do_app_pelo_arquivo() {
         assert_eq!(app_name("/usr/bin/firefox"), "Firefox");
+    }
+
+    #[test]
+    fn prs_da_busca() {
+        let j = r#"{"items":[{"title":"Dock nova","html_url":"https://github.com/a/b/pull/1","repository_url":"https://api.github.com/repos/a/b"},{"title":"sem url"}]}"#;
+        assert_eq!(parse_prs(j), vec![Pr { title: "Dock nova".into(), repo: "a/b".into(), url: "https://github.com/a/b/pull/1".into() }]);
+        assert!(parse_prs("lixo").is_empty());
     }
 }

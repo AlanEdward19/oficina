@@ -205,6 +205,8 @@ enum UserEvent {
     DockApps(usize, String),
     /// Arquivos recentes de Downloads, em JSON, para a pilha da Dock de um monitor.
     DockStack(usize, String),
+    /// PRs do GitHub, em JSON, para o widget de todas as Docks.
+    DockGithub(String),
     /// Medida nova do sistema: janelas abertas, processador, bateria…
     Live(Box<system::Sample>),
     /// Um atalho global foi apertado.
@@ -363,7 +365,7 @@ fn dock_pointer(win: &Window, monitor: &tao::monitor::MonitorHandle) -> Option<(
 fn dock_state(d: &dock::Dock) -> String {
     let apps = d.current().map(|e| e.apps.clone()).unwrap_or_default();
     serde_json::json!({
-        "envs": d.envs.iter().map(|e| serde_json::json!({"name": e.name, "color": e.color})).collect::<Vec<_>>(),
+        "envs": d.envs.iter().map(|e| serde_json::json!({"name": e.name, "color": e.color, "theme": e.theme})).collect::<Vec<_>>(),
         "active": d.active,
         "apps": apps,
         "look": d.look,
@@ -774,6 +776,7 @@ fn main() {
                             "rename" => dock_data.rename_env(a.parse().unwrap_or(usize::MAX), b),
                             "delete" => dock_data.delete_env(a.parse().unwrap_or(usize::MAX)),
                             "color" => dock_data.color_env(a.parse().unwrap_or(usize::MAX), b),
+                            "theme" => dock_data.theme_env(a.parse().unwrap_or(usize::MAX), b),
                             _ => {}
                         }
                         changed = true;
@@ -842,6 +845,13 @@ fn main() {
                         changed = true;
                     }
                     "key" => system::press(arg),
+                    "copy" if arg.len() <= 200 => system::copy(arg),
+                    "github" => {
+                        let p = proxy.clone();
+                        std::thread::spawn(move || {
+                            let _ = p.send_event(UserEvent::DockGithub(system::github().to_string()));
+                        });
+                    }
                     "add" => {
                         if let Ok(app) = serde_json::from_str::<dock::App>(arg) {
                             dock_data.add(app);
@@ -914,6 +924,11 @@ fn main() {
                     .map(|w| dock::App { name: String::new(), path: w.path.clone() })
                     .collect();
                 load_icons(new, proxy.clone());
+            }
+            Event::UserEvent(UserEvent::DockGithub(json)) => {
+                for d in &docks {
+                    let _ = d.view.evaluate_script(&format!("Dock.github({json})"));
+                }
             }
             Event::UserEvent(UserEvent::DockStack(i, list)) => {
                 if let Some(d) = docks.get(i) {
