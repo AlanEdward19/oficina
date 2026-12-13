@@ -16,7 +16,9 @@ import SwiftUI
     static var wanted: Bool { UserDefaults.standard.bool(forKey: key) }
 
     func update(on: Bool) {
-        let want = on && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let reduce = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let want = on && !reduce
+        if want != !panels.isEmpty { NSLog("Oficina: neve na tela %@%@", want ? "ligada" : "desligada", on && reduce ? " (Reduzir movimento está ligado)" : "") }
         if want && panels.isEmpty { show() } else if !want && !panels.isEmpty { hide() }
     }
 
@@ -67,6 +69,8 @@ import SwiftUI
     private var last: Date?
     private var lastWindows = Date.distantPast
 
+    private var logged = false
+
     init(screen: CGRect) { self.screen = screen }
 
     /// Janelas comuns à vista, da frente para a de trás, nas coordenadas desta tela
@@ -111,6 +115,7 @@ import SwiftUI
         }
         let edgesChanged = newEdges.map { "\($0.id):\($0.x0):\($0.x1):\($0.y)" } != edges.map { "\($0.id):\($0.x0):\($0.x1):\($0.y)" }
         edges = newEdges
+        if !logged { logged = true; NSLog("Oficina: neve na tela vê %d janelas e %d bordas", rects.count, newEdges.count) }
         for (id, r) in rects where piles[id] == nil && edges.contains(where: { $0.id == id }) {
             piles[id] = Pile(rect: r, heights: Array(repeating: 0, count: Int(r.width / Self.bucket) + 1))
         }

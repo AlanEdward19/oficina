@@ -79,13 +79,13 @@ defaults delete $id dockSnowPile; defaults delete $id dockSnowmen
 defaults write $id dockScreenSnow -bool true
 defaults write $id dockSnowIntensity -int 2
 echo "Feliz Natal" > /tmp/natal.txt; open -a TextEdit /tmp/natal.txt; open -a Calculator; sleep 4
-osascript -e 'tell application "TextEdit" to set bounds of front window to {120, 260, 820, 700}' \
-  -e 'tell application "System Events" to tell process "Calculator" to set position of front window to {980, 360}' >> "$out/relatorio.txt" 2>&1
+echo "Reduzir movimento: $(defaults read com.apple.universalaccess reduceMotion 2>&1)" >> "$out/relatorio.txt"
 start 24
 /tmp/mouse $((W / 2)) 200; sleep 1
 screencapture -x "$out/neve-tela.png"
 stop
-osascript -e 'quit app "TextEdit" saving no' -e 'quit app "Calculator"' >> "$out/relatorio.txt" 2>&1
+grep "neve na tela" "$out/oficina-erros.txt" >> "$out/relatorio.txt"
+pkill -x TextEdit; pkill -x Calculator
 defaults delete $id dockScreenSnow; defaults delete $id dockSnowIntensity
 defaults write $id dockTheme -string doces
 
