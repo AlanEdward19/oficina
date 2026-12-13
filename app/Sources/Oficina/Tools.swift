@@ -114,7 +114,7 @@ func toolsSelfTest() -> Bool {
         print(got == want ? "ok      \(got)" : "FALHOU  \(got) (esperado \(want))")
         ok = ok && got == want
     }
-    for (name, passed) in DockBackup.selfTest() {
+    for (name, passed) in DockBackup.selfTest() + ClipVault.selfTest() {
         print(passed ? "ok      \(name)" : "FALHOU  \(name)")
         ok = ok && passed
     }
@@ -218,7 +218,7 @@ final class Tools: ObservableObject {
     func thumbnail(_ e: ClipEntry) -> NSImage? {
         let key = e.id.uuidString
         if let i = clipImages[key] { return i }
-        guard let i = NSImage(contentsOf: imageFile(e)) else { return nil }
+        guard let raw = try? Data(contentsOf: imageFile(e)), let png = ClipVault.open(raw, dir: supportDir), let i = NSImage(data: png) else { return nil }
         clipImages[key] = i
         return i
     }
@@ -248,7 +248,7 @@ final class Tools: ObservableObject {
         clipTimer?.invalidate()
         clipTimer = nil
         guard clipboardOn || cleanLinksOn else { return }
-        if clipboardOn, clips.isEmpty, let data = try? Data(contentsOf: clipFile), let saved = try? JSONDecoder().decode([ClipEntry].self, from: data) { clips = saved }
+        if clipboardOn, clips.isEmpty, let raw = try? Data(contentsOf: clipFile), let data = ClipVault.open(raw, dir: supportDir), let saved = try? JSONDecoder().decode([ClipEntry].self, from: data) { clips = saved }
         lastChange = NSPasteboard.general.changeCount
         let t = Timer(timeInterval: 1, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.pollClipboard() } }
         t.tolerance = 0.5
@@ -272,7 +272,7 @@ final class Tools: ObservableObject {
         if clipboardOn, board.string(forType: .string) == nil, let png = Self.pngData(board), png.count <= maxImageBytes, let image = NSImage(data: png) {
             let e = ClipEntry(text: "\(Int(image.size.width))×\(Int(image.size.height))", app: app, kind: "image")
             try? FileManager.default.createDirectory(at: clipImageDir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
-            guard (try? png.write(to: imageFile(e), options: .atomic)) != nil else { return }
+            guard let sealed = ClipVault.seal(png, dir: supportDir), (try? sealed.write(to: imageFile(e), options: .atomic)) != nil else { return }
             clips.insert(e, at: 0)
             trimClips()
             saveClips()
@@ -330,7 +330,7 @@ final class Tools: ObservableObject {
             lastChange = board.changeCount
             show("Arquivos copiados")
         case "image":
-            guard let data = try? Data(contentsOf: imageFile(e)) else { return show("A imagem não está mais aqui") }
+            guard let raw = try? Data(contentsOf: imageFile(e)), let data = ClipVault.open(raw, dir: supportDir) else { return show("A imagem não está mais aqui") }
             board.clearContents()
             board.setData(data, forType: .png)
             lastChange = board.changeCount
@@ -341,7 +341,8 @@ final class Tools: ObservableObject {
     }
 
     private func saveClips() {
-        guard let data = try? JSONEncoder().encode(clips) else { return }
+        // Cifrado no disco; sem a chave, nada é gravado em texto puro.
+        guard let plain = try? JSONEncoder().encode(clips), let data = ClipVault.seal(plain, dir: supportDir) else { return }
         try? data.write(to: clipFile, options: .atomic)
         try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: clipFile.path)
     }

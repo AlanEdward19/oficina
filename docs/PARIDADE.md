@@ -240,7 +240,7 @@ Feita em SwiftUI (`Dock.swift` e `DockWidgets.swift`), sem página web, para gas
 | Cópias automáticas dos ambientes, exportar e importar | ✅ uma cópia ao abrir e outra ao sair (só quando mudou), as 20 mais novas; botão direito › Cópias dos ambientes restaura, exporta e importa. Antes de trocar, a atual vira cópia |
 | Mascote com espécies (gato, cachorro, dragão…) que reage ao processador | ⬜ a Faísca reage ao computador, mas é uma só |
 | Neve que acumula na tela e bonecos de neve (Xtreme Xmas) | ⬜ |
-| Histórico da área de transferência cifrado no disco | ⬜ |
+| Histórico da área de transferência cifrado no disco | ✅ AES-GCM com uma chave deste Mac (sal aleatório só seu + o identificador do Mac): a cópia levada a outro computador não abre. Sem pedir o Keychain a cada atualização |
 | Layout do teclado | ✅ a fonte de entrada do macOS, pelo aviso do próprio sistema quando muda; o clique lista os layouts ligados para trocar |
 | AirDrop e Prateleira | ✅ solte arquivos no AirDrop para mandar; na Prateleira eles ficam guardados à mão, e arrastar o ícone leva o mais novo |
 | Travar o teclado para limpar | ✅ 30 s ou até clicar de novo; o mouse continua; pede Acessibilidade |
