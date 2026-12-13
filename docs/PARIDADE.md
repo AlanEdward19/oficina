@@ -145,9 +145,9 @@ prints e mede CPU e memória parada: `.github/workflows/telas.yml`. Últimas med
 
 | | CPU parada (% de um núcleo) | Memória |
 |---|---|---|
-| Windows (Oficina, core e WebView2) | 0,6–1,1% | 145 MB |
-| Windows com a bandeja dentro da Dock | 1,3% | 149 MB |
-| Mac (Oficina e core, 9 widgets) | 0,16–0,25% | 24 MB |
+| Windows (Oficina, core e WebView2) | 0,6–0,7% | 147 MB |
+| Windows com a bandeja dentro da Dock | 0,6% | 147 MB |
+| Mac (Oficina e core, 9 widgets) | 0,16–0,3% | 24 MB |
 
 ### Barra e apps
 | Recurso | Estado |
