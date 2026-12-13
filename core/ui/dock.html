@@ -161,6 +161,57 @@
   @keyframes flap { to { transform: scaleY(.45); } }
   #snow { position: fixed; left: 0; top: 0; width: 100vw; height: 100vh; pointer-events: none; }
 
+  /* Dock de lado: a mesma barra, em pé. --dir aponta para longe da borda. */
+  html.vert { --dir: 1; }
+  html.vert.right { --dir: -1; }
+  .vert body { flex-direction: row; justify-content: flex-start; }
+  .vert.right body { justify-content: flex-end; }
+  .vert #stage { flex-direction: row-reverse; align-items: stretch; }
+  .vert.right #stage { flex-direction: row; }
+  html.vert #dock { margin: 0 0 0 6px; align-self: center; }
+  html.vert.right #dock { margin: 0 6px 0 0; }
+  html.vert[data-theme="flutuante"] #dock { margin-left: calc(var(--s) * .45); }
+  html.vert.right[data-theme="flutuante"] #dock { margin: 0 calc(var(--s) * .45) 0 0; }
+  .vert #bg { left: 0; right: 0; top: calc(0px - var(--l)); bottom: calc(0px - var(--r)); }
+  .vert #row { flex-direction: column; align-items: flex-start; padding: calc(var(--pad) * 1.1) var(--pad); }
+  .vert.right #row { align-items: flex-end; }
+  .vert .it { transform-origin: 0 50%; }
+  .vert.right .it { transform-origin: 100% 50%; }
+  .vert .it.wide { width: var(--s); }
+  .vert .it.wide.media { height: calc(var(--s) * 2 + var(--s) * .12); }
+  .vert .media .face { flex-direction: column; padding: 6% 0; }
+  .vert .media button { width: 72%; height: 30%; }
+  .vert .clock .big { font-size: calc(var(--s) * .3); }
+  .vert .clock .sub, .vert .wx .sub { display: none; }
+  .vert .wx .face { flex-direction: column; gap: 0; padding: 0; }
+  .vert .wx svg { width: 52%; height: 52%; }
+  .vert .wx .big { font-size: calc(var(--s) * .28); }
+  .vert .ind { left: calc(var(--pad) * -.78); top: 50%; bottom: auto; margin: -2px 0 0 0; transition: opacity .2s, height .2s, margin .2s; }
+  .vert.right .ind { left: auto; right: calc(var(--pad) * -.78); }
+  .vert .line .run .ind { width: 3px; height: 14px; margin: -7px 0 0 0; }
+  .vert .line .run.front .ind { width: 3px; height: 22px; margin: -11px 0 0 0; }
+  .vert .sep { width: calc(var(--s) * .78); height: 1px; margin: calc(var(--s) * .06) 0; }
+  .vert .envs { width: var(--s); height: auto; align-items: center; gap: 8px; padding: 6px 0; margin: 0; align-self: center; }
+  .vert .env { font-size: 0; gap: 0; padding: 0; }
+  .vert .env i { width: 9px; height: 9px; border-radius: 5px; }
+  .vert .envs.many .env:not(.on) { display: flex; }
+  .vert .drop-before::before { left: 10%; right: 10%; top: calc(var(--s) * -.1); bottom: auto; width: auto; height: 2px; }
+  .vert .bounce .face { animation-name: bounce-x; }
+  @keyframes bounce-x { 0%, 100% { transform: translateX(0); } 40% { transform: translateX(calc(var(--s) * .55 * var(--dir))); } 70% { transform: translateX(0); } 82% { transform: translateX(calc(var(--s) * .08 * var(--dir))); } }
+  html.vert[data-theme="flutuante"] .it:not(.envs) .face { -webkit-box-reflect: none; }
+  html.vert[data-theme="faisca"] #bg::after { background: radial-gradient(circle calc(var(--s) * 2.6) at -10% var(--mx, 50%), color-mix(in srgb, var(--tint) 55%, transparent), transparent 70%); }
+  html.vert.right[data-theme="faisca"] #bg::after { background: radial-gradient(circle calc(var(--s) * 2.6) at 110% var(--mx, 50%), color-mix(in srgb, var(--tint) 55%, transparent), transparent 70%); }
+  .vert #fx { top: calc(0px - var(--l)); bottom: calc(0px - var(--r)); left: auto; right: 0; width: 0; height: auto; }
+  .vert.right #fx { right: auto; left: 0; }
+  .vert .bulb, .vert .pumpkin { top: auto; left: -4px; margin-top: -4px; transform: rotate(90deg); }
+  .vert.right .bulb, .vert.right .pumpkin { transform: rotate(-90deg); }
+  .vert .cap, .vert .bat { display: none; }
+  .vert .web { left: -32px; transform: scaleX(-1); }
+  .vert.right .web { left: -2px; transform: none; }
+  .vert #tip { max-width: calc(var(--s) * .5 + 130px); overflow: hidden; text-overflow: ellipsis; }
+  html.vert #pop { width: auto; margin: 0 0 0 8px; align-items: center; justify-content: flex-start; }
+  html.vert.right #pop { margin: 0 8px 0 0; justify-content: flex-end; }
+
   /* Dica */
   #tip { position: fixed; left: 0; top: 0; padding: 4px 10px; border-radius: 7px; background: var(--raised); color: var(--ink); font-size: 12px; white-space: nowrap; pointer-events: none;
     box-shadow: 0 4px 14px rgba(0,0,0,.22), inset 0 0 0 .5px var(--line); opacity: 0; transition: opacity .12s; backdrop-filter: blur(20px); z-index: 5; }
@@ -293,7 +344,7 @@ const WIDGETS = [
   ["downloads", "Downloads", ""], ["lixeira", "Lixeira", ""],
 ];
 const ENV_COLORS = ["#0a84ff", "#ff375f", "#ff9f0a", "#30d158", "#bf5af2", "#8e8e93"];
-const DEFAULT_LOOK = { theme: "vidro", size: 50, effect: "ampliar", launch: "pular", indicator: "ponto", plates: false,
+const DEFAULT_LOOK = { theme: "vidro", position: "baixo", size: 50, effect: "ampliar", launch: "pular", indicator: "ponto", plates: false,
   widgets: ["iniciar", "clima", "relogio", "claude", "sistema", "ajustes", "downloads", "lixeira"], city: null, note: "", follow: false };
 
 const S = {
@@ -304,6 +355,7 @@ const S = {
 };
 const look = () => S.state.look;
 /// O tema do ambiente atual, se ele tiver um; senão o da Dock.
+const side = () => ({ esquerda: "left", direita: "right" })[look().position] || "";
 const theme = () => (S.state.envs[S.state.active] || {}).theme || look().theme;
 /// Widgets podem vir em pilhas (listas): esta é a lista plana.
 const allWidgets = () => look().widgets.flat();
@@ -492,7 +544,12 @@ function appFace(a) {
 function render() {
   const s = S.state, lk = look();
   document.documentElement.dataset.theme = theme();
-  document.documentElement.style.setProperty("--s", lk.size + "px");
+  const sd = side();
+  document.documentElement.classList.toggle("vert", !!sd);
+  document.documentElement.classList.toggle("left", sd === "left");
+  document.documentElement.classList.toggle("right", sd === "right");
+  S.size = lk.size;
+  document.documentElement.style.setProperty("--s", S.size + "px");
   const dock = $("dock");
   const pack = lk.pack || (lk.plates ? "placas" : "original");
   for (const k of ["placas", "mono", "faisca"]) dock.classList.toggle("pack-" + k, pack === k);
@@ -500,7 +557,7 @@ function render() {
   dock.classList.toggle("line", lk.indicator === "linha");
   const run = S.live.run || {};
   const many = s.envs.length > 3;
-  const envs = s.envs.length > 1 ? `<div class="it envs fixed${many ? " many" : ""}" data-kind="envs">${s.envs.map((e, i) =>
+  const envs = s.envs.length > 1 ? `<div class="it envs fixed${many ? " many" : ""}" data-kind="envs" data-tip="${side() ? esc((s.envs[s.active] || {}).name || "") : ""}">${s.envs.map((e, i) =>
     `<button class="env${i === s.active ? " on" : ""}" style="--c:${e.color || ENV_COLORS[i % ENV_COLORS.length]}" data-env="${i}"><i></i>${esc(e.name)}</button>`).join("")}</div>` : "";
   const apps = s.apps.map((a, i) => {
     const r = run[a.path.toLowerCase()];
@@ -523,6 +580,7 @@ function render() {
   const home = `<div class="it home${m && m.sleeping ? " sleeping" : ""}" data-kind="home" data-tip="${esc(m && m.thought ? m.thought.text : "Faísca")}"><div class="face">${faiscaSvg(m && m.mood)}<span class="zz">z</span></div>${m && m.initiative ? `<div class="badge">1</div>` : ""}</div>`;
   $("row").innerHTML = start + envs + apps + `<div class="it add" data-kind="add" data-tip="Adicionar app"><div class="face">+</div></div>` +
     (open ? `<div class="sep"></div>${open}` : "") + (ws ? `<div class="sep"></div>${ws}` : "") + `<div class="sep"></div>${home}`;
+  fit();
   effects();
   wireRow();
   measureRest();
@@ -543,7 +601,7 @@ function wireRow() {
     el.ondragend = e => {
       el.classList.remove("dragging");
       clearDrop();
-      if (e.dataTransfer.dropEffect === "none" && e.clientY < 0) { el.classList.add("poof"); setTimeout(() => ipc("remove:" + el.dataset.path), 280); }
+      if (e.dataTransfer.dropEffect === "none" && (side() === "left" ? e.clientX > innerWidth : side() === "right" ? e.clientX < 0 : e.clientY < 0)) { el.classList.add("poof"); setTimeout(() => ipc("remove:" + el.dataset.path), 280); }
       S.drag = null;
     };
     el.ondragover = e => { if (S.drag == null) return; e.preventDefault(); clearDrop(); el.classList.add("drop-before"); };
@@ -572,9 +630,22 @@ function refreshWidgets() {
 // MARK: Ampliação como na Dock do Mac: o ícone cresce e os vizinhos abrem espaço.
 
 const MAX = () => look().effect === "ampliar" ? 1.65 : look().effect === "crescer" ? 1.22 : 1;
-const REACH = () => look().size * 2.6;
+const REACH = () => (S.size || look().size) * 2.6;
+const spreadOf = size => Math.ceil((MAX() - 1) * (size * 2.6 + size) * .55) + 10;
+/// De lado, a altura da tela é o limite: os ícones encolhem até a barra caber.
+function fit() {
+  if (!side()) return;
+  const avail = (screen.availHeight || innerHeight) - 16;
+  for (let i = 0; i < 6 && S.size > 28; i++) {
+    const h = $("dock").offsetHeight + 2 * spreadOf(S.size);
+    if (h <= avail) break;
+    S.size = Math.max(28, Math.floor(S.size * avail / h));
+    document.documentElement.style.setProperty("--s", S.size + "px");
+  }
+}
 function measureRest() {
-  S.rest = [...$("row").children].map(el => ({ el, c: el.offsetLeft + el.offsetWidth / 2, w: el.offsetWidth,
+  const v = !!side();
+  S.rest = [...$("row").children].map(el => ({ el, c: v ? el.offsetTop + el.offsetHeight / 2 : el.offsetLeft + el.offsetWidth / 2, w: v ? el.offsetHeight : el.offsetWidth,
     k: el.classList.contains("it") && !el.classList.contains("fixed") && !el.classList.contains("dragging") ? (el.classList.contains("wide") ? .35 : 1) : 0 }));
 }
 function magnify(x) {
@@ -583,8 +654,9 @@ function magnify(x) {
   if (S.pop || S.drag != null) return;
   const max = MAX(), reach = REACH(), eff = look().effect;
   const row = $("row");
-  const left = row.firstElementChild ? row.firstElementChild.offsetLeft : 0;
-  const width = row.scrollWidth;
+  const v = !!side(), axis = v ? "translateY" : "translateX";
+  const left = row.firstElementChild ? (v ? row.firstElementChild.offsetTop : row.firstElementChild.offsetLeft) : 0;
+  const width = v ? row.scrollHeight : row.scrollWidth;
   let total = 0;
   const scales = S.rest.map(r => {
     let s = 1;
@@ -602,7 +674,7 @@ function magnify(x) {
     const [s, e] = scales[i];
     const shift = before + e / 2 - total * f;
     before += e;
-    r.el.style.transform = Math.abs(shift) > .05 || s > 1.001 ? `translateX(${shift.toFixed(2)}px) scale(${s.toFixed(4)})` : "";
+    r.el.style.transform = Math.abs(shift) > .05 || s > 1.001 ? `${axis}(${shift.toFixed(2)}px) scale(${s.toFixed(4)})` : "";
   });
   dock.style.setProperty("--l", (total * f).toFixed(2) + "px");
   dock.style.setProperty("--r", (total * (1 - f)).toFixed(2) + "px");
@@ -626,20 +698,33 @@ function showTip(el) {
   if (!el || !el.dataset.tip || S.pop || S.drag != null) { t.classList.remove("on"); return; }
   t.textContent = el.dataset.tip;
   const r = el.getBoundingClientRect();
-  const w = t.offsetWidth;
-  t.style.transform = `translate(${clamp(r.left + r.width / 2 - w / 2, 4, innerWidth - w - 4)}px, ${r.top - 34}px)`;
+  const w = t.offsetWidth, sd = side();
+  if (sd) {
+    const y = clamp(r.top + r.height / 2 - t.offsetHeight / 2, 4, innerHeight - t.offsetHeight - 4);
+    t.style.transform = `translate(${sd === "left" ? r.right + 10 : r.left - w - 10}px, ${y}px)`;
+  } else t.style.transform = `translate(${clamp(r.left + r.width / 2 - w / 2, 4, innerWidth - w - 4)}px, ${r.top - 34}px)`;
   t.classList.add("on");
 }
 
 /// Manda ao app o tamanho exato do que aparece: a janela vira só isso, com
 /// folga para os ícones ampliados e as dicas.
 function measure() {
-  const size = look().size;
+  const size = S.size || look().size;
   const head = Math.ceil(size * (MAX() - 1) + 46);
   const room = $("room");
-  room.style.height = (S.pop ? 6 : head) + "px";
-  const spread = Math.ceil((MAX() - 1) * (REACH() + size) * .55) + 10;
+  const spread = spreadOf(size);
   const dock = $("dock"), pop = $("pop");
+  if (side()) {
+    // De lado, a dica vai ao lado do ícone: a folga é para ela.
+    room.style.height = "";
+    room.style.width = (S.pop ? 0 : Math.ceil(size * (MAX() - 1) + size * .5 + 150)) + "px";
+    const h = Math.ceil(Math.max(dock.offsetHeight + 2 * spread, S.pop ? pop.firstElementChild.offsetHeight + 24 : 0, 220));
+    const key = Math.ceil($("stage").offsetWidth) + "," + h;
+    if (key !== S.lastSize) { S.lastSize = key; ipc("size:" + key); }
+    return;
+  }
+  room.style.width = "";
+  room.style.height = (S.pop ? 6 : head) + "px";
   const w = Math.ceil(Math.max(dock.offsetWidth + 2 * spread, S.pop ? pop.firstElementChild.offsetWidth + 24 : 0, 220));
   const h = Math.ceil($("stage").offsetHeight);
   const key = w + "," + h;
@@ -748,13 +833,14 @@ function showPop(html, anchor) {
   // Perto de quem abriu, sem sair da janela.
   if (anchor) {
     const dr = $("dock").getBoundingClientRect(), ar = anchor.getBoundingClientRect();
-    S.anchor = ar.left + ar.width / 2 - (dr.left + dr.width / 2);
+    S.anchor = side() ? ar.top + ar.height / 2 - (dr.top + dr.height / 2) : ar.left + ar.width / 2 - (dr.left + dr.width / 2);
   } else S.anchor = 0;
   panel.style.transform = "";
   measure();
   requestAnimationFrame(() => {
-    const room = (pop.offsetWidth - panel.offsetWidth) / 2;
-    panel.style.transform = `translateX(${clamp(S.anchor, -room, room).toFixed(0)}px)`;
+    const v = !!side();
+    const room = v ? (pop.offsetHeight - panel.offsetHeight) / 2 : (pop.offsetWidth - panel.offsetWidth) / 2;
+    panel.style.transform = `${v ? "translateY" : "translateX"}(${clamp(S.anchor, -room, room).toFixed(0)}px)`;
   });
   wirePanel(panel);
 }
@@ -800,6 +886,7 @@ function settingsPanel(tab = "aparencia") {
     body = `<h3>Tema</h3><div class="themes">${THEMES.map(([id, n]) => `<div class="th${lk.theme === id ? " on" : ""}" data-h="${on(() => { setLook({ theme: id }); showPop(settingsPanel(tab)); })}"><div class="mini"><div class="wall"></div><div class="mbar" data-theme="${id}" style="${miniBar(id)}"><i></i><i></i><i></i><i></i></div></div>${n}</div>`).join("")}</div>
       <h3>Barra</h3>
       <div class="setrow"><span>Tamanho</span><input type="range" min="36" max="80" value="${lk.size}" data-ev="input" data-h="${on((e) => { S.state.look.size = +e.target.value; render(); clearTimeout(S.sizeT); S.sizeT = setTimeout(() => ipc("look:" + JSON.stringify(S.state.look)), 300); })}"></div>
+      <div class="setrow"><span>Posição</span>${seg("position", [["baixo", "Embaixo"], ["esquerda", "À esquerda"], ["direita", "À direita"]])}</div>
       <div class="setrow"><span>Ao passar o mouse</span>${seg("effect", [["ampliar", "Ampliar"], ["crescer", "Crescer"], ["nada", "Nada"]])}</div>
       <div class="setrow"><span>Ao abrir um app</span>${seg("launch", [["pular", "Pular"], ["pulsar", "Pulsar"], ["nada", "Nada"]])}</div>
       <div class="setrow"><span>App aberto</span>${seg("indicator", [["ponto", "Ponto"], ["linha", "Linha"]])}</div>
@@ -1073,20 +1160,21 @@ async function loadMind() {
 function effects() {
   const fx = $("fx");
   const t = theme();
+  const v = !!side(), at = v ? "top" : "left";
   if (t === "natal") {
-    const w = $("dock").offsetWidth;
+    const w = v ? $("dock").offsetHeight : $("dock").offsetWidth;
     const colors = ["#ff3b30", "#ffd60a", "#30d158", "#0a84ff", "#ff9f0a"];
     const n = Math.max(6, Math.floor(w / 26));
     fx.innerHTML = `<div class="cap"></div>` + Array.from({ length: n }, (_, i) => {
       const c = colors[i % colors.length];
-      return `<i class="bulb" style="left:${((i + .5) / n * 100).toFixed(2)}%;background:${c};box-shadow:0 0 8px 2px ${c};animation-delay:${(i * .37 % 2.4).toFixed(2)}s"></i>`;
+      return `<i class="bulb" style="${at}:${((i + .5) / n * 100).toFixed(2)}%;background:${c};box-shadow:0 0 8px 2px ${c};animation-delay:${(i * .37 % 2.4).toFixed(2)}s"></i>`;
     }).join("");
   } else if (t === "halloween") {
-    const w = $("dock").offsetWidth;
+    const w = v ? $("dock").offsetHeight : $("dock").offsetWidth;
     const n = Math.max(5, Math.floor(w / 46));
     const bat = `<svg viewBox="0 0 44 20"><path d="M22 6c1-3 2-4 3-4l1 3c4-3 10-4 18-2-5 1-7 4-7 7-3-2-6-1-8 2-2-2-4-2-7-1-3-1-5-1-7 1-2-3-5-4-8-2 0-3-2-6-7-7 8-2 14-1 18 2l1-3c1 0 2 1 3 4z" fill="#140a1c"/></svg>`;
     fx.innerHTML = `<svg class="web" viewBox="0 0 40 40" fill="none" stroke="#e8dcff" stroke-width=".7"><path d="M0 0L40 40M0 0L40 14M0 0L14 40M0 0L26 40M0 0L40 26"/><path d="M8 0Q7 6 0 8M16 0Q14 13 0 16M25 0Q22 21 0 25M34 0Q30 30 0 34"/></svg>` +
-      Array.from({ length: n }, (_, i) => `<i class="pumpkin" style="left:${((i + .5) / n * 100).toFixed(2)}%;animation-delay:${(i * .53 % 3).toFixed(2)}s"></i>`).join("") +
+      Array.from({ length: n }, (_, i) => `<i class="pumpkin" style="${at}:${((i + .5) / n * 100).toFixed(2)}%;animation-delay:${(i * .53 % 3).toFixed(2)}s"></i>`).join("") +
       [0, 1, 2].map(i => `<div class="bat" style="--w:${w}px;top:${-28 - i * 14}px;animation-delay:-${i * 3.1}s;animation-duration:${9 + i * 2.5}s">${bat}</div>`).join("");
   } else fx.innerHTML = "";
   snow(t === "natal");
@@ -1139,7 +1227,7 @@ window.Dock = {
   picker(list) { S.installed = list; if ($("plist")) filterPicker($("search").value); },
   github(g) { S.github = g; refreshWidgets(); if ($("pop").querySelector(".panel h2") && $("pop").querySelector(".panel h2").textContent === "GitHub") showPop(githubPanel(), document.querySelector('[data-w="github"]')); },
   stack(list) { if (S.pop) showPop(stackPanel(list), document.querySelector('[data-w="downloads"]')); },
-  appear() { const d = $("dock"); d.style.animation = "none"; void d.offsetWidth; d.style.animation = "rise .26s cubic-bezier(.2,.9,.3,1)"; },
+  appear() { const d = $("dock"); d.style.animation = "none"; void d.offsetWidth; d.style.animation = (side() === "left" ? "rise-l" : side() === "right" ? "rise-r" : "rise") + " .26s cubic-bezier(.2,.9,.3,1)"; },
   tint(c) { document.documentElement.style.setProperty("--tint", c); },
   mind(m) { S.mind = m; render(); },
   open() { openPicker(); },
@@ -1148,20 +1236,21 @@ window.Dock = {
 };
 
 const st = document.createElement("style");
-st.textContent = "@keyframes rise { from { transform: translateY(46px); opacity: 0; } } @keyframes sec { to { transform: rotate(360deg); } }";
+st.textContent = "@keyframes rise { from { transform: translateY(46px); opacity: 0; } } @keyframes rise-l { from { transform: translateX(-46px); opacity: 0; } } @keyframes rise-r { from { transform: translateX(46px); opacity: 0; } } @keyframes sec { to { transform: rotate(360deg); } }";
 document.head.appendChild(st);
 
 const dockEl = $("dock");
 let frame = 0;
 dockEl.addEventListener("mousemove", e => {
   cancelAnimationFrame(frame);
+  S.my = e.clientY;
   frame = requestAnimationFrame(() => magnify(restX(e.clientX)));
 });
 /// O x do mouse no sistema da barra em repouso (sem as transformações).
 function restX(clientX) {
   const row = $("row");
   const r = row.getBoundingClientRect();
-  return clientX - r.left;
+  return side() ? S.my - r.top : clientX - r.left;
 }
 dockEl.addEventListener("mouseleave", () => { cancelAnimationFrame(frame); rest(); S.hover = null; $("tip").classList.remove("on"); });
 dockEl.addEventListener("mouseover", e => { const it = e.target.closest(".it"); if (it !== S.hover) { S.hover = it; showTip(it); } });

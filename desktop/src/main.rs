@@ -327,7 +327,34 @@ fn set_taskbar_visible(visible: bool) {
 /// página mede a barra e manda o tamanho exato: a janela nunca é maior que a
 /// barra (não rouba cliques) e fica centralizada em qualquer tela, até num
 /// ultrawide.
-fn place_dock(win: &Window, view: &WebView, area: (f64, f64, f64, f64), scale: f64, width: f64, height: f64) {
+/// Em que borda do monitor a Dock mora.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Edge {
+    Bottom,
+    Left,
+    Right,
+}
+
+fn edge_of(look: &serde_json::Value) -> Edge {
+    match look.get("position").and_then(|v| v.as_str()) {
+        Some("esquerda") => Edge::Left,
+        Some("direita") => Edge::Right,
+        _ => Edge::Bottom,
+    }
+}
+
+/// Onde a janela da Dock fica: centrada na borda escolhida da área útil.
+fn dock_origin(area: (f64, f64, f64, f64), pw: f64, ph: f64, edge: Edge) -> (i32, i32) {
+    let (x, y, w, h) = area;
+    let (px, py) = match edge {
+        Edge::Bottom => (x + (w - pw) / 2.0, y + h - ph),
+        Edge::Left => (x, y + (h - ph) / 2.0),
+        Edge::Right => (x + w - pw, y + (h - ph) / 2.0),
+    };
+    (px.round() as i32, py.round() as i32)
+}
+
+fn place_dock(win: &Window, view: &WebView, area: (f64, f64, f64, f64), scale: f64, width: f64, height: f64, edge: Edge) {
     win.set_inner_size(LogicalSize::new(width, height));
     // Redimensionar a janela faz o WebView2 voltar a pintar a área nova opaca
     // (cinza): sem reaplicar o fundo transparente, essa borda aparece de novo.
@@ -336,29 +363,34 @@ fn place_dock(win: &Window, view: &WebView, area: (f64, f64, f64, f64), scale: f
     // da própria página, então convertemos para física com a escala do
     // monitor ALVO antes de centralizar — `set_outer_position` lógica usa a
     // escala do monitor onde a janela está agora, que pode ser outro.
-    let (x, y, w, h) = area;
-    let (pw, ph) = (width * scale, height * scale);
-    let px = (x + (w - pw) / 2.0).round() as i32;
-    let py = (y + h - ph).round() as i32;
+    let (px, py) = dock_origin(area, width * scale, height * scale, edge);
     win.set_outer_position(PhysicalPosition::new(px, py));
 }
 
-/// Onde está o mouse em relação à Dock: (na borda de baixo, na faixa da Dock;
+/// Onde está o mouse em relação à Dock: (na borda dela, na faixa da Dock;
 /// sobre a Dock). Tudo em pixels físicos, do monitor dela.
-fn dock_pointer(win: &Window, monitor: &tao::monitor::MonitorHandle) -> Option<(bool, bool)> {
+fn dock_pointer(win: &Window, monitor: &tao::monitor::MonitorHandle, edge: Edge) -> Option<(bool, bool)> {
     let c = win.cursor_position().ok()?;
     let pos = win.outer_position().ok()?;
     let size = win.outer_size();
     let scale = monitor.scale_factor();
     let (mtop, mbottom) = (monitor.position().y as f64, (monitor.position().y + monitor.size().height as i32) as f64);
+    let (mleft, mright) = (monitor.position().x as f64, (monitor.position().x + monitor.size().width as i32) as f64);
     let margin = 24.0 * scale;
     let (x0, x1) = (pos.x as f64 - margin, pos.x as f64 + size.width as f64 + margin);
-    let over = c.x >= x0 && c.x <= x1 && c.y >= pos.y as f64 - margin && c.y <= pos.y as f64 + size.height as f64 + margin;
-    // Encostar embaixo, mais ou menos sob a Dock, faz ela aparecer. A faixa do
-    // fundo é estreita: com outro monitor colado embaixo, o cursor continua
-    // descendo nele, e sem limite de cima isso também contaria como "no fundo".
-    let edge = c.y >= mbottom - 3.0 && c.y <= mbottom + 8.0 && c.y > mtop && c.x >= x0 - 120.0 * scale && c.x <= x1 + 120.0 * scale;
-    Some((edge, over))
+    let (y0, y1) = (pos.y as f64 - margin, pos.y as f64 + size.height as f64 + margin);
+    let over = c.x >= x0 && c.x <= x1 && c.y >= y0 && c.y <= y1;
+    // Encostar na borda, mais ou menos junto da Dock, faz ela aparecer. A faixa
+    // é estreita: com outro monitor colado ali, o cursor continua andando nele,
+    // e sem o outro limite isso também contaria como "na borda".
+    let reach = 120.0 * scale;
+    let (along_x, along_y) = (c.x >= x0 - reach && c.x <= x1 + reach, c.y >= y0 - reach && c.y <= y1 + reach);
+    let at = match edge {
+        Edge::Bottom => c.y >= mbottom - 3.0 && c.y <= mbottom + 8.0 && c.y > mtop && along_x,
+        Edge::Left => c.x <= mleft + 3.0 && c.x >= mleft - 8.0 && c.x < mright && along_y,
+        Edge::Right => c.x >= mright - 3.0 && c.x <= mright + 8.0 && c.x > mleft && along_y,
+    };
+    Some((at, over))
 }
 
 /// O estado que a página da Dock desenha.
@@ -524,7 +556,7 @@ fn main() {
             let p = proxy.clone();
             let view: WebView = WebViewBuilder::new()
                 .with_transparent(true)
-                .with_initialization_script(&mode.script())
+                .with_initialization_script(mode.script())
                 .with_url(format!("{}/ui/dock.html", mode.base()))
                 .with_ipc_handler(move |req| {
                     let _ = p.send_event(UserEvent::Dock(i, req.body().clone()));
@@ -634,7 +666,7 @@ fn main() {
                     let area = monitor_area(&d.monitor);
                     if area != d.area {
                         d.area = area;
-                        place_dock(&d.win, &d.view, d.area, d.monitor.scale_factor(), d.size.0, d.size.1);
+                        place_dock(&d.win, &d.view, d.area, d.monitor.scale_factor(), d.size.0, d.size.1, edge_of(&dock_data.look));
                     }
                 }
                 if watching {
@@ -642,7 +674,7 @@ fn main() {
                     let peeking = dock_peek_until.is_some_and(|t| now < t);
                     for d in &mut docks {
                         let picker = d.popped;
-                        if let Some((at_edge, over)) = dock_pointer(&d.win, &d.monitor) {
+                        if let Some((at_edge, over)) = dock_pointer(&d.win, &d.monitor, edge_of(&dock_data.look)) {
                             if over {
                                 d.seen = now;
                             }
@@ -652,7 +684,7 @@ fn main() {
                             if d.hidden && (at_edge || over) {
                                 d.hidden = false;
                                 d.seen = now;
-                                place_dock(&d.win, &d.view, d.area, d.monitor.scale_factor(), d.size.0, d.size.1);
+                                place_dock(&d.win, &d.view, d.area, d.monitor.scale_factor(), d.size.0, d.size.1, edge_of(&dock_data.look));
                                 show_dock_win(d);
                                 let _ = d.view.evaluate_script("Dock.appear()");
                             }
@@ -680,7 +712,7 @@ fn main() {
                             d.seen = Instant::now();
                             if d.hidden {
                                 d.hidden = false;
-                                place_dock(&d.win, &d.view, d.area, d.monitor.scale_factor(), d.size.0, d.size.1);
+                                place_dock(&d.win, &d.view, d.area, d.monitor.scale_factor(), d.size.0, d.size.1, edge_of(&dock_data.look));
                                 show_dock_win(d);
                                 let _ = d.view.evaluate_script("Dock.appear()");
                             }
@@ -698,7 +730,7 @@ fn main() {
                 // Resolução ou escala mudaram: volta a Dock daquele monitor para o centro.
                 if let Some(d) = docks.iter_mut().find(|d| d.win.id() == window_id) {
                     d.area = monitor_area(&d.monitor);
-                    place_dock(&d.win, &d.view, d.area, d.monitor.scale_factor(), d.size.0, d.size.1);
+                    place_dock(&d.win, &d.view, d.area, d.monitor.scale_factor(), d.size.0, d.size.1, edge_of(&dock_data.look));
                 }
             }
             Event::WindowEvent { window_id, event: WindowEvent::CloseRequested, .. } => {
@@ -784,8 +816,14 @@ fn main() {
                     "look" => {
                         let look = serde_json::from_str::<serde_json::Value>(arg).ok().filter(|v| dock::valid_look(v) && *v != dock_data.look);
                         if let Some(v) = look {
+                            let moved = edge_of(&v) != edge_of(&dock_data.look);
                             dock_data.look = v;
                             dock_data.save(&data_dir());
+                            if moved {
+                                for d in &docks {
+                                    place_dock(&d.win, &d.view, d.area, d.monitor.scale_factor(), d.size.0, d.size.1, edge_of(&dock_data.look));
+                                }
+                            }
                             // As Docks dos outros monitores acompanham.
                             let state = dock_state(&dock_data);
                             for (_, d) in docks.iter().enumerate().filter(|(j, _)| *j != i) {
@@ -862,8 +900,8 @@ fn main() {
                         let mut it = arg.split(',').filter_map(|v| v.parse::<f64>().ok());
                         if let (Some(w), Some(h)) = (it.next(), it.next()) {
                             if let Some(d) = docks.get_mut(i) {
-                                d.size = (w.clamp(120.0, 4000.0), h.clamp(60.0, 900.0));
-                                place_dock(&d.win, &d.view, d.area, d.monitor.scale_factor(), d.size.0, d.size.1);
+                                d.size = (w.clamp(60.0, 4000.0), h.clamp(60.0, 4000.0));
+                                place_dock(&d.win, &d.view, d.area, d.monitor.scale_factor(), d.size.0, d.size.1, edge_of(&dock_data.look));
                                 if !d.shown {
                                     d.shown = true;
                                     d.seen = Instant::now();
@@ -959,7 +997,7 @@ fn main() {
                         d.hidden = false;
                         d.win.set_visible(dock_data.visible);
                         if dock_data.visible {
-                            place_dock(&d.win, &d.view, d.area, d.monitor.scale_factor(), d.size.0, d.size.1);
+                            place_dock(&d.win, &d.view, d.area, d.monitor.scale_factor(), d.size.0, d.size.1, edge_of(&dock_data.look));
                             #[cfg(windows)]
                             square_corners(&d.win);
                         }
@@ -1020,4 +1058,27 @@ fn settings_tint(token: &str) -> Option<String> {
     let body = out.split_once("\r\n\r\n")?.1;
     let v: serde_json::Value = serde_json::from_str(body).ok()?;
     v["body_color"].as_str().map(String::from)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dock_em_cada_borda() {
+        let area = (0.0, 0.0, 1920.0, 1040.0);
+        assert_eq!(dock_origin(area, 800.0, 150.0, Edge::Bottom), (560, 890));
+        assert_eq!(dock_origin(area, 200.0, 900.0, Edge::Left), (0, 70));
+        assert_eq!(dock_origin(area, 200.0, 900.0, Edge::Right), (1720, 70));
+        // Segundo monitor à direita, com a barra de tarefas em cima.
+        assert_eq!(dock_origin((1920.0, 40.0, 1280.0, 984.0), 200.0, 600.0, Edge::Right), (3000, 232));
+    }
+
+    #[test]
+    fn borda_pelo_visual() {
+        assert_eq!(edge_of(&serde_json::json!({"position": "esquerda"})), Edge::Left);
+        assert_eq!(edge_of(&serde_json::json!({"position": "direita"})), Edge::Right);
+        assert_eq!(edge_of(&serde_json::json!({"position": "baixo"})), Edge::Bottom);
+        assert_eq!(edge_of(&serde_json::json!({})), Edge::Bottom);
+    }
 }
