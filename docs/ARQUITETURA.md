@@ -56,6 +56,9 @@ O que segura esses números:
   executável de cada processo com janela fica guardado.
 - O widget de mídia confere a sessão a cada 1,5 s tocando e a cada 5 s parado, e só monta o JSON com a capa
   quando algo muda.
+- A conversa só existe enquanto é usada: nasce ao abrir e, em casa, some um minuto depois de fechada (o
+  histórico volta do núcleo). São cerca de 230 MB a menos (a página e o processo de rede dela) enquanto
+  ninguém conversa. Longe de casa ela nasce com o app, porque as respostas só existem na página.
 
 ## Escolha de modelo
 

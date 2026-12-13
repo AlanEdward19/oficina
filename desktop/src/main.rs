@@ -585,12 +585,10 @@ fn main() {
     square_corners(&pet);
     place_pet(&pet);
 
-    let chat = WindowBuilder::new()
-        .with_title("Faísca")
-        .with_visible(false)
-        .with_inner_size(LogicalSize::new(440.0, 640.0))
-        .build(&event_loop)
-        .expect("janela da conversa");
+    // A conversa só existe enquanto é usada: nasce ao abrir e, em casa, some
+    // um minuto depois de fechada (o histórico volta do núcleo ao abrir de novo).
+    let mut chat: Option<(Window, WebView)> = None;
+    let mut chat_closed: Option<Instant> = None;
 
     let p = proxy.clone();
     let pet_view: WebView = WebViewBuilder::new()
@@ -602,11 +600,6 @@ fn main() {
         })
         .attach(&pet)
         .expect("pet");
-    let chat_view: WebView = WebViewBuilder::new()
-        .with_initialization_script(&mode.script())
-        .with_url(format!("{}/ui/chat.html", mode.base()))
-        .attach(&chat)
-        .expect("conversa");
 
     // A Dock, como no Mac: ambientes, apps fixados e a casinha da Faísca. Uma
     // por monitor, cada uma substituindo a barra de tarefas do seu monitor.
@@ -745,11 +738,22 @@ fn main() {
     let mut tray: Option<TrayIcon> = None;
     let mut menu = Some(menu);
 
-    let show_chat = |chat: &Window, view: &WebView| {
-        chat.set_visible(true);
-        chat.set_focus();
-        let _ = view.evaluate_script("Oficina.focus()");
+    let chat_script = mode.script();
+    let chat_url = format!("{}/ui/chat.html", mode.base());
+    // Cria a conversa se ainda não existe; `show` a traz para a frente.
+    let open_chat = move |chat: &mut Option<(Window, WebView)>, target: &tao::event_loop::EventLoopWindowTarget<UserEvent>, show: bool| {
+        if chat.is_none() {
+            let Ok(win) = WindowBuilder::new().with_title("Faísca").with_visible(false).with_inner_size(LogicalSize::new(440.0, 640.0)).build(target) else { return };
+            let Ok(view) = WebViewBuilder::new().with_initialization_script(&chat_script).with_url(&chat_url).attach(&win) else { return };
+            *chat = Some((win, view));
+        }
+        if let (true, Some((win, view))) = (show, chat.as_ref()) {
+            win.set_visible(true);
+            win.set_focus();
+            let _ = view.evaluate_script("Oficina.focus()");
+        }
     };
+    let home_mode = matches!(mode, Mode::Home { .. });
 
     // Reaplica a borda/cantos ao mostrar (o Windows reseta isso quando uma
     // janela escondida fica visível) e reposiciona no centro do monitor dela.
@@ -773,7 +777,7 @@ fn main() {
     };
 
     let mut pointer_near = false;
-    event_loop.run(move |event, _, flow| {
+    event_loop.run(move |event, target, flow| {
         // Com auto-ocultar, olha o mouse a cada 120 ms quando ele está perto da borda
         // e a cada 400 ms longe dela; sem auto-ocultar, só confere a área dos
         // monitores a cada 3 s (resolução ou barra de tarefas mudaram).
@@ -785,6 +789,8 @@ fn main() {
                 _ => Duration::from_secs(3),
             };
         let next = peek_hide.map_or(next, |t| t.min(next));
+        let chat_gone = chat_closed.map(|t| t + Duration::from_secs(60));
+        let next = chat_gone.map_or(next, |t| t.min(next));
         *flow = ControlFlow::WaitUntil(tray_until.map_or(next, |t| t.min(next)));
         match event {
             Event::NewEvents(StartCause::ResumeTimeReached { .. }) => {
@@ -797,6 +803,12 @@ fn main() {
                         if dock_data.visible {
                             set_taskbar_visible(false);
                         }
+                    }
+                }
+                if chat_gone.is_some_and(|t| Instant::now() >= t) {
+                    chat_closed = None;
+                    if home_mode && chat.as_ref().is_some_and(|(w, _)| !w.is_visible()) {
+                        chat = None;
                     }
                 }
                 if peek_hide.is_some_and(|t| Instant::now() >= t) {
@@ -843,10 +855,12 @@ fn main() {
             }
             Event::UserEvent(UserEvent::Hotkey(id)) => {
                 if id == chat_key.id() {
-                    if chat.is_visible() {
-                        chat.set_visible(false);
-                    } else {
-                        show_chat(&chat, &chat_view);
+                    match &chat {
+                        Some((w, _)) if w.is_visible() => {
+                            w.set_visible(false);
+                            chat_closed = Some(Instant::now());
+                        }
+                        _ => open_chat(&mut chat, target, true),
                     }
                 } else if let Some(i) = hotkey_env.get(&id).copied() {
                     let _ = proxy.send_event(UserEvent::Dock(0, format!("switch:{i}")));
@@ -866,6 +880,10 @@ fn main() {
                 }
             }
             Event::NewEvents(StartCause::Init) => {
+                // Longe de casa, as respostas chegam a qualquer hora e só existem na página.
+                if !home_mode {
+                    open_chat(&mut chat, target, false);
+                }
                 // A bandeja nasce com o laço de eventos rodando.
                 tray = menu.take().and_then(|m| {
                     TrayIconBuilder::new().with_menu(Box::new(m)).with_tooltip("Faísca").with_icon(tray_icon_image()).build().ok()
@@ -903,12 +921,13 @@ fn main() {
             }
             Event::WindowEvent { window_id, event: WindowEvent::CloseRequested, .. } => {
                 // Fechar a conversa só esconde; a Faísca continua aqui.
-                if window_id == chat.id() {
-                    chat.set_visible(false);
+                if let Some((w, _)) = chat.as_ref().filter(|(w, _)| w.id() == window_id) {
+                    w.set_visible(false);
+                    chat_closed = Some(Instant::now());
                 }
             }
             Event::UserEvent(UserEvent::Pet(msg)) => match msg.as_str() {
-                "chat" | "listen" => show_chat(&chat, &chat_view),
+                "chat" | "listen" => open_chat(&mut chat, target, true),
                 "drag" => {
                     let _ = pet.drag_window();
                 }
@@ -918,7 +937,11 @@ fn main() {
                     // Esquecida no Mac: procura de novo na próxima vez que abrir.
                 }
                 m if m.starts_with("relay:") => {
-                    let _ = chat_view.evaluate_script(&format!("Oficina.receive({})", &m[6..]));
+                    // Longe de casa a resposta só existe na página: cria a conversa (escondida) para guardá-la.
+                    open_chat(&mut chat, target, false);
+                    if let Some((_, v)) = &chat {
+                        let _ = v.evaluate_script(&format!("Oficina.receive({})", &m[6..]));
+                    }
                 }
                 _ => {}
             },
@@ -1178,7 +1201,7 @@ fn main() {
                             let _ = p.send_event(UserEvent::DockApps(i, list));
                         });
                     }
-                    "faisca" => show_chat(&chat, &chat_view),
+                    "faisca" => open_chat(&mut chat, target, true),
                     _ => {}
                 }
                 if changed {
@@ -1258,7 +1281,7 @@ fn main() {
                     set_taskbar_visible(!dock_data.visible);
                     dock_data.save(&data_dir());
                 } else if id == *talk.id() {
-                    show_chat(&chat, &chat_view);
+                    open_chat(&mut chat, target, true);
                 } else if id == *call.id() {
                     if let Mode::Body { host, port, token, .. } = &mode {
                         let (host, port, token) = (host.clone(), *port, token.clone());
