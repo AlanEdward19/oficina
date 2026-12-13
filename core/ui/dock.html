@@ -152,6 +152,12 @@
   .zones .face span { display: flex; justify-content: space-between; gap: 4px; white-space: nowrap; }
   .zones .face b { font-weight: 650; }
   .zones .face em { font-style: normal; opacity: .62; overflow: hidden; text-overflow: ellipsis; }
+  .kbd .face { display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1; }
+  .kbd .face b { font-size: calc(var(--s) * .3); font-weight: 750; letter-spacing: .02em; }
+  .kbd .face small { font-size: calc(var(--s) * .14); font-weight: 650; opacity: .6; margin-top: 2px; }
+  .contrib .face { display: flex; align-items: center; justify-content: center; }
+  .contrib .face svg { width: 86%; height: 72%; }
+  .heat { display: block; width: 100%; height: auto; margin: 6px 0 4px; }
   .netw .face span + span i { color: #0a84ff; }
   .cnt .face { display: flex; flex-direction: column; background: #fff; color: #111; }
   .cnt .mon { width: 100%; text-align: center; background: var(--tint); color: #fff; font-size: calc(var(--s) * .15); font-weight: 700; padding: 2px 3px 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -432,6 +438,8 @@ window.__dockBooted = true;
 
 const ipc = m => window.ipc && window.ipc.postMessage(m);
 const C = window.OFICINA || { mode: "casa", token: "" };
+/// No Windows (WebView2) alguns atalhos do próprio sistema valem; no Linux não.
+const WIN = /Windows/.test(navigator.userAgent);
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -454,7 +462,7 @@ const WIDGETS = [
   ["lembretes", "Lembretes", ""], ["conversor", "Conversor", ""], ["bandeja", "Bandeja do Windows", ""], ["clipboard", "Área de transferência", ""], ["emoji", "Emojis", ""],
   ["agenda", "Agenda", ""], ["temporizador", "Temporizador", ""], ["contagem", "Contagem regressiva", ""], ["rede", "Rede", ""],
   ["captura", "Captura de tela", ""], ["favoritos", "Favoritos", ""], ["colecao", "Coleção de apps", ""],
-  ["codex", "Uso do Codex", ""], ["opencode", "Uso do OpenCode", ""], ["cronometro", "Cronômetro", ""], ["mundial", "Relógio mundial", "largo"], ["progresso", "Progresso do tempo", ""],
+  ["codex", "Uso do Codex", ""], ["opencode", "Uso do OpenCode", ""], ["cronometro", "Cronômetro", ""], ["mundial", "Relógio mundial", "largo"], ["progresso", "Progresso do tempo", ""], ["layout", "Layout do teclado", ""], ["contribuicoes", "Contribuições no GitHub", "largo"],
   ["downloads", "Downloads", ""], ["lixeira", "Lixeira", ""],
 ];
 const ENV_COLORS = ["#0a84ff", "#ff375f", "#ff9f0a", "#30d158", "#bf5af2", "#8e8e93"];
@@ -739,11 +747,35 @@ function widget(id) {
       const pr = progress(d);
       return { cls: "ring", tip: `Dia ${pr.dia}% · semana ${pr.semana}% · mês ${pr.mes}% · ano ${pr.ano}%`, html: ring([[pr.dia / 100, "#bf5af2"], [pr.ano / 100, "#5e5ce6"]], pr.dia + "%", "dia") };
     }
+    case "layout": {
+      const k = L.kbd, [lang, region] = (k || "").split("-");
+      return { cls: "kbd", tip: k ? `Layout do teclado: ${k}${WIN ? " · clique para trocar (Win+Espaço)" : ""}` : "Layout do teclado: lendo…",
+        html: k ? `<b>${esc(lang.toUpperCase())}</b>${region ? `<small>${esc(region)}</small>` : ""}` : `<svg viewBox="0 0 24 24" width="54%" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><rect x="3" y="6" width="18" height="12" rx="2.5"/><path d="M7 10h0M10 10h0M13 10h0M16 10h0M7 14h10"/></svg>` };
+    }
+    case "contribuicoes": {
+      const c = S.github && S.github.ok && S.github.contrib;
+      const tip = !S.github ? "Contribuições no GitHub: carregando…" : !S.github.ok ? "GitHub: " + S.github.reason : !c ? "Contribuições: o gh não deixou ler" : `${c.total} contribuições no último ano · ${streak(c.days)} dias seguidos`;
+      return { cls: "contrib wide", tip, html: heat(c ? c.days : [], 17) };
+    }
     case "lixeira":
       return { cls: "trash", tip: L.trash ? `Lixeira · ${L.trash} ${L.trash === 1 ? "item" : "itens"}` : "Lixeira", html: trashSvg(L.trash > 0) };
   }
   return null;
 }
+/// Gráfico de contribuições: as últimas `weeks` semanas, domingo em cima.
+function heat(days, weeks) {
+  const cols = Math.ceil(days.length / 7), from = Math.max(0, cols - weeks), max = Math.max(1, ...days);
+  // Um verde só, mais forte com mais contribuições: vale para tema claro e escuro.
+  const op = n => [.38, .58, .8, 1][Math.min(3, Math.floor((n / max) * 4 - 1e-9))];
+  let cells = "";
+  for (let c = 0; c < weeks; c++) for (let r = 0; r < 7; r++) {
+    const n = days[(from + c) * 7 + r], none = n === undefined;
+    cells += `<rect x="${c * 12}" y="${r * 12}" width="10" height="10" rx="2.2" fill="${n ? "#2fbf55" : "currentColor"}" fill-opacity="${none ? .05 : n ? op(n) : .13}"/>`;
+  }
+  return `<svg viewBox="0 0 ${weeks * 12 - 2} 82" class="heatsvg">${cells}</svg>`;
+}
+/// Dias seguidos com contribuição até hoje (ontem vale, se hoje ainda está vazio).
+function streak(days) { let i = days.length - 1, n = 0; if (i >= 0 && !days[i]) i--; while (i >= 0 && days[i]) { n++; i--; } return n; }
 /// Dólares em texto curto: $0,42 ou $12.
 const usd = v => "$" + (v >= 10 ? Math.round(v) : v.toFixed(2).replace(".", ","));
 /// Cronômetro: guardado na página, para sobreviver a um recarregar.
@@ -1095,6 +1127,8 @@ function widgetClick(id, el) {
     case "cronometro": return showPop(watchPanel(), el);
     case "mundial": return showPop(zonesPanel(), el);
     case "progresso": return showPop(progressPanel(), el);
+    case "layout": if (WIN) ipc("key:kbd"); return;
+    case "contribuicoes": if (!S.github) loadGithub(); return showPop(contribPanel(), el);
   }
 }
 
@@ -1129,7 +1163,7 @@ function context(el) {
         ...[200, 250, 350, 500].map(g => [`Copo de ${g} ml${a.glass === g ? " ✓" : ""}`, () => setLook({ water: { ...a, glass: g } })]));
     }
     if (id === "cor") items.push(["Cores recentes…", () => showPop(colorsPanel(), el)]);
-    if (id === "github") items.push(["Atualizar", () => loadGithub()]);
+    if (id === "github" || id === "contribuicoes") items.push(["Atualizar", () => loadGithub()]);
     if (id === "temporizador") items.push(...[1, 3, 5, 10].map(m => [`${m} min`, () => startTimer(m)]), ...(S.timer ? [["Parar", () => { S.timer = null; refreshWidgets(); }]] : []));
     if (id === "colecao") items.push(["Escolher apps…", () => { if (!S.installed.length) ipc("picker"); showPop(collectionEdit(), el); }]);
     if (el.dataset.stack) items.push(["Desfazer a pilha", () => setLook({ widgets: look().widgets.flatMap(w => Array.isArray(w) && w.join("+") === el.dataset.stack ? w : [w]) })]);
@@ -1469,7 +1503,7 @@ function colorsPanel() {
     <div class="foot">${cs.length ? `<button data-h="${on(() => { setLook({ colors: [] }); closePop(); })}">Limpar</button>` : "<span></span>"}${window.EyeDropper ? `<button class="solid" data-h="${on(() => { closePop(); pickColor(); })}">Pegar cor</button>` : `<span class="muted">Conta-gotas indisponível aqui.</span>`}</div></div>`;
 }
 function loadGithub() {
-  if (!allWidgets().includes("github")) return;
+  if (!allWidgets().some(w => w === "github" || w === "contribuicoes")) return;
   ipc("github");
 }
 function githubPanel() {
@@ -1478,6 +1512,16 @@ function githubPanel() {
   if (!g.ok) return `<div class="panel" style="width:360px"><h2>GitHub</h2><p class="muted">${esc(g.reason)}</p></div>`;
   const list = (title, items) => `<h3>${title}</h3>${items.length ? items.slice(0, 6).map(p => `<div class="rowpick" data-h="${on(() => { ipc("file:" + p.url); closePop(); })}"><span class="prt">${esc(p.title)}</span><span class="muted">${esc(p.repo)}</span></div>`).join("") : `<p class="muted">Nada.</p>`}`;
   return `<div class="panel" style="width:420px"><h2>GitHub</h2>${list("Esperando sua revisão", g.review)}${list("Seus PRs abertos", g.mine)}</div>`;
+}
+function contribPanel() {
+  const g = S.github, c = g && g.ok && g.contrib;
+  if (!c) return `<div class="panel" style="width:360px"><h2>Contribuições</h2><p class="muted">${!g ? "Carregando…" : !g.ok ? esc(g.reason) : "O gh não deixou ler o gráfico. Rode gh auth login de novo."}</p></div>`;
+  const week = c.days.slice(-7).reduce((a, b) => a + b, 0), best = Math.max(0, ...c.days);
+  return `<div class="panel" style="width:520px"><h2>Contribuições no GitHub</h2><div class="heat">${heat(c.days, 40)}</div>
+    <div class="setrow"><span>No último ano</span><b class="num">${c.total}</b></div>
+    <div class="setrow"><span>Nos últimos 7 dias</span><b class="num">${week}</b></div>
+    <div class="setrow"><span>Dias seguidos</span><b class="num">${streak(c.days)}</b></div>
+    <div class="setrow"><span>Melhor dia</span><b class="num">${best}</b></div></div>`;
 }
 function removeWidget(id) {
   setLook({ widgets: look().widgets.map(w => Array.isArray(w) ? (w.filter(x => x !== id).length > 1 ? w.filter(x => x !== id) : w.filter(x => x !== id)[0]) : w).filter(w => w && w !== id) });

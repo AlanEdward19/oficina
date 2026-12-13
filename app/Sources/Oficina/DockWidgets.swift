@@ -188,7 +188,7 @@ enum DockTheme: String, CaseIterable, Identifiable {
 enum DockWidget: String, CaseIterable, Identifiable {
     case claude, relogio, analogico, clima, agenda, lembretes, tarefas, nota, sistema, bateria, foco, agua, github, contagotas, transferencia, emojis, midia, conversor
     case temporizador, contagem, rede, captura, favoritos, colecao, airdrop, prateleira, teclado, ventoinhas
-    case codex, opencode, cronometro, mundial, progresso
+    case codex, opencode, cronometro, mundial, progresso, layout, contribuicoes
     case downloads, lixeira
 
     var id: String { rawValue }
@@ -230,10 +230,12 @@ enum DockWidget: String, CaseIterable, Identifiable {
         case .cronometro: return tr("Cronômetro")
         case .mundial: return tr("Relógio mundial")
         case .progresso: return tr("Progresso do tempo")
+        case .layout: return tr("Layout do teclado")
+        case .contribuicoes: return tr("Contribuições no GitHub")
         }
     }
 
-    var wide: Bool { self == .relogio || self == .clima || self == .midia || self == .mundial }
+    var wide: Bool { self == .relogio || self == .clima || self == .midia || self == .mundial || self == .contribuicoes }
 }
 
 struct DockTask: Codable, Equatable, Identifiable {
@@ -428,6 +430,11 @@ final class DockFeeds: ObservableObject {
     @Published private(set) var net: DockNet?
     /// Rotações por minuto de cada ventoinha (vazio: o Mac não tem, ou não deixou ler).
     @Published private(set) var fans: [Int]?
+    /// Calendário de contribuições do GitHub (o gráfico verde do perfil).
+    @Published private(set) var contrib: DockContrib?
+    /// Fonte de entrada (layout do teclado) em uso.
+    @Published private(set) var inputSource: DockInputSource?
+    private var inputObserver: NSObjectProtocol?
     var lastNet: (rx: UInt64, tx: UInt64, at: Date)?
 
     var newDownloads: Int {
@@ -479,6 +486,7 @@ final class DockFeeds: ObservableObject {
             mediaObservers = []
             nowPlaying = nil
         }
+        if !want.contains(.layout), let o = inputObserver { DistributedNotificationCenter.default().removeObserver(o); inputObserver = nil; inputSource = nil }
         if !want.contains(.rede) || !visible { lastNet = nil }
         guard visible else { return }
         if want.contains(.sistema) { every(.sistema, 5) { $0.measureSystem() } }
@@ -498,6 +506,14 @@ final class DockFeeds: ObservableObject {
             }
         }
         if want.contains(.github) { every(.github, 600) { $0.loadGithub() } }
+        if want.contains(.contribuicoes) { every(.contribuicoes, 1800) { $0.loadContrib() } }
+        // O layout chega pelo aviso do próprio sistema quando muda.
+        if want.contains(.layout), inputObserver == nil {
+            inputSource = dockInputSource()
+            inputObserver = DistributedNotificationCenter.default().addObserver(forName: .init("com.apple.Carbon.TISNotifySelectedKeyboardInputSourceChanged"), object: nil, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated { self?.inputSource = dockInputSource() }
+            }
+        }
         if want.contains(.downloads), downloadsWatch == nil {
             downloadsWatch = watch(Self.downloadsDir) { $0.loadDownloads() }
             loadDownloads()
@@ -670,6 +686,14 @@ final class DockFeeds: ObservableObject {
                 self.githubProblem = nil
                 self.prs = Self.parsePRs(review, review: true) + Self.parsePRs(mine, review: false)
             }
+        }
+    }
+
+    func loadContrib() {
+        Task.detached { [weak self] in
+            let data = Self.gh(["api", "graphql", "-f", "query={viewer{contributionsCollection{contributionCalendar{totalContributions weeks{contributionDays{contributionCount date}}}}}}"])
+            let parsed = data.flatMap(DockContrib.parse)
+            await MainActor.run { self?.contrib = parsed }
         }
     }
 
@@ -942,6 +966,8 @@ struct DockWidgetsRow: View {
         case .cronometro: cronoTile
         case .mundial: zonesTile
         case .progresso: progressTile
+        case .layout: layoutTile
+        case .contribuicoes: contribTile
         }
     }
 
@@ -1425,7 +1451,7 @@ struct DockWidgetsRow: View {
             return (n.playing ? tr("Tocando") : tr("Pausado")) + ": " + n.title + (n.artist.isEmpty ? "" : " — " + n.artist)
         case .conversor: return tr("Conversor: medidas, peso, temperatura, dados e fusos")
         case .temporizador, .contagem, .rede, .captura, .favoritos, .colecao, .airdrop, .prateleira, .teclado, .ventoinhas: return moreHelp(w)
-        case .codex, .opencode, .cronometro, .mundial, .progresso: return agentsHelp(w)
+        case .codex, .opencode, .cronometro, .mundial, .progresso, .layout, .contribuicoes: return agentsHelp(w)
         default: return w.title
         }
     }

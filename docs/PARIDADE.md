@@ -218,8 +218,8 @@ o Linux num Xvfb, sem placa de vídeo), tira prints e mede CPU e memória parada
 | Cronômetro | ✅ começar, pausar, voltas e zerar; sobrevive a fechar o app; só atualiza a cada segundo enquanto corre |
 | Relógio mundial | ✅ até 4 cidades, as duas primeiras na Dock |
 | Progresso do tempo | ✅ dia, semana, mês e ano |
-| Layout do teclado | ⬜ |
-| Gráfico de contribuições do GitHub | ⬜ |
+| Layout do teclado | ✅ idioma do layout da janela da frente (Windows) ou do X/GNOME (Linux); no Windows o clique troca (Win+Espaço). Só lê com o widget na Dock |
+| Gráfico de contribuições do GitHub | ✅ últimas 17 semanas na Dock e 40 no painel, com total do ano, últimos 7 dias, dias seguidos e melhor dia; pelo `gh` já logado |
 
 ### Dock do Mac
 
@@ -231,9 +231,10 @@ Feita em SwiftUI (`Dock.swift` e `DockWidgets.swift`), sem página web, para gas
 | Barra cabe na tela | ✅ ícones encolhem até 16 pt e voltam ao tamanho dos Ajustes |
 | Temas | ✅ Vidro escuro e claro, Grafite, Faísca, Neon, Papel, Canarinho, Meia-noite, Cristal, Foguete, Natal, Noite de neve, Bengala doce, Halloween, Noite assombrada e Doces; tema próprio por estação; tema da época liga sozinho |
 | Pacotes de ícones | ✅ a mesma pasta do Windows (`Application Support/Oficina/icones`) |
-| Widgets | ✅ 35: uso do Claude, do Codex e do OpenCode, cronômetro, relógio mundial, progresso do tempo, relógio digital e analógico, clima, agenda, lembretes, tarefas, nota, sistema, bateria, foco, água, GitHub, conta-gotas, área de transferência, emojis, música, conversor, temporizador, contagem regressiva, rede, captura de tela, favoritos, coleção de apps, AirDrop, prateleira, travar o teclado, ventoinhas, Downloads e Lixeira. Botão direito troca tema e widgets |
+| Widgets | ✅ 37: uso do Claude, do Codex e do OpenCode, cronômetro, relógio mundial, progresso do tempo, layout do teclado, contribuições no GitHub, relógio digital e analógico, clima, agenda, lembretes, tarefas, nota, sistema, bateria, foco, água, GitHub, conta-gotas, área de transferência, emojis, música, conversor, temporizador, contagem regressiva, rede, captura de tela, favoritos, coleção de apps, AirDrop, prateleira, travar o teclado, ventoinhas, Downloads e Lixeira. Botão direito troca tema e widgets |
 | Pilha de widgets, conversor, música | ✅ a roda do mouse troca o widget da pilha; música do app Música e do Spotify, pelo aviso do próprio player |
-| Temporizador, contagem, rede, captura, favoritos, coleção, Codex, OpenCode, cronômetro, relógio mundial, progresso do tempo | ✅ os mesmos do Windows; os painéis viram menus |
+| Temporizador, contagem, rede, captura, favoritos, coleção, Codex, OpenCode, cronômetro, relógio mundial, progresso do tempo, contribuições no GitHub | ✅ os mesmos do Windows; os painéis viram menus |
+| Layout do teclado | ✅ a fonte de entrada do macOS, pelo aviso do próprio sistema quando muda; o clique lista os layouts ligados para trocar |
 | AirDrop e Prateleira | ✅ solte arquivos no AirDrop para mandar; na Prateleira eles ficam guardados à mão, e arrastar o ícone leva o mais novo |
 | Travar o teclado para limpar | ✅ 30 s ou até clicar de novo; o mouse continua; pede Acessibilidade |
 | Ventoinhas | ✅ rotações lidas do SMC, só leitura (Mac sem ventoinha mostra só o ícone) |

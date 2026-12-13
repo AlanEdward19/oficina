@@ -1,4 +1,5 @@
 import AppKit
+import Carbon
 import SwiftUI
 
 // Widgets da Dock do Mac que vieram depois: uso do Codex e do OpenCode,
@@ -148,6 +149,85 @@ func dockProgress(_ d: Date) -> (day: Int, week: Int, month: Int, year: Int) {
         return min(100, Int(d.timeIntervalSince(i.start) / i.duration * 100))
     }
     return (pc(.day), pc(.weekOfYear), pc(.month), pc(.year))
+}
+
+// MARK: Contribuições no GitHub
+
+struct DockContrib: Equatable {
+    let total: Int
+    /// Contagem de cada dia, domingo a sábado, semana a semana.
+    let days: [Int]
+
+    /// Só o que o desenho precisa, da resposta do `gh api graphql`.
+    static func parse(_ data: Data) -> DockContrib? {
+        guard let j = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let cal = ((j["data"] as? [String: Any])?["viewer"] as? [String: Any]).flatMap({ ($0["contributionsCollection"] as? [String: Any])?["contributionCalendar"] as? [String: Any] }),
+              let weeks = cal["weeks"] as? [[String: Any]] else { return nil }
+        let days = weeks.flatMap { ($0["contributionDays"] as? [[String: Any]]) ?? [] }.map { $0["contributionCount"] as? Int ?? 0 }
+        return days.isEmpty ? nil : DockContrib(total: cal["totalContributions"] as? Int ?? days.reduce(0, +), days: days)
+    }
+
+    /// Dias seguidos com contribuição até hoje (ontem vale, se hoje ainda está vazio).
+    var streak: Int {
+        var i = days.count - 1, n = 0
+        if i >= 0, days[i] == 0 { i -= 1 }
+        while i >= 0, days[i] > 0 { n += 1; i -= 1 }
+        return n
+    }
+}
+
+/// As últimas `weeks` semanas em quadradinhos; um verde só, mais forte com mais.
+struct DockHeatmap: View {
+    let days: [Int]
+    let weeks: Int
+    let ink: Color
+
+    var body: some View {
+        Canvas { ctx, size in
+            let cols = (days.count + 6) / 7, from = max(0, cols - weeks), top = max(1, days.max() ?? 1)
+            let cell = min(size.width / CGFloat(weeks), size.height / 7)
+            let gap = cell * 0.18
+            let x0 = (size.width - cell * CGFloat(weeks)) / 2, y0 = (size.height - cell * 7) / 2
+            for c in 0..<weeks {
+                for r in 0..<7 {
+                    let i = (from + c) * 7 + r
+                    let n = i < days.count ? days[i] : -1
+                    let rect = CGRect(x: x0 + CGFloat(c) * cell, y: y0 + CGFloat(r) * cell, width: cell - gap, height: cell - gap)
+                    let color: Color = n > 0 ? Color(red: 0.18, green: 0.75, blue: 0.33).opacity([0.38, 0.58, 0.8, 1][min(3, Int(Double(n) / Double(top) * 4 - 1e-9))]) : ink.opacity(n < 0 ? 0.05 : 0.13)
+                    ctx.fill(Path(roundedRect: rect, cornerRadius: cell * 0.22), with: .color(color))
+                }
+            }
+        }
+    }
+}
+
+// MARK: Layout do teclado
+
+struct DockInputSource: Equatable {
+    let code: String
+    let region: String
+    let name: String
+}
+
+/// A fonte de entrada em uso: idioma ("PT"), região se houver, e o nome do sistema.
+func dockInputSource() -> DockInputSource? {
+    guard let src = TISCopyCurrentKeyboardInputSource()?.takeRetainedValue() else { return nil }
+    return dockDescribe(src)
+}
+
+func dockDescribe(_ src: TISInputSource) -> DockInputSource {
+    func prop(_ key: CFString) -> AnyObject? { TISGetInputSourceProperty(src, key).map { Unmanaged<AnyObject>.fromOpaque($0).takeUnretainedValue() } }
+    let name = prop(kTISPropertyLocalizedName) as? String ?? ""
+    let lang = (prop(kTISPropertyInputSourceLanguages) as? [String])?.first ?? ""
+    let parts = lang.split(separator: "-").map(String.init)
+    let code = parts.first.map { $0.uppercased() } ?? String(name.prefix(2)).uppercased()
+    return DockInputSource(code: code, region: parts.count > 1 ? parts[parts.count - 1].uppercased() : "", name: name)
+}
+
+/// Os layouts que dá para escolher (os da barra de menus do macOS).
+func dockInputSources() -> [TISInputSource] {
+    let filter = [kTISPropertyInputSourceCategory as String: kTISCategoryKeyboardInputSource as Any, kTISPropertyInputSourceIsSelectCapable as String: true] as CFDictionary
+    return (TISCreateInputSourceList(filter, false)?.takeRetainedValue() as? [TISInputSource]) ?? []
 }
 
 // MARK: As placas
@@ -301,8 +381,67 @@ extension DockWidgetsRow {
         })
     }
 
+    var layoutTile: some View {
+        let s = feeds.inputSource
+        return button(layoutMenu) {
+            WidgetTile(theme: theme, size: size) {
+                if let s {
+                    VStack(spacing: 1) {
+                        Text(s.code).font(.system(size: size * 0.3, weight: .heavy))
+                        if roomy, !s.region.isEmpty { Text(s.region).font(.system(size: size * 0.14, weight: .semibold)).opacity(0.6) }
+                    }
+                } else {
+                    Image(systemName: "keyboard").font(.system(size: size * 0.4, weight: .medium))
+                }
+            }
+        }
+    }
+
+    func layoutMenu() {
+        let current = feeds.inputSource?.name
+        let items: [NSMenuItem] = dockInputSources().map { (src: TISInputSource) -> NSMenuItem in
+            let d = dockDescribe(src)
+            let item = BlockMenuItem(d.name) { _ = TISSelectInputSource(src) }
+            item.state = d.name == current ? .on : .off
+            return item
+        }
+        popMenu(items.isEmpty ? [BlockMenuItem(tr("Nenhum outro layout ligado"), enabled: false) {}] : items)
+    }
+
+    var contribTile: some View {
+        button(contribMenu) {
+            WidgetTile(theme: theme, size: size, wide: true) {
+                DockHeatmap(days: feeds.contrib?.days ?? [], weeks: 17, ink: theme.ink)
+                    .padding(.horizontal, size * 0.12)
+                    .padding(.vertical, size * 0.16)
+            }
+        }
+    }
+
+    func contribMenu() {
+        var items: [NSMenuItem] = []
+        if let c = feeds.contrib {
+            let info = { (t: String) in items.append(BlockMenuItem(t, enabled: false) {}) }
+            info(tr("No último ano") + ": \(c.total)")
+            info(tr("Nos últimos 7 dias") + ": \(c.days.suffix(7).reduce(0, +))")
+            info(tr("Dias seguidos") + ": \(c.streak)")
+            info(tr("Melhor dia") + ": \(c.days.max() ?? 0)")
+        } else {
+            items.append(BlockMenuItem(tr("Instale o GitHub CLI e entre com gh auth login"), enabled: false) {})
+        }
+        items.append(.separator())
+        items.append(BlockMenuItem(tr("Atualizar"), symbol: "arrow.clockwise") { feeds.loadContrib() })
+        popMenu(items)
+    }
+
     func agentsHelp(_ w: DockWidget) -> String {
         switch w {
+        case .layout:
+            guard let s = feeds.inputSource else { return tr("Layout do teclado") }
+            return tr("Layout do teclado: %@", s.name) + " · " + tr("clique para trocar")
+        case .contribuicoes:
+            guard let c = feeds.contrib else { return tr("Contribuições no GitHub: carregando…") }
+            return tr("%@ contribuições no último ano", "\(c.total)") + " · " + tr("%@ dias seguidos", "\(c.streak)")
         case .codex:
             guard let c = store.agents?.codex else { return tr("Codex: lendo…") }
             guard c.found else { return tr("Não encontrei o %@ neste computador", "Codex") }

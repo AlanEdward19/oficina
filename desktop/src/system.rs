@@ -41,6 +41,8 @@ pub struct Sample {
     pub downloads: usize,
     /// Bytes por segundo recebidos e enviados (só com o widget Rede na Dock).
     pub net: Option<(f64, f64)>,
+    /// Layout do teclado em uso, como "pt-BR" (só com o widget Layout na Dock).
+    pub kbd: Option<String>,
 }
 
 /// Mede de tempos em tempos. Guarda o que precisa entre uma medida e outra.
@@ -58,14 +60,16 @@ pub struct Sampler {
     slow: Option<(Option<Battery>, u64, usize, u64)>,
     count: u32,
     net_last: Option<(u64, u64, Instant)>,
+    kbd_last: Option<String>,
 }
 
 /// De quantas em quantas medidas (de 1,5 s) olhar Lixeira, Downloads e bateria.
 const SLOW: u32 = 6;
 
 impl Sampler {
-    /// `want_net`: medir a rede (o widget Rede está na Dock).
-    pub fn sample(&mut self, downloads_seen: u64, want_net: bool) -> Sample {
+    /// `want_net`: medir a rede (o widget Rede está na Dock); `want_kbd`: ler o
+    /// layout do teclado (o widget Layout está na Dock).
+    pub fn sample(&mut self, downloads_seen: u64, want_net: bool, want_kbd: bool) -> Sample {
         let mut wins = windows(&mut self.exes);
         if let Some(w) = wins.iter().find(|w| w.front) {
             self.last_front = w.hwnd;
@@ -95,7 +99,14 @@ impl Sampler {
         }
         let (battery, trash, downloads, _) = self.slow.clone().unwrap_or_default();
         let net = if want_net { net_bytes().and_then(|(rx, tx)| self.net_rate(rx, tx, Instant::now())) } else { self.net_last = None; None };
-        Sample { wins, names, cpu, mem: memory(), battery, trash, downloads, net }
+        // No Windows a leitura é uma chamada barata; no Linux é um programa,
+        // então só nas medidas lentas. Com a Dock na frente vale o último.
+        if !want_kbd {
+            self.kbd_last = None;
+        } else if (cfg!(windows) || stale || self.kbd_last.is_none()) && !foreground_is_mine() {
+            self.kbd_last = keyboard_layout().or(self.kbd_last.take());
+        }
+        Sample { wins, names, cpu, mem: memory(), battery, trash, downloads, net, kbd: self.kbd_last.clone() }
     }
 
     /// Velocidade desde a última medida, a partir dos totais da placa.
@@ -460,6 +471,18 @@ mod win {
         }
     }
 
+    /// Idioma do layout do teclado da janela da frente.
+    pub fn keyboard_layout() -> Option<String> {
+        use windows_sys::Win32::UI::Input::KeyboardAndMouse::GetKeyboardLayout;
+        // SAFETY: só leitura; sem janela na frente, o layout padrão.
+        let hkl = unsafe {
+            let front = GetForegroundWindow();
+            let tid = if front.is_null() { 0 } else { GetWindowThreadProcessId(front, std::ptr::null_mut()) };
+            GetKeyboardLayout(tid)
+        };
+        (!hkl.is_null()).then(|| super::lang_tag((hkl as usize & 0xFFFF) as u16))
+    }
+
     pub fn foreground_is_mine() -> bool {
         // SAFETY: só leitura.
         let front = unsafe { GetForegroundWindow() };
@@ -518,7 +541,47 @@ mod win {
 }
 
 #[cfg(windows)]
-use win::{battery, cpu_times, file_description, foreground_is_mine, memory, net_bytes, windows};
+use win::{battery, cpu_times, file_description, foreground_is_mine, keyboard_layout, memory, net_bytes, windows};
+
+/// No Linux: o primeiro layout do X (setxkbmap) ou do GNOME (gsettings).
+#[cfg(not(windows))]
+fn keyboard_layout() -> Option<String> {
+    let run = |cmd: &str, args: &[&str]| std::process::Command::new(cmd).args(args).output().ok().filter(|o| o.status.success()).map(|o| String::from_utf8_lossy(&o.stdout).into_owned());
+    run("setxkbmap", &["-query"]).and_then(|t| parse_setxkbmap(&t)).or_else(|| run("gsettings", &["get", "org.gnome.desktop.input-sources", "sources"]).and_then(|t| parse_gsettings_sources(&t)))
+}
+
+/// "layout:     br,us" → "br".
+pub fn parse_setxkbmap(text: &str) -> Option<String> {
+    let line = text.lines().find_map(|l| l.trim().strip_prefix("layout:"))?;
+    let first = line.trim().split(',').next()?.trim();
+    (!first.is_empty() && first.len() <= 12 && first.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')).then(|| first.to_string())
+}
+
+/// "[('xkb', 'br'), ('xkb', 'us')]" → "br" (com variante: "us+intl" → "us").
+pub fn parse_gsettings_sources(text: &str) -> Option<String> {
+    let start = text.find("('xkb', '")? + "('xkb', '".len();
+    let rest = &text[start..];
+    let code = rest[..rest.find('\'')?].split('+').next()?;
+    (!code.is_empty() && code.len() <= 12 && code.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')).then(|| code.to_string())
+}
+
+/// Identificador de idioma do Windows (LANGID) em etiqueta curta: 0x0416 → "pt-BR".
+pub fn lang_tag(id: u16) -> String {
+    let (primary, sub) = (id & 0x3FF, id >> 10);
+    let lang = match primary {
+        0x01 => "ar", 0x04 => "zh", 0x05 => "cs", 0x06 => "da", 0x07 => "de", 0x08 => "el", 0x09 => "en", 0x0A => "es", 0x0B => "fi",
+        0x0C => "fr", 0x0D => "he", 0x0E => "hu", 0x10 => "it", 0x11 => "ja", 0x12 => "ko", 0x13 => "nl", 0x14 => "nb", 0x15 => "pl",
+        0x16 => "pt", 0x19 => "ru", 0x1D => "sv", 0x1F => "tr", 0x22 => "uk", 0x2A => "vi", 0x39 => "hi",
+        _ => return format!("{id:04X}"),
+    };
+    let region = match (primary, sub) {
+        (0x16, 1) => "BR", (0x16, 2) => "PT", (0x09, 1) => "US", (0x09, 2) => "GB", (0x09, 3) => "AU", (0x09, 4) => "CA",
+        (0x0A, 2) => "MX", (0x0A, 3) | (0x0A, 1) => "ES", (0x0A, 11) => "AR", (0x0C, 1) => "FR", (0x0C, 3) => "CA",
+        (0x07, 1) => "DE", (0x07, 2) => "CH", (0x04, 1) => "TW", (0x04, 2) => "CN",
+        _ => "",
+    };
+    if region.is_empty() { lang.to_string() } else { format!("{lang}-{region}") }
+}
 #[cfg(not(windows))]
 fn foreground_is_mine() -> bool {
     false
@@ -557,6 +620,8 @@ pub fn press(what: &str) {
             "tray" => &[WIN, 0x42],
             // Recorte de tela do próprio Windows (Win+Shift+S).
             "shot" => &[WIN, 0x10, 0x53],
+            // Troca o layout do teclado (Win+Espaço).
+            "kbd" => &[WIN, 0x20],
             "play" => &[0xB3],
             "next" => &[0xB0],
             "prev" => &[0xB1],
@@ -775,9 +840,33 @@ pub fn github() -> serde_json::Value {
         Ok(parse_prs(&String::from_utf8_lossy(&out.stdout)))
     };
     match (search("is:pr is:open author:@me archived:false"), search("is:pr is:open review-requested:@me archived:false")) {
-        (Ok(mine), Ok(review)) => serde_json::json!({"ok": true, "mine": mine, "review": review}),
+        (Ok(mine), Ok(review)) => serde_json::json!({"ok": true, "mine": mine, "review": review, "contrib": contributions()}),
         (Err(e), _) | (_, Err(e)) => serde_json::json!({"ok": false, "reason": e}),
     }
+}
+
+/// Calendário de contribuições do último ano (o gráfico verde do perfil).
+fn contributions() -> Option<serde_json::Value> {
+    let mut cmd = std::process::Command::new("gh");
+    cmd.args(["api", "graphql", "-f", "query={viewer{contributionsCollection{contributionCalendar{totalContributions weeks{contributionDays{contributionCount date}}}}}}"]);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000);
+    }
+    let out = cmd.output().ok().filter(|o| o.status.success())?;
+    parse_contrib(&String::from_utf8_lossy(&out.stdout))
+}
+
+/// Só o que o desenho precisa: total, a data do primeiro dia e a contagem de
+/// cada dia, em ordem (domingo a sábado, semana a semana).
+pub fn parse_contrib(json: &str) -> Option<serde_json::Value> {
+    let v: serde_json::Value = serde_json::from_str(json).ok()?;
+    let cal = &v["data"]["viewer"]["contributionsCollection"]["contributionCalendar"];
+    let days: Vec<&serde_json::Value> = cal["weeks"].as_array()?.iter().filter_map(|w| w["contributionDays"].as_array()).flatten().collect();
+    let first = days.first()?["date"].as_str()?.to_string();
+    let counts: Vec<u64> = days.iter().map(|d| d["contributionCount"].as_u64().unwrap_or(0)).collect();
+    Some(serde_json::json!({"total": cal["totalContributions"].as_u64().unwrap_or(0), "start": first, "days": counts}))
 }
 
 pub fn parse_prs(json: &str) -> Vec<Pr> {
@@ -858,6 +947,26 @@ pub fn copy(text: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn contribuicoes_do_github() {
+        let j = r#"{"data":{"viewer":{"contributionsCollection":{"contributionCalendar":{"totalContributions":7,"weeks":[{"contributionDays":[{"contributionCount":0,"date":"2025-12-14"},{"contributionCount":3,"date":"2025-12-15"}]},{"contributionDays":[{"contributionCount":4,"date":"2025-12-21"}]}]}}}}}"#;
+        assert_eq!(parse_contrib(j), Some(serde_json::json!({"total": 7, "start": "2025-12-14", "days": [0, 3, 4]})));
+        assert_eq!(parse_contrib(r#"{"errors":[{"message":"x"}]}"#), None);
+    }
+
+    #[test]
+    fn layout_do_teclado() {
+        assert_eq!(lang_tag(0x0416), "pt-BR");
+        assert_eq!(lang_tag(0x0816), "pt-PT");
+        assert_eq!(lang_tag(0x0409), "en-US");
+        assert_eq!(lang_tag(0x0411), "ja");
+        assert_eq!(lang_tag(0x0477), "0477");
+        assert_eq!(parse_setxkbmap("rules:      evdev\nmodel:      pc105\nlayout:     br,us\nvariant:    abnt2,\n").as_deref(), Some("br"));
+        assert_eq!(parse_setxkbmap("rules: evdev\n"), None);
+        assert_eq!(parse_gsettings_sources("[('xkb', 'us+intl'), ('xkb', 'br')]\n").as_deref(), Some("us"));
+        assert_eq!(parse_gsettings_sources("@a(ss) []"), None);
+    }
 
     #[test]
     fn processador_pelo_proc_stat() {

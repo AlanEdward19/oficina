@@ -563,10 +563,11 @@ fn dock_live(d: &dock::Dock, sample: &system::Sample, targets: &mut std::collect
     // Sistema na Dock, para a página não acordar à toa a cada segundo e meio.
     let sys = d.look.get("widgets").and_then(|w| w.as_array()).is_none() || has_widget(&d.look, "sistema");
     let net = sample.net.filter(|_| has_widget(&d.look, "rede")).map(|(down, up)| serde_json::json!({"down": down.round(), "up": up.round()}));
+    let kbd = sample.kbd.clone().filter(|_| has_widget(&d.look, "layout"));
     serde_json::json!({
         "run": run, "open": open,
         "cpu": sample.cpu.filter(|_| sys).map(|c| c.round()), "mem": sample.mem.filter(|_| sys).map(|m| m.round()), "net": net,
-        "battery": sample.battery, "trash": sample.trash, "downloads": sample.downloads,
+        "battery": sample.battery, "trash": sample.trash, "downloads": sample.downloads, "kbd": kbd,
     })
 }
 
@@ -743,14 +744,16 @@ fn main() {
     let downloads_seen = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(dock_data.downloads_seen));
     // A rede só é medida com o widget Rede na Dock.
     let want_net = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(has_widget(&dock_data.look, "rede")));
+    let want_kbd = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(has_widget(&dock_data.look, "layout")));
     {
         let p = proxy.clone();
         let seen = downloads_seen.clone();
         let net = want_net.clone();
+        let kbd = want_kbd.clone();
         std::thread::spawn(move || {
             let mut sampler = system::Sampler::default();
             loop {
-                let s = sampler.sample(seen.load(std::sync::atomic::Ordering::Relaxed), net.load(std::sync::atomic::Ordering::Relaxed));
+                let s = sampler.sample(seen.load(std::sync::atomic::Ordering::Relaxed), net.load(std::sync::atomic::Ordering::Relaxed), kbd.load(std::sync::atomic::Ordering::Relaxed));
                 if p.send_event(UserEvent::Live(Box::new(s))).is_err() {
                     break;
                 }
@@ -1212,6 +1215,7 @@ fn main() {
                             dock_data.look = v;
                             dock_data.save(&data_dir());
                             want_net.store(has_widget(&dock_data.look, "rede"), std::sync::atomic::Ordering::Relaxed);
+                            want_kbd.store(has_widget(&dock_data.look, "layout"), std::sync::atomic::Ordering::Relaxed);
                             sync_media(&mut media_proc, &dock_data.look, &proxy);
                             sync_tray(&mut tray_svc, &dock_data.look, &proxy);
                             if moved {
