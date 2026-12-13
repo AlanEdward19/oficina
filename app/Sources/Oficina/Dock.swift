@@ -780,6 +780,7 @@ final class DockController {
 
         relay.receive = { [weak self] f in self?.frames = f }
         store.look = SystemDock.look()
+        systemTile = store.look.tile
         shown = !store.look.autohide
         host.onMove = { [weak self] p in
             if self?.pointer.location != p { self?.pointer.location = p }
@@ -837,7 +838,12 @@ final class DockController {
     func syncSystemSettings() {
         SystemDock.enforce()
         let look = SystemDock.look()
-        guard look != store.look else { return }
+        let tileChanged = look.tile != systemTile
+        systemTile = look.tile
+        // O tamanho encolhido para caber não conta como mudança dos Ajustes.
+        var fitted = look
+        fitted.tile = store.look.tile
+        guard tileChanged || fitted != store.look else { return }
         store.look = look
         shown = !look.autohide
         layout(animated: false)
@@ -898,10 +904,37 @@ final class DockController {
     private let showCurve = CAMediaTimingFunction(controlPoints: 0.16, 0.9, 0.3, 1)
     private let hideCurve = CAMediaTimingFunction(controlPoints: 0.5, 0, 0.8, 0.4)
 
+    /// Tamanho dos ícones nos Ajustes do macOS; a barra pode usar menos para caber.
+    private var systemTile: CGFloat = 48
+
+    /// A barra cabe na tela: os ícones encolhem (até 24 pt) e voltam ao
+    /// tamanho dos Ajustes quando sobra espaço. Muda o tamanho e devolve true;
+    /// a mudança pede outro layout.
+    private func fit(_ size: NSSize) -> Bool {
+        let s = screen.visibleFrame
+        let vertical = store.look.edge != .bottom
+        let avail = (vertical ? s.height : s.width) - 16
+        let length = vertical ? size.height : size.width
+        let tile = store.look.tile
+        guard length > 0 else { return false }
+        var next = tile
+        if length > avail {
+            next = max(24, floor(tile * avail / length))
+        } else if tile < systemTile {
+            // Folga de 5% para não ficar indo e voltando.
+            let room = floor(tile * avail * 0.95 / length)
+            if room >= tile + 2 { next = min(systemTile, room) }
+        }
+        guard next != tile else { return false }
+        store.look.tile = next
+        return true
+    }
+
     private func layout(animated: Bool) {
         guard enabled else { return }
         host.layoutSubtreeIfNeeded()
         let size = host.fittingSize
+        if fit(size) { return }
         let s = screen.frame
         let gap: CGFloat = 6
         let shownFrame: NSRect
