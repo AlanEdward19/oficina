@@ -160,7 +160,7 @@ A Dock do Mac (`app/Sources/Oficina/Dock.swift`) tem a própria lista de pendên
 | Botão Iniciar | ✅ widget Iniciar |
 | Bandeja (rede, som, bateria) | 🟡 widget Ajustes rápidos abre os do Windows e mostra a bateria. Falta os ícones da bandeja dentro da Dock |
 | Prévia das janelas ao passar o mouse | 🟡 miniaturas vivas do próprio Windows (DWM), clique traz a janela e o botão do meio fecha; sem ler títulos. Falta conferir num Windows de verdade |
-| Dock à esquerda, à direita ou em cima | 🟡 embaixo, à esquerda ou à direita, com auto-ocultar na borda escolhida; de lado, os ícones encolhem até a barra caber na tela. Falta em cima |
+| Dock à esquerda, à direita ou em cima | ✅ embaixo, em cima, à esquerda ou à direita, com auto-ocultar na borda escolhida; de lado, os ícones encolhem até a barra caber na tela |
 | Pacotes de ícones e IconStudio | 🟡 estilos Original, Placas, Mono e Na cor dela (tinge tudo com a cor da Faísca); ícone próprio por app, com letras e cor ou uma imagem sua. Faltam pacotes para baixar |
 | Tema por ambiente | ✅ cada ambiente pode ter o próprio tema, ou seguir o da Dock |
 
@@ -183,7 +183,7 @@ A Dock do Mac (`app/Sources/Oficina/Dock.swift`) tem a própria lista de pendên
 | Nota | ✅ |
 | Downloads em pilha, com contagem de novos | ✅ |
 | Lixeira cheia/vazia, esvaziar com a confirmação do Windows | ✅ |
-| Mídia | 🟡 tocar, pausar e pular em qualquer player. Falta capa e nome da música |
+| Mídia | ✅ tocar, pausar e pular em qualquer player; com algo tocando, mostra a capa (e ela desfocada de fundo) e o nome da música na dica. Lê a sessão de mídia do Windows por um PowerShell do próprio sistema, só com o widget na Dock |
 | Pet que reage ao computador | ✅ melhor: é a Faísca de verdade, com humor, pensamentos e iniciativas; clique para conversar |
 | Pilha de widgets (rolar para trocar) | ✅ empilhe dois do mesmo tamanho em Ajustes › Widgets; pontos mostram qual está na frente |
 | Reordenar widgets | ✅ ↑ ↓ em Ajustes › Widgets |
@@ -191,7 +191,10 @@ A Dock do Mac (`app/Sources/Oficina/Dock.swift`) tem a própria lista de pendên
 | Tarefas | ✅ lista curta com contagem no ícone |
 | Conta-gotas | ✅ pega uma cor da tela e copia em hex, rgb ou hsl; guarda as recentes |
 | GitHub | ✅ seus PRs abertos e os que esperam sua revisão, pelo `gh` já logado; nada sai do seu computador |
-| Agenda, lembretes, conversor, área de transferência | ⬜ |
+| Lembretes | ✅ em 10 min, 30 min, 1 h ou num horário; a Faísca avisa na hora |
+| Conversor | ✅ distância, peso, volume, dados, temperatura e fusos, sem internet; clique copia |
+| Área de transferência e emojis | ✅ abrem o histórico (Win+V) e os emojis (Win+.) do próprio Windows: a Oficina não guarda o que você copia |
+| Agenda | ⬜ |
 
 ### O que só a Oficina tem
 - A Dock é a casa de uma assistente: a Faísca mora no fim da barra, dorme, muda de humor e chama você quando tem uma iniciativa.

@@ -131,6 +131,14 @@
   .media button:active { transform: scale(.9); }
   .media svg { width: 58%; height: 58%; fill: currentColor; }
   .media .pp svg { width: 70%; height: 70%; }
+  /* Tocando agora: a capa, e ela mesma desfocada de fundo. */
+  .media.now .face { justify-content: flex-start; gap: 3%; padding: 0 5% 0 9%; isolation: isolate; color: #fff; }
+  .media.now .face::before { content: ""; position: absolute; inset: -30%; background: var(--art, linear-gradient(135deg, #ff375f, #bf5af2)) center / cover; filter: blur(12px) saturate(1.5) brightness(.62); z-index: -1; }
+  .media.now .art { width: calc(var(--s) * .7); height: calc(var(--s) * .7); border-radius: 18%; flex-shrink: 0; background: var(--art, linear-gradient(135deg, #ff375f, #bf5af2)) center / cover; box-shadow: 0 1px 4px rgba(0,0,0,.35); display: grid; place-items: center; }
+  .media.now .art svg { width: 50%; height: 50%; fill: #fff; }
+  .media.now button { color: #fff; width: 27%; }
+  .vert .media.now .face { flex-direction: column; padding: 9% 0; }
+  .vert .media.now button { width: 72%; }
 
   /* A casa da Faísca */
   .home .face { overflow: visible; }
@@ -211,6 +219,23 @@
   .vert #tip { max-width: calc(var(--s) * .5 + 130px); overflow: hidden; text-overflow: ellipsis; }
   html.vert #pop { width: auto; margin: 0 0 0 8px; align-items: center; justify-content: flex-start; }
   html.vert.right #pop { margin: 0 8px 0 0; justify-content: flex-end; }
+
+  /* Dock em cima: a barra de baixo, de ponta-cabeça. */
+  .top body { justify-content: flex-start; }
+  .top #stage { flex-direction: column-reverse; }
+  html.top #dock { margin: 6px 0 0; }
+  html.top[data-theme="flutuante"] #dock { margin: calc(var(--s) * .3) 0 0; }
+  .top #row { align-items: flex-start; }
+  .top .it { transform-origin: 50% 0; }
+  .top .ind { bottom: auto; top: calc(var(--pad) * -.78); }
+  .top .bounce .face { animation-name: bounce-down; }
+  @keyframes bounce-down { 0%, 100% { transform: translateY(0); } 40% { transform: translateY(calc(var(--s) * .55)); } 70% { transform: translateY(0); } 82% { transform: translateY(calc(var(--s) * .08)); } }
+  html.top[data-theme="flutuante"] .it:not(.envs) .face { -webkit-box-reflect: none; }
+  html.top[data-theme="faisca"] #bg::after { background: radial-gradient(circle calc(var(--s) * 2.6) at var(--mx, 50%) -10%, color-mix(in srgb, var(--tint) 55%, transparent), transparent 70%); }
+  .top #fx { top: 100%; }
+  .top .bulb, .top .pumpkin { top: -4px; transform: rotate(180deg); }
+  .top .cap, .top .bat, .top .web { display: none; }
+  html.top #pop { margin: 8px 0 0; }
 
   /* Dica */
   #tip { position: fixed; left: 0; top: 0; padding: 4px 10px; border-radius: 7px; background: var(--raised); color: var(--ink); font-size: 12px; white-space: nowrap; pointer-events: none;
@@ -307,6 +332,18 @@
   .crow { display: flex; align-items: center; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 12px; }
   .cdot { width: 18px; height: 18px; border-radius: 5px; flex-shrink: 0; box-shadow: inset 0 0 0 1px rgba(0,0,0,.15); }
   .prt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-right: 10px; }
+  .task .when { color: var(--tint); font-size: 12px; font-weight: 600; width: 112px; flex-shrink: 0; white-space: nowrap; }
+  .qrow { display: flex; align-items: center; gap: 14px; margin-top: 12px; font-size: 13px; }
+  .qrow button { color: var(--faint); white-space: nowrap; }
+  .qrow button:hover { color: var(--ink); }
+  .qrow input[type=time], .convin input, .convin select { border: 0; border-bottom: 1px solid var(--line); background: transparent; color: var(--ink); font: inherit; font-size: 13px; padding: 4px 2px; outline: none; color-scheme: inherit; }
+  .qrow input[type=time] { margin-left: auto; }
+  .tabs.small { gap: 13px; font-size: 12px; }
+  .convin { display: flex; gap: 12px; margin: 14px 0 6px; }
+  .convin input { flex: 1; font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; min-width: 0; }
+  .convin input:focus { border-bottom-color: var(--tint); }
+  .conv { cursor: pointer; font-size: 14px; justify-content: space-between; }
+  .conv:hover .num { color: var(--tint); }
   .countdown { font-size: 42px; font-weight: 300; letter-spacing: -.03em; margin: 6px 0 2px; }
 </style></head>
 <body>
@@ -341,6 +378,7 @@ const WIDGETS = [
   ["clima", "Clima", "largo"], ["claude", "Uso do Claude", ""], ["sistema", "Sistema", ""],
   ["bateria", "Bateria", ""], ["foco", "Foco", ""], ["nota", "Nota", ""],
   ["agua", "Água", ""], ["tarefas", "Tarefas", ""], ["cor", "Conta-gotas", ""], ["github", "GitHub", ""],
+  ["lembretes", "Lembretes", ""], ["conversor", "Conversor", ""], ["clipboard", "Área de transferência", ""], ["emoji", "Emojis", ""],
   ["downloads", "Downloads", ""], ["lixeira", "Lixeira", ""],
 ];
 const ENV_COLORS = ["#0a84ff", "#ff375f", "#ff9f0a", "#30d158", "#bf5af2", "#8e8e93"];
@@ -356,6 +394,7 @@ const S = {
 const look = () => S.state.look;
 /// O tema do ambiente atual, se ele tiver um; senão o da Dock.
 const side = () => ({ esquerda: "left", direita: "right" })[look().position] || "";
+const onTop = () => look().position === "topo";
 const theme = () => (S.state.envs[S.state.active] || {}).theme || look().theme;
 /// Widgets podem vir em pilhas (listas): esta é a lista plana.
 const allWidgets = () => look().widgets.flat();
@@ -507,8 +546,30 @@ function widget(id) {
       const tip = !g ? "GitHub: carregando…" : !g.ok ? "GitHub: " + g.reason : `${g.mine.length} PRs seus abertos · ${n} esperando você`;
       return { cls: "gh", tip, badge: n, html: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="6" cy="5.5" r="2.2"/><circle cx="6" cy="18.5" r="2.2"/><circle cx="18" cy="18.5" r="2.2"/><path d="M6 7.7v8.6M18 16.3V10a3 3 0 0 0-3-3h-4"/><path d="M13 4.8L10.8 7l2.2 2.2"/></svg><span class="cnt num">${g && g.ok ? g.mine.length : "–"}</span>` };
     }
-    case "midia":
+    case "lembretes": {
+      const r = reminders();
+      const next = r[0];
+      return { cls: "todo", tip: next ? `Próximo lembrete: ${whenText(next.at)} · ${next.t}` : "Lembretes: clique para criar um", badge: r.length,
+        html: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>${next && next.at - Date.now() < 3600000 ? `<circle cx="18" cy="6" r="2.6" fill="#ff9f0a" stroke="none"/>` : ""}</svg>` };
+    }
+    case "conversor":
+      return { cls: "todo", tip: "Conversor: medidas, peso, temperatura, dados e fusos",
+        html: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h14l-3.5-3.5"/><path d="M20 16H6l3.5 3.5"/></svg>` };
+    case "clipboard":
+      return { cls: "todo", tip: "Histórico da área de transferência (Win+V)",
+        html: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="4.5" width="14" height="16.5" rx="2.2"/><path d="M9 4.5V3.6c0-.6.4-1 1-1h4c.6 0 1 .4 1 1v.9"/><path d="M8.5 10h7M8.5 13.5h7M8.5 17h4"/></svg>` };
+    case "emoji":
+      return { cls: "todo", tip: "Emojis e símbolos (Win+.)",
+        html: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M8.3 14.2a4.6 4.6 0 0 0 7.4 0"/><circle cx="9.2" cy="10" r=".6" fill="currentColor"/><circle cx="14.8" cy="10" r=".6" fill="currentColor"/></svg>` };
+    case "midia": {
+      const m = S.media;
+      if (m && m.title) {
+        const note = `<svg viewBox="0 0 24 24"><path d="M9 17.5V6l10-2v11.5"/><circle cx="6.5" cy="17.5" r="2.5"/><circle cx="16.5" cy="15.5" r="2.5"/></svg>`;
+        return { cls: "media wide now", tip: (m.playing ? "Tocando: " : "Pausado: ") + m.title + (m.artist ? " — " + m.artist : ""), style: m.art ? `--art:url('${m.art}')` : "",
+          html: `<div class="art">${m.art ? "" : note}</div><button data-k="play" class="pp" aria-label="${m.playing ? "Pausar" : "Tocar"}"><svg viewBox="0 0 24 24">${m.playing ? `<path d="M6.5 4.5h3.6v15H6.5zM13.9 4.5h3.6v15h-3.6z"/>` : `<path d="M7 4.5l12 7.5-12 7.5z"/>`}</svg></button><button data-k="next" aria-label="Próxima"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg></button>` };
+      }
       return { cls: "media wide", tip: "Música: tocar, pausar e pular", html: `<button data-k="prev" aria-label="Anterior"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg></button><button data-k="play" class="pp" aria-label="Tocar ou pausar"><svg viewBox="0 0 24 24"><path d="M4 4l10 8-10 8zM15 5h2.5v14H15zM19.5 5H22v14h-2.5z"/></svg></button><button data-k="next" aria-label="Próxima"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg></button>` };
+    }
     case "lixeira":
       return { cls: "trash", tip: L.trash ? `Lixeira · ${L.trash} ${L.trash === 1 ? "item" : "itens"}` : "Lixeira", html: trashSvg(L.trash > 0) };
   }
@@ -548,6 +609,7 @@ function render() {
   document.documentElement.classList.toggle("vert", !!sd);
   document.documentElement.classList.toggle("left", sd === "left");
   document.documentElement.classList.toggle("right", sd === "right");
+  document.documentElement.classList.toggle("top", onTop());
   S.size = lk.size;
   document.documentElement.style.setProperty("--s", S.size + "px");
   const dock = $("dock");
@@ -564,7 +626,7 @@ function render() {
     return `<div class="it app${r ? " run" : ""}${r === 2 ? " front" : ""}" data-kind="app" data-i="${i}" data-path="${esc(a.path)}" data-tip="${esc(a.name)}" draggable="true"><div class="face">${appFace(a)}</div><div class="ind"></div></div>`;
   }).join("");
   const open = (S.live.open || []).map(a => `<div class="it app run${a.front ? " front" : ""}" data-kind="open" data-path="${esc(a.path)}" data-tip="${esc(a.name)}"><div class="face">${appFace(a)}</div><div class="ind"></div></div>`).join("");
-  const wtile = (id, w) => `<div class="it w ${w.cls}" data-kind="w" data-w="${id}" data-tip="${esc(w.tip)}"><div class="face">${w.html}</div>${w.badge ? `<div class="badge">${w.badge > 99 ? "99+" : w.badge}</div>` : ""}</div>`;
+  const wtile = (id, w) => `<div class="it w ${w.cls}" data-kind="w" data-w="${id}" data-tip="${esc(w.tip)}"><div class="face"${w.style ? ` style="${w.style}"` : ""}>${w.html}</div>${w.badge ? `<div class="badge">${w.badge > 99 ? "99+" : w.badge}</div>` : ""}</div>`;
   const start = allWidgets().includes("iniciar") ? wtile("iniciar", widget("iniciar")) : "";
   const ws = lk.widgets.filter(id => id !== "iniciar").map(entry => {
     if (!Array.isArray(entry)) { const w = widget(entry); return w ? wtile(entry, w) : ""; }
@@ -601,7 +663,7 @@ function wireRow() {
     el.ondragend = e => {
       el.classList.remove("dragging");
       clearDrop();
-      if (e.dataTransfer.dropEffect === "none" && (side() === "left" ? e.clientX > innerWidth : side() === "right" ? e.clientX < 0 : e.clientY < 0)) { el.classList.add("poof"); setTimeout(() => ipc("remove:" + el.dataset.path), 280); }
+      if (e.dataTransfer.dropEffect === "none" && (side() === "left" ? e.clientX > innerWidth : side() === "right" ? e.clientX < 0 : onTop() ? e.clientY > innerHeight : e.clientY < 0)) { el.classList.add("poof"); setTimeout(() => ipc("remove:" + el.dataset.path), 280); }
       S.drag = null;
     };
     el.ondragover = e => { if (S.drag == null) return; e.preventDefault(); clearDrop(); el.classList.add("drop-before"); };
@@ -619,7 +681,9 @@ function refreshWidgets() {
     const w = widget(el.dataset.w);
     if (!w) { render(); return; }
     const face = el.querySelector(".face");
+    if (w.cls.split(" ").some(c => !el.classList.contains(c)) || el.classList.contains("now") !== w.cls.includes("now")) { render(); return; }
     if (face.innerHTML !== w.html) face.innerHTML = w.html;
+    if ((face.getAttribute("style") || "") !== (w.style || "")) face.setAttribute("style", w.style || "");
     el.dataset.tip = w.tip;
     const b = el.querySelector(".badge");
     if ((w.badge || 0) !== (b ? +b.textContent.replace("+", "") : 0)) { render(); return; }
@@ -702,7 +766,7 @@ function showTip(el) {
   if (sd) {
     const y = clamp(r.top + r.height / 2 - t.offsetHeight / 2, 4, innerHeight - t.offsetHeight - 4);
     t.style.transform = `translate(${sd === "left" ? r.right + 10 : r.left - w - 10}px, ${y}px)`;
-  } else t.style.transform = `translate(${clamp(r.left + r.width / 2 - w / 2, 4, innerWidth - w - 4)}px, ${r.top - 34}px)`;
+  } else t.style.transform = `translate(${clamp(r.left + r.width / 2 - w / 2, 4, innerWidth - w - 4)}px, ${onTop() ? r.bottom + 10 : r.top - 34}px)`;
   t.classList.add("on");
 }
 
@@ -774,6 +838,10 @@ function widgetClick(id, el) {
     case "cor": return pickColor(el);
     case "github": if (!S.github) loadGithub(); return showPop(githubPanel(), el);
     case "ajustes": return ipc("key:quick");
+    case "lembretes": return showPop(remindersPanel(), el);
+    case "conversor": return showPop(converterPanel(), el);
+    case "clipboard": return ipc("key:clipboard");
+    case "emoji": return ipc("key:emoji");
   }
 }
 
@@ -888,7 +956,7 @@ function settingsPanel(tab = "aparencia") {
     body = `<h3>Tema</h3><div class="themes">${THEMES.map(([id, n]) => `<div class="th${lk.theme === id ? " on" : ""}" data-h="${on(() => { setLook({ theme: id }); showPop(settingsPanel(tab)); })}"><div class="mini"><div class="wall"></div><div class="mbar" data-theme="${id}" style="${miniBar(id)}"><i></i><i></i><i></i><i></i></div></div>${n}</div>`).join("")}</div>
       <h3>Barra</h3>
       <div class="setrow"><span>Tamanho</span><input type="range" min="36" max="80" value="${lk.size}" data-ev="input" data-h="${on((e) => { S.state.look.size = +e.target.value; render(); clearTimeout(S.sizeT); S.sizeT = setTimeout(() => ipc("look:" + JSON.stringify(S.state.look)), 300); })}"></div>
-      <div class="setrow"><span>Posição</span>${seg("position", [["baixo", "Embaixo"], ["esquerda", "À esquerda"], ["direita", "À direita"]])}</div>
+      <div class="setrow"><span>Posição</span>${seg("position", [["baixo", "Embaixo"], ["topo", "Em cima"], ["esquerda", "À esquerda"], ["direita", "À direita"]])}</div>
       <div class="setrow"><span>Ao passar o mouse</span>${seg("effect", [["ampliar", "Ampliar"], ["crescer", "Crescer"], ["nada", "Nada"]])}</div>
       <div class="setrow"><span>Ao abrir um app</span>${seg("launch", [["pular", "Pular"], ["pulsar", "Pulsar"], ["nada", "Nada"]])}</div>
       <div class="setrow"><span>App aberto</span>${seg("indicator", [["ponto", "Ponto"], ["linha", "Linha"]])}</div>
@@ -1111,6 +1179,104 @@ function startFocus(mins, pause = false) {
   refreshWidgets();
 }
 function stopFocus() { S.focus = null; ipc("focus:0"); refreshWidgets(); }
+// MARK: Lembretes: a Faísca avisa na hora.
+
+const reminders = () => (look().reminders || []).slice().sort((a, b) => a.at - b.at);
+function whenText(at) {
+  const d = new Date(at), now = new Date();
+  const mins = Math.round((at - now) / 60000);
+  if (mins < 60) return mins <= 0 ? "agora" : `em ${mins} min`;
+  const day = d.toDateString() === now.toDateString() ? "hoje" : d.toDateString() === new Date(now.getTime() + 864e5).toDateString() ? "amanhã" : `${WD[d.getDay()]}, ${d.getDate()}`;
+  return `${day} às ${fmtTime(d)}`;
+}
+/// "15:30" vira hoje às 15:30, ou amanhã se já passou.
+function atTime(hhmm) {
+  const [h, m] = hhmm.split(":").map(Number);
+  const d = new Date();
+  d.setHours(h, m, 0, 0);
+  if (d.getTime() <= Date.now()) d.setDate(d.getDate() + 1);
+  return d.getTime();
+}
+function remindersPanel() {
+  const r = reminders();
+  const el = () => document.querySelector('[data-w="lembretes"]');
+  const set = list => { setLook({ reminders: list }); showPop(remindersPanel(), el()); };
+  const add = at => {
+    const t = ($("newrem").value || "").trim().slice(0, 140);
+    if (!t) { $("newrem").focus(); return; }
+    set([...r, { t, at }]);
+  };
+  setTimeout(() => $("newrem") && $("newrem").focus(), 30);
+  return `<div class="panel" style="width:420px"><h2>Lembretes</h2><div class="muted">A Faísca avisa na hora.</div>
+    <div class="list tasks">${r.map((x, i) => `<div class="task"><span class="when num">${esc(whenText(x.at))}</span><span class="tt">${esc(x.t)}</span><button title="Apagar" data-h="${on(() => set(r.filter((_, k) => k !== i)))}">×</button></div>`).join("") || `<p class="muted" style="margin:10px 0">Nada marcado.</p>`}</div>
+    <input type="text" id="newrem" placeholder="Lembrar de…" data-ev="keydown" data-h="${on(e => { if (e.key === "Enter") add(atTime($("remat").value)); })}">
+    <div class="qrow">${[[10, "Em 10 min"], [30, "Em 30 min"], [60, "Em 1 h"]].map(([m, n]) => `<button data-h="${on(() => add(Date.now() + m * 60000))}">${n}</button>`).join("")}
+      <input type="time" id="remat" value="${fmtTime(new Date(Date.now() + 3600000))}"><button data-h="${on(() => add(atTime($("remat").value)))}">Marcar</button></div></div>`;
+}
+/// Lembretes vencidos: a Faísca fala, o sino pula e o lembrete sai da lista.
+function tickReminders() {
+  const r = look().reminders || [];
+  const due = r.filter(x => x.at <= Date.now());
+  if (!due.length) return;
+  for (const x of due) ipc("say:Lembrete: " + x.t);
+  setLook({ reminders: r.filter(x => x.at > Date.now()) });
+  const el = document.querySelector('[data-w="lembretes"]');
+  if (el) launchFx(el);
+}
+
+// MARK: Conversor, sem internet.
+
+const UNITS = {
+  "Distância": [["km", 1000], ["m", 1], ["cm", .01], ["mm", .001], ["mi", 1609.344], ["ft", .3048], ["in", .0254]],
+  "Peso": [["kg", 1], ["g", .001], ["t", 1000], ["lb", .45359237], ["oz", .028349523125]],
+  "Volume": [["L", 1], ["ml", .001], ["gal", 3.785411784], ["xícara", .24], ["colher", .015]],
+  "Dados": [["B", 1], ["KB", 1024], ["MB", 1024 ** 2], ["GB", 1024 ** 3], ["TB", 1024 ** 4]],
+  "Temperatura": [["°C"], ["°F"], ["K"]],
+  "Fuso": [["São Paulo", "America/Sao_Paulo"], ["Lisboa", "Europe/Lisbon"], ["Nova York", "America/New_York"], ["Los Angeles", "America/Los_Angeles"], ["Londres", "Europe/London"], ["Tóquio", "Asia/Tokyo"], ["UTC", "UTC"]],
+};
+function toC(v, u) { return u === "°F" ? (v - 32) * 5 / 9 : u === "K" ? v - 273.15 : v; }
+function fromC(c, u) { return u === "°F" ? c * 9 / 5 + 32 : u === "K" ? c + 273.15 : c; }
+const fmtNum = n => Math.abs(n) >= 1e-3 || n === 0 ? n.toLocaleString("pt-BR", { maximumFractionDigits: Math.abs(n) < 1 ? 4 : 2 }) : n.toExponential(2).replace(".", ",");
+/// O horário `hhmm` no fuso `from`, visto em cada um dos outros fusos.
+function zoneRows(hhmm, from) {
+  const [h, m] = (hhmm || "12:00").split(":").map(Number);
+  const now = new Date();
+  // Acha o instante em que o relógio de `from` marca h:m hoje.
+  const guess = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), h, m);
+  const shown = t => new Date(t).toLocaleTimeString("en-GB", { timeZone: from, hour: "2-digit", minute: "2-digit", hour12: false });
+  const diff = (s => (+s.slice(0, 2) * 60 + +s.slice(3)) - (h * 60 + m))(shown(guess));
+  const at = guess - diff * 60000;
+  return UNITS["Fuso"].map(([n, z]) => [n, new Date(at).toLocaleTimeString("pt-BR", { timeZone: z, hour: "2-digit", minute: "2-digit" })]);
+}
+function converterPanel(cat, unit, value) {
+  const c = look().conv || {};
+  cat = cat || c.cat || "Distância";
+  const units = UNITS[cat];
+  unit = unit || (c.cat === cat && c.unit) || units[0][0];
+  value = value ?? (c.cat === cat && c.value != null ? c.value : cat === "Fuso" ? fmtTime(new Date()) : "1");
+  const go = (k, u, v) => { S.state.look.conv = { cat: k, unit: u, value: v }; clearTimeout(S.convT); S.convT = setTimeout(() => ipc("look:" + JSON.stringify(S.state.look)), 600); showPop(converterPanel(k, u, v), document.querySelector('[data-w="conversor"]')); };
+  let rows;
+  if (cat === "Fuso") {
+    const z = (units.find(x => x[0] === unit) || units[0])[1];
+    rows = zoneRows(value, z).filter(([n]) => n !== unit);
+  } else {
+    // Vírgula é a casa decimal; sem vírgula, o ponto também vale.
+    const raw = String(value).trim();
+    const v = parseFloat(raw.includes(",") ? raw.replace(/\./g, "").replace(",", ".") : raw);
+    rows = units.filter(([u]) => u !== unit).map(([u, k]) => {
+      if (!isFinite(v)) return [u, "–"];
+      const out = cat === "Temperatura" ? fromC(toC(v, unit), u) : v * units.find(x => x[0] === unit)[1] / k;
+      return [u, fmtNum(out)];
+    });
+  }
+  return `<div class="panel" style="width:410px"><h2>Conversor</h2>
+    <div class="tabs small" style="margin-top:8px">${Object.keys(UNITS).map(k => `<button class="${k === cat ? "on" : ""}" data-h="${on(() => go(k, null, null))}">${k}</button>`).join("")}</div>
+    <div class="convin"><input id="convv" type="${cat === "Fuso" ? "time" : "text"}" inputmode="decimal" value="${esc(String(value))}" data-ev="change" data-h="${on(e => go(cat, unit, e.target.value))}">
+      <select data-ev="change" data-h="${on(e => go(cat, e.target.value, $("convv").value))}">${units.map(([u]) => `<option${u === unit ? " selected" : ""}>${esc(u)}</option>`).join("")}</select></div>
+    <div class="list">${rows.map(([u, out]) => `<div class="crow conv" title="Copiar" data-h="${on(() => copy(out))}"><span class="num">${esc(out)}</span><span class="muted">${esc(u)}</span></div>`).join("")}</div>
+    <div class="foot"><span class="muted">Clique num resultado para copiar.</span><span></span></div></div>`;
+}
+
 function tickFocus() {
   if (!S.focus) return;
   if (Date.now() >= S.focus.end) {
@@ -1227,9 +1393,15 @@ window.Dock = {
     }
   },
   picker(list) { S.installed = list; if ($("plist")) filterPicker($("search").value); },
+  media(m) {
+    // A capa só entra se for mesmo uma imagem em base64.
+    const art = m && typeof m.art === "string" && /^data:image\/[\w.+-]+;base64,[A-Za-z0-9+/=]+$/.test(m.art) ? m.art : "";
+    S.media = m && m.title ? { title: String(m.title), artist: String(m.artist || ""), playing: !!m.playing, art } : null;
+    refreshWidgets();
+  },
   github(g) { S.github = g; refreshWidgets(); if ($("pop").querySelector(".panel h2") && $("pop").querySelector(".panel h2").textContent === "GitHub") showPop(githubPanel(), document.querySelector('[data-w="github"]')); },
   stack(list) { if (S.pop) showPop(stackPanel(list), document.querySelector('[data-w="downloads"]')); },
-  appear() { const d = $("dock"); d.style.animation = "none"; void d.offsetWidth; d.style.animation = (side() === "left" ? "rise-l" : side() === "right" ? "rise-r" : "rise") + " .26s cubic-bezier(.2,.9,.3,1)"; },
+  appear() { const d = $("dock"); d.style.animation = "none"; void d.offsetWidth; d.style.animation = (side() === "left" ? "rise-l" : side() === "right" ? "rise-r" : onTop() ? "rise-t" : "rise") + " .26s cubic-bezier(.2,.9,.3,1)"; },
   tint(c) { document.documentElement.style.setProperty("--tint", c); },
   mind(m) { S.mind = m; render(); },
   open() { openPicker(); },
@@ -1238,7 +1410,7 @@ window.Dock = {
 };
 
 const st = document.createElement("style");
-st.textContent = "@keyframes rise { from { transform: translateY(46px); opacity: 0; } } @keyframes rise-l { from { transform: translateX(-46px); opacity: 0; } } @keyframes rise-r { from { transform: translateX(46px); opacity: 0; } } @keyframes sec { to { transform: rotate(360deg); } }";
+st.textContent = "@keyframes rise { from { transform: translateY(46px); opacity: 0; } } @keyframes rise-t { from { transform: translateY(-46px); opacity: 0; } } @keyframes rise-l { from { transform: translateX(-46px); opacity: 0; } } @keyframes rise-r { from { transform: translateX(46px); opacity: 0; } } @keyframes sec { to { transform: rotate(360deg); } }";
 document.head.appendChild(st);
 
 const dockEl = $("dock");
@@ -1303,6 +1475,7 @@ new ResizeObserver(() => measure()).observe($("stage"));
 const minute = () => { refreshWidgets(); setTimeout(minute, 60000 - Date.now() % 60000 + 30); };
 setTimeout(minute, 60000 - Date.now() % 60000 + 30);
 setInterval(tickFocus, 1000);
+setInterval(tickReminders, 5000);
 setInterval(loadWeather, 20 * 60000);
 setInterval(loadUsage, 60000);
 setInterval(loadMind, 15000);

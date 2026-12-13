@@ -458,6 +458,10 @@ pub fn press(what: &str) {
             "start" => &[WIN],
             "quick" => &[WIN, 0x41],
             "calendar" => &[WIN, 0x4E],
+            // Histórico da área de transferência e emojis: os do próprio
+            // Windows, que guardam (ou não) conforme os ajustes dele.
+            "clipboard" => &[WIN, 0x56],
+            "emoji" => &[WIN, 0xBE],
             "play" => &[0xB3],
             "next" => &[0xB0],
             "prev" => &[0xB1],

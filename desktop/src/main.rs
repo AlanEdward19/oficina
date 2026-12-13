@@ -13,6 +13,7 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 mod dock;
+mod media;
 mod peek;
 mod system;
 
@@ -208,6 +209,8 @@ enum UserEvent {
     DockStack(usize, String),
     /// PRs do GitHub, em JSON, para o widget de todas as Docks.
     DockGithub(String),
+    /// O que está tocando (JSON já conferido), para o widget de mídia.
+    Media(String),
     /// Medida nova do sistema: janelas abertas, processador, bateria…
     Live(Box<system::Sample>),
     /// Um atalho global foi apertado.
@@ -292,6 +295,22 @@ fn monitor_area(m: &tao::monitor::MonitorHandle) -> (f64, f64, f64, f64) {
     (origin.x as f64, origin.y as f64, size.width as f64, size.height as f64 - panel)
 }
 
+/// Liga o leitor de mídia quando o widget entra na Dock e desliga quando sai.
+fn sync_media(proc: &mut Option<std::process::Child>, look: &serde_json::Value, proxy: &tao::event_loop::EventLoopProxy<UserEvent>) {
+    let want = media::wanted(look);
+    if want && proc.is_none() {
+        let p = proxy.clone();
+        *proc = media::watch(move |json| {
+            let _ = p.send_event(UserEvent::Media(json));
+        });
+    } else if !want {
+        if let Some(mut c) = proc.take() {
+            let _ = c.kill();
+            let _ = c.wait();
+        }
+    }
+}
+
 /// O HWND de uma janela nossa (0 fora do Windows).
 fn hwnd_of(win: &Window) -> isize {
     #[cfg(windows)]
@@ -346,6 +365,7 @@ fn set_taskbar_visible(visible: bool) {
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Edge {
     Bottom,
+    Top,
     Left,
     Right,
 }
@@ -354,6 +374,7 @@ fn edge_of(look: &serde_json::Value) -> Edge {
     match look.get("position").and_then(|v| v.as_str()) {
         Some("esquerda") => Edge::Left,
         Some("direita") => Edge::Right,
+        Some("topo") => Edge::Top,
         _ => Edge::Bottom,
     }
 }
@@ -363,6 +384,7 @@ fn dock_origin(area: (f64, f64, f64, f64), pw: f64, ph: f64, edge: Edge) -> (i32
     let (x, y, w, h) = area;
     let (px, py) = match edge {
         Edge::Bottom => (x + (w - pw) / 2.0, y + h - ph),
+        Edge::Top => (x + (w - pw) / 2.0, y),
         Edge::Left => (x, y + (h - ph) / 2.0),
         Edge::Right => (x + w - pw, y + (h - ph) / 2.0),
     };
@@ -402,6 +424,7 @@ fn dock_pointer(win: &Window, monitor: &tao::monitor::MonitorHandle, edge: Edge)
     let (along_x, along_y) = (c.x >= x0 - reach && c.x <= x1 + reach, c.y >= y0 - reach && c.y <= y1 + reach);
     let at = match edge {
         Edge::Bottom => c.y >= mbottom - 3.0 && c.y <= mbottom + 8.0 && c.y > mtop && along_x,
+        Edge::Top => c.y <= mtop + 3.0 && c.y >= mtop - 8.0 && c.y < mbottom && along_x,
         Edge::Left => c.x <= mleft + 3.0 && c.x >= mleft - 8.0 && c.x < mright && along_y,
         Edge::Right => c.x >= mright - 3.0 && c.x <= mright + 8.0 && c.x > mleft && along_y,
     };
@@ -605,6 +628,9 @@ fn main() {
     let mut peek = peek::Peek::default();
     let mut peek_hide: Option<Instant> = None;
     let mut peek_at = (0.0, 0.0);
+    let mut media_proc: Option<std::process::Child> = None;
+    let mut media_last = String::new();
+    sync_media(&mut media_proc, &dock_data.look, &proxy);
 
     // O sistema medido a cada segundo e meio, fora do laço de eventos: janelas
     // abertas, processador, memória, bateria, Lixeira e Downloads novos.
@@ -821,11 +847,20 @@ fn main() {
                 }
                 _ => {}
             },
+            Event::UserEvent(UserEvent::Media(json)) => {
+                for d in &docks {
+                    let _ = d.view.evaluate_script(&format!("Dock.media({json})"));
+                }
+                media_last = json;
+            }
             Event::UserEvent(UserEvent::Dock(i, msg)) => {
                 let (cmd, arg) = msg.split_once(':').unwrap_or((msg.as_str(), ""));
                 let mut changed = false;
                 match cmd {
                     "ready" => {
+                        if let (false, Some(d)) = (media_last.is_empty(), docks.get(i)) {
+                            let _ = d.view.evaluate_script(&format!("Dock.media({media_last})"));
+                        }
                         if let (Mode::Home { token }, Some(d)) = (&mode, docks.get(i)) {
                             if let Some(c) = settings_tint(token) {
                                 let _ = d.view.evaluate_script(&format!("Dock.tint({})", serde_json::json!(c)));
@@ -848,6 +883,7 @@ fn main() {
                                             Edge::Bottom => 0,
                                             Edge::Left => 1,
                                             Edge::Right => 2,
+                                            Edge::Top => 3,
                                         };
                                         let (mp, ms) = (d.monitor.position(), d.monitor.size());
                                         peek.show(peek_hwnd, &hwnds, s, anchor, side, (mp.x as f64, mp.y as f64, ms.width as f64, ms.height as f64));
@@ -914,6 +950,7 @@ fn main() {
                             let moved = edge_of(&v) != edge_of(&dock_data.look);
                             dock_data.look = v;
                             dock_data.save(&data_dir());
+                            sync_media(&mut media_proc, &dock_data.look, &proxy);
                             if moved {
                                 for d in &docks {
                                     place_dock(&d.win, &d.view, d.area, d.monitor.scale_factor(), d.size.0, d.size.1, edge_of(&dock_data.look));
@@ -1168,6 +1205,7 @@ mod tests {
         assert_eq!(dock_origin(area, 800.0, 150.0, Edge::Bottom), (560, 890));
         assert_eq!(dock_origin(area, 200.0, 900.0, Edge::Left), (0, 70));
         assert_eq!(dock_origin(area, 200.0, 900.0, Edge::Right), (1720, 70));
+        assert_eq!(dock_origin(area, 800.0, 150.0, Edge::Top), (560, 0));
         // Segundo monitor à direita, com a barra de tarefas em cima.
         assert_eq!(dock_origin((1920.0, 40.0, 1280.0, 984.0), 200.0, 600.0, Edge::Right), (3000, 232));
     }
@@ -1177,6 +1215,7 @@ mod tests {
         assert_eq!(edge_of(&serde_json::json!({"position": "esquerda"})), Edge::Left);
         assert_eq!(edge_of(&serde_json::json!({"position": "direita"})), Edge::Right);
         assert_eq!(edge_of(&serde_json::json!({"position": "baixo"})), Edge::Bottom);
+        assert_eq!(edge_of(&serde_json::json!({"position": "topo"})), Edge::Top);
         assert_eq!(edge_of(&serde_json::json!({})), Edge::Bottom);
     }
 }

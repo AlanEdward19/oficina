@@ -102,7 +102,7 @@ mod imp {
 
     impl Peek {
         /// Mostra as janelas `hwnds` na prévia `dest`, perto de `anchor` (o
-        /// ícone, em px físicos da tela). `side`: 0 embaixo, 1 esquerda, 2 direita.
+        /// ícone, em px físicos da tela). `side`: 0 embaixo, 1 esquerda, 2 direita, 3 em cima.
         /// `bounds` é a área do monitor, para não sair dela.
         pub fn show(&mut self, dest: isize, hwnds: &[isize], scale: f64, anchor: (f64, f64, f64, f64), side: u8, bounds: (f64, f64, f64, f64)) {
             self.clear();
@@ -129,7 +129,7 @@ mod imp {
                 self.hide(dest);
                 return;
             }
-            let (rects, (w, h)) = layout(&sizes, 220.0 * scale, 140.0 * scale, 10.0 * scale, 10.0 * scale, side != 0);
+            let (rects, (w, h)) = layout(&sizes, 220.0 * scale, 140.0 * scale, 10.0 * scale, 10.0 * scale, side == 1 || side == 2);
             for (i, r) in rects.iter().enumerate() {
                 let p = props(*r, 255);
                 // SAFETY: miniatura registrada nesta mesma chamada.
@@ -143,6 +143,7 @@ mod imp {
             let (x, y) = match side {
                 1 => (ax + aw + gap, ay + ah / 2.0 - h / 2.0),
                 2 => (ax - w - gap, ay + ah / 2.0 - h / 2.0),
+                3 => (ax + aw / 2.0 - w / 2.0, ay + ah + gap),
                 _ => (ax + aw / 2.0 - w / 2.0, ay - h - gap),
             };
             let (bx, by, bw, bh) = bounds;
