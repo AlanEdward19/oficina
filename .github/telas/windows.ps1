@@ -173,4 +173,30 @@ Shot "09-bandeja-windows"
 Key 0x1B
 $icons | ForEach-Object { Stop-Process -Id $_.Id -Force -ErrorAction SilentlyContinue }
 Get-Process -Name oficinad, msedgewebview2 -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+
+# ---- Widgets novos: temporizador, contagem, rede (com tráfego), captura, favoritos e coleção ----
+if (Test-Path $cfg) {
+  $d = Get-Content -Raw $cfg | ConvertFrom-Json
+  $first = @($d.envs[0].apps | Select-Object -First 4 | ForEach-Object { [pscustomobject]@{ name = $_.name; path = $_.path } })
+  $extra = [ordered]@{
+    widgets = @("relogio", "temporizador", "contagem", "rede", "captura", "favoritos", "colecao", "lixeira"); theme = "meia-noite"
+    countdown = [pscustomobject]@{ t = "Férias"; date = (Get-Date).AddDays(28).ToString("yyyy-MM-dd") }
+    bookmarks = @([pscustomobject]@{ t = "GitHub"; url = "https://github.com" }); collection = $first
+  }
+  foreach ($k in $extra.Keys) { $d.look | Add-Member -Force $k $extra[$k] }
+  $d | ConvertTo-Json -Depth 30 | Set-Content -Encoding UTF8 $cfg
+}
+$p = Start-Process -FilePath "$App/Oficina.exe" -WorkingDirectory $App -PassThru `
+  -RedirectStandardError "$Out/oficina-erros-3.txt" -RedirectStandardOutput "$Out/oficina-saida-3.txt"
+Start-Sleep -Seconds 20
+# Tráfego de verdade para o widget Rede mostrar.
+$job = Start-Job { 1..3 | ForEach-Object { try { Invoke-WebRequest -UseBasicParsing -Uri "https://www.microsoft.com/" -OutFile "$env:TEMP/rede.bin" } catch {} } }
+Start-Sleep -Seconds 8
+[W]::SetCursorPos([int]($screen.Width / 2), 200) | Out-Null
+Start-Sleep -Seconds 2
+Shot "10-widgets-novos"
+Wait-Job $job -Timeout 30 | Out-Null
+Usage "parada, com os widgets novos (Rede medindo)" 60
+Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+Get-Process -Name oficinad, msedgewebview2 -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
 Get-ChildItem "$env:APPDATA/Oficina" -ErrorAction SilentlyContinue | Select-Object Name, Length | Out-String | Add-Content "$Out/relatorio.txt"

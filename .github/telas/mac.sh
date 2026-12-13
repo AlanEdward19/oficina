@@ -45,7 +45,7 @@ stop() { kill $pid 2>/dev/null; pkill -f "$app/Contents/MacOS/oficinad"; sleep 2
 read -r W H < <(swift -e 'import AppKit; let f = NSScreen.main!.frame; print(Int(f.width), Int(f.height))' 2>/dev/null || echo "1024 768")
 echo "tela: ${W}x${H}" >> "$out/relatorio.txt"
 
-for theme in vidro claro grafite faisca neon papel canarinho natal halloween; do
+for theme in vidro claro grafite faisca neon papel canarinho meia-noite cristal foguete natal noite-de-neve bengala halloween noite-assombrada doces; do
   defaults write $id dockTheme -string $theme
   start 18
   /tmp/mouse $((W / 2)) 200; sleep 1
@@ -62,6 +62,23 @@ start 18
 screencapture -x "$out/extras.png"
 stop
 defaults delete $id dockStacks
+
+# Widgets novos: temporizador andando, contagem para daqui a 28 dias, rede,
+# captura, favoritos, coleção, AirDrop, prateleira, teclado e ventoinhas.
+defaults write $id dockWidgets -array temporizador contagem rede captura favoritos colecao airdrop prateleira teclado ventoinhas
+defaults write $id dockTimerMinutes -int 10
+defaults write $id dockTimerEnd -date "$(date -u -v+7M '+%Y-%m-%d %H:%M:%S +0000')"
+cd_json=$(printf '{"title":"Férias","date":%d}' $(( $(date +%s) + 28 * 86400 - 978307200 )) | xxd -p | tr -d '\n')
+defaults write $id dockCountdown -data "$cd_json"
+defaults write $id dockCollection -array /System/Applications/Calculator.app /System/Applications/Notes.app /System/Applications/TextEdit.app /Applications/Safari.app
+echo "arquivo de exemplo" > /tmp/exemplo.txt
+defaults write $id dockShelf -array /tmp/exemplo.txt
+start 18
+curl -s -o /dev/null https://www.apple.com/ || true
+sleep 6
+/tmp/mouse $((W / 2)) 200; sleep 1
+screencapture -x "$out/widgets-novos.png"
+stop
 defaults write $id dockWidgets -array claude relogio clima agenda sistema foco agua downloads lixeira
 
 # Medida: tema padrão, todos os widgets, parada.

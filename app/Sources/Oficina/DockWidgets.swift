@@ -10,7 +10,10 @@ import SwiftUI
 // MARK: Temas
 
 enum DockTheme: String, CaseIterable, Identifiable {
-    case vidro, claro, grafite, faisca, neon, papel, canarinho, natal, halloween
+    case vidro, claro, grafite, faisca, neon, papel, canarinho
+    case meiaNoite = "meia-noite", cristal, foguete
+    case natal, noiteDeNeve = "noite-de-neve", bengala
+    case halloween, noiteAssombrada = "noite-assombrada", doces
 
     var id: String { rawValue }
 
@@ -23,8 +26,24 @@ enum DockTheme: String, CaseIterable, Identifiable {
         case .neon: return tr("Neon")
         case .papel: return tr("Papel")
         case .canarinho: return tr("Canarinho")
+        case .meiaNoite: return tr("Meia-noite")
+        case .cristal: return tr("Cristal")
+        case .foguete: return tr("Foguete")
         case .natal: return tr("Natal")
+        case .noiteDeNeve: return tr("Noite de neve")
+        case .bengala: return tr("Bengala doce")
         case .halloween: return tr("Halloween")
+        case .noiteAssombrada: return tr("Noite assombrada")
+        case .doces: return tr("Doces")
+        }
+    }
+
+    /// Temas de época da mesma família ganham os mesmos enfeites.
+    var family: DockTheme? {
+        switch self {
+        case .natal, .noiteDeNeve, .bengala: return .natal
+        case .halloween, .noiteAssombrada, .doces: return .halloween
+        default: return nil
         }
     }
 
@@ -38,16 +57,37 @@ enum DockTheme: String, CaseIterable, Identifiable {
         }
     }
 
-    var dark: Bool { ![.claro, .papel, .canarinho].contains(self) }
+    var dark: Bool { ![.claro, .papel, .canarinho, .cristal, .bengala, .doces].contains(self) }
     /// Fundo de vidro do sistema (os outros são cor sólida).
-    var glass: Bool { [.vidro, .claro, .faisca].contains(self) }
+    var glass: Bool { [.vidro, .claro, .faisca, .cristal].contains(self) }
 
     var ink: Color {
         switch self {
         case .claro: return Color(red: 0.11, green: 0.11, blue: 0.13)
         case .papel: return Color(red: 0.24, green: 0.18, blue: 0.12)
         case .canarinho: return Color(red: 0, green: 0.27, blue: 0.13)
+        case .cristal: return Color(red: 0.1, green: 0.14, blue: 0.2)
+        case .bengala: return Color(red: 0.48, green: 0.05, blue: 0.08)
+        case .doces: return Color(red: 0.23, green: 0.1, blue: 0)
         default: return .white
+        }
+    }
+
+    /// O fundo da barra: a cor, ou um degradê nos temas que pedem.
+    var fill: AnyShapeStyle {
+        let down = { (stops: [Gradient.Stop]) in AnyShapeStyle(LinearGradient(stops: stops, startPoint: .top, endPoint: .bottom)) }
+        switch self {
+        case .meiaNoite: return down([.init(color: Color(red: 0.08, green: 0.09, blue: 0.22), location: 0), .init(color: Color(red: 0.02, green: 0.03, blue: 0.09), location: 1)])
+        case .cristal:
+            return down([.init(color: .white.opacity(0.8), location: 0), .init(color: Color(red: 0.89, green: 0.93, blue: 0.97).opacity(0.7), location: 0.46),
+                         .init(color: Color(red: 0.7, green: 0.78, blue: 0.88).opacity(0.72), location: 0.5), .init(color: Color(red: 0.83, green: 0.89, blue: 0.95).opacity(0.78), location: 1)])
+        case .foguete: return down([.init(color: Color(red: 0.13, green: 0.06, blue: 0.05), location: 0), .init(color: Color(red: 0.05, green: 0.02, blue: 0.02), location: 1)])
+        case .noiteDeNeve: return down([.init(color: Color(red: 0.09, green: 0.16, blue: 0.31), location: 0), .init(color: Color(red: 0.03, green: 0.06, blue: 0.16), location: 1)])
+        case .noiteAssombrada: return down([.init(color: Color(red: 0.05, green: 0.13, blue: 0.14), location: 0), .init(color: Color(red: 0.02, green: 0.05, blue: 0.06), location: 1)])
+        case .doces:
+            let w = Color(red: 1, green: 0.98, blue: 0.93), y = Color(red: 1, green: 0.73, blue: 0.12), o = Color(red: 1, green: 0.45, blue: 0.09)
+            return down([.init(color: w, location: 0), .init(color: w, location: 0.32), .init(color: y, location: 0.32), .init(color: y, location: 0.64), .init(color: o, location: 0.64), .init(color: o, location: 1)])
+        default: return AnyShapeStyle(bar)
         }
     }
 
@@ -63,6 +103,13 @@ enum DockTheme: String, CaseIterable, Identifiable {
         case .canarinho: return Color(red: 1, green: 0.84, blue: 0.0)
         case .natal: return Color(red: 0.07, green: 0.29, blue: 0.19)
         case .halloween: return Color(red: 0.17, green: 0.06, blue: 0.25)
+        case .meiaNoite: return Color(red: 0.05, green: 0.06, blue: 0.16)
+        case .cristal: return .white.opacity(0.3)
+        case .foguete: return Color(red: 0.1, green: 0.04, blue: 0.03)
+        case .noiteDeNeve: return Color(red: 0.06, green: 0.11, blue: 0.23)
+        case .bengala: return Color(red: 1, green: 0.98, blue: 0.98)
+        case .noiteAssombrada: return Color(red: 0.04, green: 0.1, blue: 0.11)
+        case .doces: return Color(red: 1, green: 0.73, blue: 0.12)
         }
     }
 
@@ -76,6 +123,13 @@ enum DockTheme: String, CaseIterable, Identifiable {
         case .canarinho: return Color(red: 0, green: 0.61, blue: 0.23)
         case .natal: return Color(red: 0.89, green: 0.73, blue: 0.29)
         case .halloween: return Color(red: 1, green: 0.54, blue: 0.12)
+        case .meiaNoite: return Color(red: 0.55, green: 0.63, blue: 1).opacity(0.45)
+        case .cristal: return .white.opacity(0.95)
+        case .foguete: return Color(red: 1, green: 0.35, blue: 0.12)
+        case .noiteDeNeve: return Color(red: 0.87, green: 0.94, blue: 1)
+        case .bengala: return Color(red: 0.84, green: 0.13, blue: 0.17)
+        case .noiteAssombrada: return Color(red: 0.49, green: 1, blue: 0.69)
+        case .doces: return Color(red: 0.65, green: 0.29, blue: 0)
         }
     }
 
@@ -86,6 +140,10 @@ enum DockTheme: String, CaseIterable, Identifiable {
         case .faisca: return Color(red: 1, green: 0.55, blue: 0.1).opacity(0.35)
         case .halloween: return Color(red: 1, green: 0.54, blue: 0.12).opacity(0.4)
         case .natal: return Color(red: 1, green: 0.84, blue: 0.42).opacity(0.25)
+        case .foguete: return Color(red: 1, green: 0.35, blue: 0.12).opacity(0.45)
+        case .noiteAssombrada: return Color(red: 0.49, green: 1, blue: 0.69).opacity(0.35)
+        case .noiteDeNeve: return Color.white.opacity(0.2)
+        case .meiaNoite: return Color(red: 0.55, green: 0.63, blue: 1).opacity(0.25)
         default: return nil
         }
     }
@@ -98,6 +156,11 @@ enum DockTheme: String, CaseIterable, Identifiable {
         case .canarinho: return Color(red: 0, green: 0.61, blue: 0.23).opacity(0.14)
         case .neon: return Color(red: 0.2, green: 0.9, blue: 1).opacity(0.10)
         case .halloween: return Color(red: 1, green: 0.54, blue: 0.12).opacity(0.13)
+        case .cristal: return .white.opacity(0.45)
+        case .bengala: return .white.opacity(0.8)
+        case .doces: return .white.opacity(0.42)
+        case .foguete: return Color(red: 1, green: 0.47, blue: 0.16).opacity(0.1)
+        case .noiteAssombrada: return Color(red: 0.49, green: 1, blue: 0.69).opacity(0.1)
         default: return .white.opacity(0.10)
         }
     }
@@ -108,6 +171,13 @@ enum DockTheme: String, CaseIterable, Identifiable {
         case .canarinho: return Color(red: 0, green: 0.47, blue: 0.85)
         case .papel: return Color(red: 0.85, green: 0.42, blue: 0.12)
         case .natal: return Color(red: 1, green: 0.84, blue: 0.42)
+        case .meiaNoite: return Color(red: 0.6, green: 0.67, blue: 1)
+        case .cristal: return Color(red: 0.18, green: 0.55, blue: 1)
+        case .foguete: return Color(red: 1, green: 0.69, blue: 0.13)
+        case .noiteDeNeve: return Color(red: 0.62, green: 0.83, blue: 1)
+        case .bengala: return Color(red: 0.84, green: 0.13, blue: 0.17)
+        case .noiteAssombrada: return Color(red: 0.49, green: 1, blue: 0.69)
+        case .doces: return Color(red: 1, green: 0.45, blue: 0.09)
         default: return Color(red: 1, green: 0.62, blue: 0.16)
         }
     }
@@ -116,7 +186,9 @@ enum DockTheme: String, CaseIterable, Identifiable {
 // MARK: Widgets
 
 enum DockWidget: String, CaseIterable, Identifiable {
-    case claude, relogio, analogico, clima, agenda, lembretes, tarefas, nota, sistema, bateria, foco, agua, github, contagotas, transferencia, emojis, midia, conversor, downloads, lixeira
+    case claude, relogio, analogico, clima, agenda, lembretes, tarefas, nota, sistema, bateria, foco, agua, github, contagotas, transferencia, emojis, midia, conversor
+    case temporizador, contagem, rede, captura, favoritos, colecao, airdrop, prateleira, teclado, ventoinhas
+    case downloads, lixeira
 
     var id: String { rawValue }
 
@@ -142,6 +214,16 @@ enum DockWidget: String, CaseIterable, Identifiable {
         case .emojis: return tr("Emojis")
         case .midia: return tr("Música")
         case .conversor: return tr("Conversor")
+        case .temporizador: return tr("Temporizador")
+        case .contagem: return tr("Contagem regressiva")
+        case .rede: return tr("Rede")
+        case .captura: return tr("Captura de tela")
+        case .favoritos: return tr("Favoritos")
+        case .colecao: return tr("Coleção de apps")
+        case .airdrop: return tr("AirDrop")
+        case .prateleira: return tr("Prateleira")
+        case .teclado: return tr("Travar o teclado")
+        case .ventoinhas: return tr("Ventoinhas")
         }
     }
 
@@ -185,6 +267,14 @@ final class DockPrefs: ObservableObject {
     @Published var previews: Bool { didSet { defaults.set(previews, forKey: "dockPreviews") } }
     /// Widgets empilhados num lugar só (a roda do mouse troca o da vez).
     @Published var stacks: [[DockWidget]] { didSet { defaults.set(stacks.map { $0.map(\.rawValue) }, forKey: "dockStacks") } }
+    @Published var timerEnd: Date? { didSet { defaults.set(timerEnd, forKey: "dockTimerEnd") } }
+    @Published var timerMinutes: Int { didSet { defaults.set(timerMinutes, forKey: "dockTimerMinutes") } }
+    @Published var countdown: DockCountdown? { didSet { store(countdown, "dockCountdown") } }
+    @Published var bookmarks: [DockBookmark] { didSet { store(bookmarks, "dockBookmarks") } }
+    /// Caminhos dos apps da coleção.
+    @Published var collection: [String] { didSet { defaults.set(collection, forKey: "dockCollection") } }
+    /// Arquivos guardados na prateleira (só os caminhos; os arquivos não saem do lugar).
+    @Published var shelf: [String] { didSet { defaults.set(shelf, forKey: "dockShelf") } }
     let waterGoal = 8
 
     private let defaults = UserDefaults.standard
@@ -205,6 +295,12 @@ final class DockPrefs: ObservableObject {
         seasonal = defaults.bool(forKey: "dockSeasonal")
         previews = defaults.bool(forKey: "dockPreviews")
         stacks = ((defaults.array(forKey: "dockStacks") as? [[String]]) ?? []).map { $0.compactMap(DockWidget.init(rawValue:)) }.filter { $0.count > 1 }
+        timerEnd = (defaults.object(forKey: "dockTimerEnd") as? Date).flatMap { $0 > Date() ? $0 : nil }
+        timerMinutes = defaults.object(forKey: "dockTimerMinutes") as? Int ?? 5
+        countdown = Self.load("dockCountdown")
+        bookmarks = Self.load("dockBookmarks") ?? []
+        collection = defaults.stringArray(forKey: "dockCollection") ?? []
+        shelf = (defaults.stringArray(forKey: "dockShelf") ?? []).filter { FileManager.default.fileExists(atPath: $0) }
     }
 
     /// Os lugares da Dock: um widget sozinho ou uma pilha, na ordem da lista.
@@ -319,6 +415,11 @@ final class DockFeeds: ObservableObject {
     @Published private(set) var prs: [DockPR] = []
     @Published private(set) var githubProblem: String?
     @Published private(set) var nowPlaying: DockNowPlaying?
+    /// Bytes por segundo recebidos e enviados.
+    @Published private(set) var net: DockNet?
+    /// Rotações por minuto de cada ventoinha (vazio: o Mac não tem, ou não deixou ler).
+    @Published private(set) var fans: [Int]?
+    var lastNet: (rx: UInt64, tx: UInt64, at: Date)?
 
     var newDownloads: Int {
         let seen = UserDefaults.standard.object(forKey: "dockDownloadsSeen") as? Date ?? .distantPast
@@ -369,8 +470,11 @@ final class DockFeeds: ObservableObject {
             mediaObservers = []
             nowPlaying = nil
         }
+        if !want.contains(.rede) || !visible { lastNet = nil }
         guard visible else { return }
         if want.contains(.sistema) { every(.sistema, 5) { $0.measureSystem() } }
+        if want.contains(.rede) { every(.rede, 5) { $0.measureNet() } }
+        if want.contains(.ventoinhas) { every(.ventoinhas, 10) { $0.measureFans() } }
         if want.contains(.bateria) { every(.bateria, 60) { $0.measureBattery() } }
         if want.contains(.clima) {
             if changedCity { weather = nil; weatherAt = .distantPast }
@@ -427,6 +531,9 @@ final class DockFeeds: ObservableObject {
     /// Tocar, pausar e pular no player da vez (o último que avisou; senão o
     /// Spotify, se estiver aberto; senão o Música). Pede a permissão de
     /// automação na primeira vez.
+    func setNet(_ value: DockNet?) { net = value }
+    func setFans(_ value: [Int]) { fans = value }
+
     func mediaCommand(_ command: String) {
         let running = Set(NSWorkspace.shared.runningApplications.compactMap(\.bundleIdentifier))
         let app = nowPlaying?.app ?? (running.contains("com.spotify.client") ? "com.spotify.client" : "com.apple.Music")
@@ -756,8 +863,8 @@ struct DockWidgetsRow: View {
     let vertical: Bool
     let askName: (_ title: String, _ initial: String, _ done: @escaping (String) -> Void) -> Void
 
-    private var theme: DockTheme { store.theme(prefs) }
-    private var size: CGFloat { store.look.tile }
+    var theme: DockTheme { store.theme(prefs) }
+    var size: CGFloat { store.look.tile }
 
     var body: some View {
         let gap = dockGap(size)
@@ -811,6 +918,16 @@ struct DockWidgetsRow: View {
         case .emojis: symbolTile("face.smiling") { NSApp.orderFrontCharacterPalette(nil) }
         case .midia: media
         case .conversor: symbolTile("arrow.left.arrow.right") { DockConverterPanel.shared.show() }
+        case .temporizador: timerTile
+        case .contagem: countdownTile
+        case .rede: netTile
+        case .captura: symbolTile("camera.viewfinder") { openScreenshot() }
+        case .favoritos: symbolTile("star.fill", color: .yellow) { bookmarksMenu() }
+        case .colecao: collectionTile
+        case .airdrop: airdropTile
+        case .prateleira: shelfTile
+        case .teclado: keyLockTile
+        case .ventoinhas: fansTile
         }
     }
 
@@ -846,7 +963,7 @@ struct DockWidgetsRow: View {
         }
     }
 
-    private func symbolTile(_ symbol: String, badge: Int = 0, color: Color? = nil, _ action: @escaping () -> Void) -> some View {
+    func symbolTile(_ symbol: String, badge: Int = 0, color: Color? = nil, _ action: @escaping () -> Void) -> some View {
         button(action) {
             WidgetTile(theme: theme, size: size, badge: badge) {
                 Image(systemName: symbol)
@@ -911,13 +1028,13 @@ struct DockWidgetsRow: View {
         }
     }
 
-    private func button<L: View>(_ action: @escaping () -> Void, @ViewBuilder _ label: () -> L) -> some View {
+    func button<L: View>(_ action: @escaping () -> Void, @ViewBuilder _ label: () -> L) -> some View {
         Button(action: action, label: label).buttonStyle(.plain)
     }
 
-    private var track: Color { theme.ink.opacity(0.15) }
+    var track: Color { theme.ink.opacity(0.15) }
     /// Com ícones pequenos (a barra encolheu para caber), os textos miúdos saem.
-    private var roomy: Bool { size >= 34 }
+    var roomy: Bool { size >= 34 }
 
     private var claude: some View {
         let session = store.usage?.limits.first { $0.kind == "session" }
@@ -1075,12 +1192,12 @@ struct DockWidgetsRow: View {
 
     // MARK: Ações
 
-    private func open(app id: String) {
+    func open(app id: String) {
         guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) else { return }
         NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
     }
 
-    private func openSettings(_ link: String) {
+    func openSettings(_ link: String) {
         if let url = URL(string: link) { NSWorkspace.shared.open(url) }
     }
 
@@ -1293,6 +1410,7 @@ struct DockWidgetsRow: View {
             guard let n = feeds.nowPlaying else { return tr("Música: tocar, pausar e pular") }
             return (n.playing ? tr("Tocando") : tr("Pausado")) + ": " + n.title + (n.artist.isEmpty ? "" : " — " + n.artist)
         case .conversor: return tr("Conversor: medidas, peso, temperatura, dados e fusos")
+        case .temporizador, .contagem, .rede, .captura, .favoritos, .colecao, .airdrop, .prateleira, .teclado, .ventoinhas: return moreHelp(w)
         default: return w.title
         }
     }

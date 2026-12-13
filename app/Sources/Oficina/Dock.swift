@@ -279,7 +279,7 @@ final class DockStore: ObservableObject {
 
     /// Tema da estação atual (o dela, ou o da Dock).
     func theme(_ prefs: DockPrefs) -> DockTheme {
-        current.theme.flatMap(DockTheme.init(rawValue:)) ?? (prefs.seasonal ? DockTheme.season() : nil) ?? prefs.theme
+        current.theme.flatMap(DockTheme.init(rawValue:)) ?? (prefs.seasonal && prefs.theme.family == nil ? DockTheme.season() : nil) ?? prefs.theme
     }
 
     func setStationTheme(_ theme: DockTheme?) {
@@ -523,6 +523,7 @@ struct DockView: View {
         .padding(vertical ? .horizontal : .vertical, 8)
         .background(bar)
         .padding(headroomEdge, headroom)
+        .overlay { if theme.family == .natal { DockSnow() } }
         .fixedSize()
         .coordinateSpace(name: "dock")
         .onPreferenceChange(IconFrames.self) { f in
@@ -535,12 +536,15 @@ struct DockView: View {
     /// A barra no tema escolhido: vidro do sistema ou cor sólida, contorno e brilho.
     private var bar: some View {
         let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+        let garland: Alignment = !vertical ? .top : look.edge == .left ? .trailing : .leading
         return ZStack {
             if theme.glass { Glass(dark: theme.dark) }
-            theme.bar
+            Rectangle().fill(theme.fill)
+            DockThemeArt(theme: theme, vertical: vertical)
         }
         .clipShape(shape)
-        .overlay(shape.strokeBorder(theme.stroke, lineWidth: theme == .neon || theme == .canarinho ? 1.5 : 1))
+        .overlay(shape.strokeBorder(theme.stroke, lineWidth: [.neon, .canarinho, .foguete, .bengala, .noiteAssombrada, .noiteDeNeve].contains(theme) ? 1.5 : 1))
+        .overlay(alignment: garland) { DockGarland(theme: theme, vertical: vertical) }
         .shadow(color: theme.glow ?? .clear, radius: theme.glow == nil ? 0 : 8)
     }
 
@@ -772,6 +776,8 @@ final class DockController {
     private let peek = DockPeek()
     private var focusTimer: Timer?
     private var focusAt: Date?
+    private var timerTimer: Timer?
+    private var timerAt: Date?
     private var reminderTimer: Timer?
     /// Para onde a Dock vai. Tudo que a Faísca consulta usa o destino, não o
     /// quadro no meio de uma animação.
@@ -879,6 +885,7 @@ final class DockController {
         let prefs = store.prefs
         store.feeds.sync(widgets: prefs.widgets, city: prefs.city, visible: enabled && shown)
         scheduleReminder()
+        scheduleTimer()
         guard prefs.focusEnd != focusAt else { return }
         focusAt = prefs.focusEnd
         focusTimer?.invalidate()
@@ -894,6 +901,27 @@ final class DockController {
         t.tolerance = 2
         RunLoop.main.add(t, forMode: .common)
         focusTimer = t
+    }
+
+    /// O fim do temporizador: a Faísca avisa.
+    private func scheduleTimer() {
+        let prefs = store.prefs
+        guard prefs.timerEnd != timerAt else { return }
+        timerAt = prefs.timerEnd
+        timerTimer?.invalidate()
+        timerTimer = nil
+        guard let end = prefs.timerEnd, end > Date() else { return }
+        let t = Timer(fire: end, interval: 0, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                let m = self.store.prefs.timerMinutes
+                self.store.prefs.timerEnd = nil
+                self.store.say(tr("Deu o tempo! O temporizador de %@ min acabou.", "\(m)"))
+            }
+        }
+        t.tolerance = 1
+        RunLoop.main.add(t, forMode: .common)
+        timerTimer = t
     }
 
     /// Relê os ajustes de Mesa e Dock e aplica na nossa Dock.

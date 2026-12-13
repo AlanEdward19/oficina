@@ -1,0 +1,604 @@
+import AppKit
+import IOKit
+import SwiftUI
+import UniformTypeIdentifiers
+
+// Enfeites dos temas e os widgets mais novos da Dock do Mac: temporizador,
+// contagem regressiva, rede, captura de tela, favoritos, coleção de apps,
+// AirDrop, prateleira de arquivos, teclado travado para limpar e ventoinhas.
+
+// MARK: Enfeites dos temas
+
+/// Desenho fixo por cima do fundo: listras da Bengala doce e estrelas da Meia-noite.
+struct DockThemeArt: View {
+    let theme: DockTheme
+    let vertical: Bool
+
+    var body: some View {
+        switch theme {
+        case .bengala:
+            Canvas { ctx, size in
+                let pink = Color(red: 1, green: 0.8, blue: 0.82)
+                var x: CGFloat = -size.height
+                while x < size.width + size.height {
+                    var p = Path()
+                    p.move(to: CGPoint(x: x, y: size.height))
+                    p.addLine(to: CGPoint(x: x + size.height, y: 0))
+                    p.addLine(to: CGPoint(x: x + size.height + 12, y: 0))
+                    p.addLine(to: CGPoint(x: x + 12, y: size.height))
+                    ctx.fill(p, with: .color(pink))
+                    x += 24
+                }
+            }
+        case .meiaNoite:
+            Canvas { ctx, size in
+                for i in 0..<Int(max(size.width, size.height) / 22) {
+                    let x = DockSnow.noise(i, 1) * size.width, y = DockSnow.noise(i, 2) * size.height
+                    let r = 0.5 + DockSnow.noise(i, 3) * 0.8
+                    ctx.fill(Path(ellipseIn: CGRect(x: x, y: y, width: r * 2, height: r * 2)), with: .color(.white.opacity(0.35 + DockSnow.noise(i, 4) * 0.5)))
+                }
+            }
+        default:
+            EmptyView()
+        }
+    }
+}
+
+/// Pisca-pisca (Natal) ou abóboras (Halloween) na beirada de cima da barra. Fixos: sem animação.
+struct DockGarland: View {
+    let theme: DockTheme
+    let vertical: Bool
+
+    private var colors: [Color] {
+        switch theme {
+        case .noiteDeNeve: return [.white, Color(red: 0.62, green: 0.83, blue: 1)]
+        case .bengala: return [Color(red: 1, green: 0.23, blue: 0.19), .white, Color(red: 0.19, green: 0.82, blue: 0.35), .white]
+        case .natal: return [Color(red: 1, green: 0.23, blue: 0.19), Color(red: 1, green: 0.84, blue: 0.04), Color(red: 0.19, green: 0.82, blue: 0.35), Color(red: 0.04, green: 0.52, blue: 1)]
+        default: return [Color(red: 1, green: 0.54, blue: 0.12)]
+        }
+    }
+
+    var body: some View {
+        if let family = theme.family {
+            GeometryReader { g in
+                let length = vertical ? g.size.height : g.size.width
+                let n = max(5, Int(length / (family == .natal ? 26 : 44)))
+                let layout = vertical ? AnyLayout(VStackLayout(spacing: 0)) : AnyLayout(HStackLayout(spacing: 0))
+                layout {
+                    ForEach(0..<n, id: \.self) { i in
+                        let c = colors[i % colors.count]
+                        Group {
+                            if family == .natal {
+                                Capsule().fill(c).frame(width: 5, height: 7).shadow(color: c, radius: 3)
+                            } else {
+                                Ellipse().fill(RadialGradient(colors: [Color(red: 1, green: 0.7, blue: 0.36), Color(red: 1, green: 0.48, blue: 0), Color(red: 0.76, green: 0.3, blue: 0)], center: .init(x: 0.35, y: 0.35), startRadius: 0, endRadius: 6))
+                                    .frame(width: 9, height: 8).shadow(color: c.opacity(0.8), radius: 3)
+                            }
+                        }
+                        .frame(maxWidth: vertical ? nil : .infinity, maxHeight: vertical ? .infinity : nil)
+                    }
+                }
+                .frame(width: vertical ? 8 : g.size.width, height: vertical ? g.size.height : 8)
+            }
+            .frame(width: vertical ? 8 : nil, height: vertical ? nil : 8)
+            .offset(x: 0, y: vertical ? 0 : -3)
+            .allowsHitTesting(false)
+        }
+    }
+}
+
+/// Neve em nevadas: cai uns 20 s e para 60 s, a 24 quadros por segundo. Fora
+/// da nevada (e com "Reduzir movimento" ligado) nada é redesenhado.
+struct DockSnow: View {
+    @Environment(\.accessibilityReduceMotion) private var reduce
+    @State private var snowing = true
+    @State private var start = Date()
+
+    /// Um número entre 0 e 1 que só depende de (i, k): flocos e estrelas sempre no mesmo lugar.
+    static func noise(_ i: Int, _ k: Int) -> CGFloat {
+        let v = sin(Double(i) * 12.9898 + Double(k) * 78.233) * 43758.5453
+        return CGFloat(v - v.rounded(.down))
+    }
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 24, paused: !snowing || reduce)) { ctx in
+            Canvas { g, size in
+                guard snowing, !reduce else { return }
+                let t = ctx.date.timeIntervalSince(start)
+                for i in 0..<40 {
+                    let speed = 14 + Self.noise(i, 5) * 22
+                    let y = (Self.noise(i, 6) * size.height + CGFloat(t) * speed).truncatingRemainder(dividingBy: size.height)
+                    let x = Self.noise(i, 7) * size.width + CGFloat(sin(t * 0.9 + Double(i))) * 6
+                    let r = 1 + Self.noise(i, 8) * 1.6
+                    g.fill(Path(ellipseIn: CGRect(x: x, y: y, width: r * 2, height: r * 2)), with: .color(.white.opacity(0.85 * (1 - y / size.height * 0.5))))
+                }
+            }
+        }
+        .allowsHitTesting(false)
+        .task {
+            while !Task.isCancelled {
+                start = Date()
+                snowing = true
+                try? await Task.sleep(nanoseconds: 20_000_000_000)
+                snowing = false
+                try? await Task.sleep(nanoseconds: 60_000_000_000)
+            }
+        }
+    }
+}
+
+// MARK: Dados dos widgets novos
+
+struct DockCountdown: Codable, Equatable {
+    var title: String
+    var date: Date
+}
+
+struct DockBookmark: Codable, Equatable, Identifiable {
+    var id = UUID().uuidString
+    var title: String
+    var url: String
+}
+
+struct DockNet: Equatable {
+    var down: Double
+    var up: Double
+}
+
+/// Bytes por segundo em texto curto: 820 B, 12k, 3,4M.
+func dockRate(_ b: Double) -> String {
+    if b >= 1e6 { return String(format: b >= 1e7 ? "%.0fM" : "%.1fM", b / 1e6).replacingOccurrences(of: ".", with: ",") }
+    if b >= 1e3 { return "\(Int((b / 1e3).rounded()))k" }
+    return "\(Int(b.rounded())) B"
+}
+
+/// Dias de hoje até a data; negativo se já passou.
+func dockDaysTo(_ date: Date, from now: Date = Date()) -> Int {
+    let cal = Calendar.current
+    return cal.dateComponents([.day], from: cal.startOfDay(for: now), to: cal.startOfDay(for: date)).day ?? 0
+}
+
+extension DockFeeds {
+    /// Totais das placas ligadas (sem a de loopback), pelo próprio kernel.
+    func measureNet() {
+        var list: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&list) == 0, let first = list else { return }
+        defer { freeifaddrs(list) }
+        var rx: UInt64 = 0, tx: UInt64 = 0
+        var p: UnsafeMutablePointer<ifaddrs>? = first
+        while let a = p {
+            let flags = Int32(a.pointee.ifa_flags)
+            if let addr = a.pointee.ifa_addr, addr.pointee.sa_family == UInt8(AF_LINK), flags & IFF_UP != 0, flags & IFF_LOOPBACK == 0,
+               let data = a.pointee.ifa_data?.assumingMemoryBound(to: if_data.self) {
+                rx += UInt64(data.pointee.ifi_ibytes)
+                tx += UInt64(data.pointee.ifi_obytes)
+            }
+            p = a.pointee.ifa_next
+        }
+        let now = Date()
+        if let last = lastNet {
+            let dt = now.timeIntervalSince(last.at)
+            // Os contadores são de 32 bits: quando dão a volta, a medida é descartada.
+            if dt > 0.2, rx >= last.rx, tx >= last.tx { setNet(DockNet(down: Double(rx - last.rx) / dt, up: Double(tx - last.tx) / dt)) }
+        }
+        lastNet = (rx, tx, now)
+    }
+
+    func measureFans() {
+        setFans(DockSMC.fanSpeeds())
+    }
+}
+
+// MARK: Ventoinhas (só leitura, pelo SMC)
+
+enum DockSMC {
+    private typealias Bytes = (UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8,
+                               UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8, UInt8)
+
+    /// O mesmo formato da estrutura do SMC (80 bytes).
+    private struct KeyData {
+        struct Vers { var major: UInt8 = 0, minor: UInt8 = 0, build: UInt8 = 0, reserved: UInt8 = 0, release: UInt16 = 0 }
+        struct Limit { var version: UInt16 = 0, length: UInt16 = 0, cpu: UInt32 = 0, gpu: UInt32 = 0, mem: UInt32 = 0 }
+        struct Info { var size: UInt32 = 0, type: UInt32 = 0, attributes: UInt8 = 0 }
+        var key: UInt32 = 0
+        var vers = Vers()
+        var limit = Limit()
+        var info = Info()
+        var padding: UInt16 = 0
+        var result: UInt8 = 0
+        var status: UInt8 = 0
+        var data8: UInt8 = 0
+        var data32: UInt32 = 0
+        var bytes: Bytes = (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+    }
+
+    private static func code(_ s: String) -> UInt32 { s.utf8.reduce(0) { $0 << 8 | UInt32($1) } }
+
+    private static func call(_ conn: io_connect_t, _ input: inout KeyData) -> KeyData? {
+        var output = KeyData()
+        var size = MemoryLayout<KeyData>.stride
+        let r = IOConnectCallStructMethod(conn, 2, &input, MemoryLayout<KeyData>.stride, &output, &size)
+        return r == kIOReturnSuccess && output.result == 0 ? output : nil
+    }
+
+    private static func read(_ conn: io_connect_t, _ key: String) -> (type: UInt32, bytes: [UInt8])? {
+        var input = KeyData()
+        input.key = code(key)
+        input.data8 = 9
+        guard let info = call(conn, &input)?.info, info.size > 0 else { return nil }
+        input.info.size = info.size
+        input.data8 = 5
+        guard let out = call(conn, &input) else { return nil }
+        let all = withUnsafeBytes(of: out.bytes) { Array($0) }
+        return (info.type, Array(all.prefix(Int(min(info.size, 32)))))
+    }
+
+    /// Rotações de cada ventoinha. Vazio num Mac sem ventoinha (ou numa máquina virtual).
+    static func fanSpeeds() -> [Int] {
+        let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("AppleSMC"))
+        guard service != 0 else { return [] }
+        defer { IOObjectRelease(service) }
+        var conn: io_connect_t = 0
+        guard IOServiceOpen(service, mach_task_self_, 0, &conn) == kIOReturnSuccess else { return [] }
+        defer { IOServiceClose(conn) }
+        guard let n = read(conn, "FNum")?.bytes.first, n > 0 else { return [] }
+        return (0..<min(Int(n), 4)).compactMap { i in
+            guard let v = read(conn, "F\(i)Ac") else { return nil }
+            if v.type == code("flt "), v.bytes.count >= 4 {
+                let f = v.bytes.withUnsafeBytes { $0.loadUnaligned(as: Float32.self) }
+                return Int(f.rounded())
+            }
+            if v.type == code("fpe2"), v.bytes.count >= 2 { return (Int(v.bytes[0]) << 6) + (Int(v.bytes[1]) >> 2) }
+            return nil
+        }
+    }
+}
+
+// MARK: Teclado travado (para limpar)
+
+/// Engole as teclas por 30 s, ou até clicar de novo no widget. O mouse continua
+/// funcionando. Pede a permissão de Acessibilidade na primeira vez.
+@MainActor
+final class DockKeyLock: ObservableObject {
+    static let shared = DockKeyLock()
+    @Published private(set) var until: Date?
+    private var tap: CFMachPort?
+    private var source: CFRunLoopSource?
+    private var timer: Timer?
+
+    func toggle(seconds: TimeInterval = 30) {
+        if until != nil { stop(); return }
+        let prompt = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
+        guard AXIsProcessTrustedWithOptions(prompt) else { return }
+        let types: [CGEventType] = [.keyDown, .keyUp, .flagsChanged]
+        let mask = types.reduce(CGEventMask(0)) { $0 | (1 << CGEventMask($1.rawValue)) }
+        guard let tap = CGEvent.tapCreate(tap: .cgSessionEventTap, place: .headInsertEventTap, options: .defaultTap, eventsOfInterest: mask, callback: { _, type, event, _ in
+            type == .tapDisabledByTimeout || type == .tapDisabledByUserInput ? Unmanaged.passUnretained(event) : nil
+        }, userInfo: nil) else { return }
+        let source = CFMachPortCreateRunLoopSource(nil, tap, 0)
+        CFRunLoopAddSource(CFRunLoopGetMain(), source, .commonModes)
+        CGEvent.tapEnable(tap: tap, enable: true)
+        self.tap = tap
+        self.source = source
+        until = Date().addingTimeInterval(seconds)
+        let t = Timer(timeInterval: seconds, repeats: false) { [weak self] _ in MainActor.assumeIsolated { self?.stop() } }
+        RunLoop.main.add(t, forMode: .common)
+        timer = t
+    }
+
+    func stop() {
+        timer?.invalidate()
+        timer = nil
+        if let tap { CGEvent.tapEnable(tap: tap, enable: false) }
+        if let source { CFRunLoopRemoveSource(CFRunLoopGetMain(), source, .commonModes) }
+        tap = nil
+        source = nil
+        until = nil
+    }
+}
+
+// MARK: Os widgets na fileira
+
+extension DockWidgetsRow {
+    var timerTile: some View {
+        button(timerMenu) {
+            WidgetTile(theme: theme, size: size) {
+                TimelineView(.periodic(from: .now, by: prefs.timerEnd == nil ? 3600 : 1)) { ctx in
+                    if let end = prefs.timerEnd, end > ctx.date {
+                        let left = end.timeIntervalSince(ctx.date)
+                        DockRing(value: left / Double(max(1, prefs.timerMinutes) * 60), color: .orange, track: track,
+                                 label: left >= 60 ? "\(Int((left / 60).rounded(.up)))" : "\(Int(left.rounded(.up)))", caption: left >= 60 ? "MIN" : "SEG")
+                    } else {
+                        Image(systemName: "stopwatch").font(.system(size: size * 0.42, weight: .medium))
+                    }
+                }
+            }
+        }
+    }
+
+    func timerMenu() {
+        var items: [NSMenuItem] = []
+        if let end = prefs.timerEnd, end > Date() {
+            items.append(BlockMenuItem(tr("Mais 1 minuto"), symbol: "plus") {
+                prefs.timerMinutes += 1
+                prefs.timerEnd = end.addingTimeInterval(60)
+            })
+            items.append(BlockMenuItem(tr("Parar"), symbol: "stop.fill") { prefs.timerEnd = nil })
+            items.append(.separator())
+        }
+        for m in [1, 3, 5, 10, 15, 30] {
+            items.append(BlockMenuItem(tr("%@ min", "\(m)"), symbol: "stopwatch") { startTimer(m) })
+        }
+        items.append(BlockMenuItem(tr("Outro tempo…"), symbol: "keyboard") {
+            if let text = promptText(tr("Quantos minutos?"), ""), let m = Int(text), (1...720).contains(m) { startTimer(m) }
+        })
+        popMenu(items)
+    }
+
+    private func startTimer(_ minutes: Int) {
+        prefs.timerMinutes = minutes
+        prefs.timerEnd = Date().addingTimeInterval(TimeInterval(minutes * 60))
+    }
+
+    var countdownTile: some View {
+        button(countdownMenu) {
+            WidgetTile(theme: theme, size: size) {
+                TimelineView(.everyMinute) { ctx in
+                    VStack(spacing: 0) {
+                        Text(prefs.countdown?.title ?? tr("Contagem"))
+                            .font(.system(size: max(7, size * 0.15), weight: .bold))
+                            .textCase(.uppercase)
+                            .lineLimit(1)
+                            .foregroundStyle(theme.accent)
+                        if let c = prefs.countdown {
+                            let n = dockDaysTo(c.date, from: ctx.date)
+                            Text(n == 0 ? tr("hoje") : "\(abs(n))")
+                                .font(.system(size: size * (n == 0 ? 0.26 : 0.38), weight: .semibold))
+                                .monospacedDigit()
+                        } else {
+                            Image(systemName: "calendar.badge.clock").font(.system(size: size * 0.34))
+                        }
+                    }
+                    .padding(.horizontal, 3)
+                }
+            }
+        }
+    }
+
+    func countdownMenu() {
+        var items: [NSMenuItem] = [BlockMenuItem(prefs.countdown == nil ? tr("Escolher a data…") : tr("Trocar…"), symbol: "calendar") { chooseCountdown() }]
+        if prefs.countdown != nil { items.append(BlockMenuItem(tr("Apagar"), symbol: "trash") { prefs.countdown = nil }) }
+        popMenu(items)
+    }
+
+    private func chooseCountdown() {
+        guard let title = promptText(tr("Contar os dias para quê?"), prefs.countdown?.title ?? "") else { return }
+        let f = DateFormatter()
+        f.dateFormat = "dd/MM/yyyy"
+        let initial = prefs.countdown.map { f.string(from: $0.date) } ?? ""
+        guard let text = promptText(tr("Que dia? (ex.: 25/12/2027)"), initial), let date = f.date(from: text) else { return }
+        prefs.countdown = DockCountdown(title: String(title.prefix(40)), date: date)
+    }
+
+    var netTile: some View {
+        button({ openSettings("x-apple.systempreferences:com.apple.Network-Settings.extension") }) {
+            WidgetTile(theme: theme, size: size) {
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 2) {
+                        Image(systemName: "arrow.down").foregroundStyle(.green)
+                        Text(feeds.net.map { dockRate($0.down) } ?? "–")
+                    }
+                    HStack(spacing: 2) {
+                        Image(systemName: "arrow.up").foregroundStyle(.blue)
+                        Text(feeds.net.map { dockRate($0.up) } ?? "–")
+                    }
+                }
+                .font(.system(size: max(7, size * 0.17), weight: .semibold))
+                .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
+            }
+        }
+    }
+
+    func openScreenshot() {
+        NSWorkspace.shared.open(URL(fileURLWithPath: "/System/Applications/Utilities/Screenshot.app"))
+    }
+
+    func bookmarksMenu() {
+        var items: [NSMenuItem] = prefs.bookmarks.map { b in
+            BlockMenuItem(b.title, symbol: "globe") { if let u = URL(string: b.url) { NSWorkspace.shared.open(u) } }
+        }
+        if !items.isEmpty { items.append(.separator()) }
+        items.append(BlockMenuItem(tr("Adicionar site…"), symbol: "plus") { addBookmark() })
+        if !prefs.bookmarks.isEmpty {
+            let remove = NSMenuItem(title: tr("Apagar"), action: nil, keyEquivalent: "")
+            let sub = NSMenu()
+            for b in prefs.bookmarks { sub.addItem(BlockMenuItem(b.title) { prefs.bookmarks.removeAll { $0.id == b.id } }) }
+            remove.submenu = sub
+            items.append(remove)
+        }
+        popMenu(items)
+    }
+
+    private func addBookmark() {
+        guard var text = promptText(tr("Endereço do site (ex.: github.com)"), "") else { return }
+        if !text.lowercased().hasPrefix("http://"), !text.lowercased().hasPrefix("https://") { text = "https://" + text }
+        guard let url = URL(string: text), let host = url.host, ["http", "https"].contains(url.scheme?.lowercased() ?? "") else {
+            store.say(tr("Esse endereço não parece um site."))
+            return
+        }
+        let name = promptText(tr("Nome (opcional)"), host.replacingOccurrences(of: "www.", with: "")) ?? host
+        prefs.bookmarks = Array((prefs.bookmarks + [DockBookmark(title: String(name.prefix(40)), url: String(text.prefix(500)))]).prefix(24))
+    }
+
+    var collectionTile: some View {
+        let apps = prefs.collection.prefix(4)
+        return button(collectionMenu) {
+            WidgetTile(theme: theme, size: size) {
+                if apps.isEmpty {
+                    Image(systemName: "square.grid.2x2").font(.system(size: size * 0.4, weight: .medium))
+                } else {
+                    LazyVGrid(columns: [GridItem(.flexible(), spacing: 2), GridItem(.flexible(), spacing: 2)], spacing: 2) {
+                        ForEach(Array(apps), id: \.self) { path in
+                            Image(nsImage: NSWorkspace.shared.icon(forFile: path)).resizable().frame(width: size * 0.32, height: size * 0.32)
+                        }
+                    }
+                    .padding(size * 0.12)
+                }
+            }
+        }
+    }
+
+    func collectionMenu() {
+        var items: [NSMenuItem] = prefs.collection.map { path in
+            let icon = NSWorkspace.shared.icon(forFile: path)
+            icon.size = NSSize(width: 18, height: 18)
+            let name = FileManager.default.displayName(atPath: path).replacingOccurrences(of: ".app", with: "")
+            return BlockMenuItem(name, image: icon) {
+                NSWorkspace.shared.openApplication(at: URL(fileURLWithPath: path), configuration: NSWorkspace.OpenConfiguration())
+            }
+        }
+        if !items.isEmpty { items.append(.separator()) }
+        items.append(BlockMenuItem(tr("Escolher apps…"), symbol: "plus") { chooseCollection() })
+        if !prefs.collection.isEmpty { items.append(BlockMenuItem(tr("Esvaziar a coleção"), symbol: "trash") { prefs.collection = [] }) }
+        popMenu(items)
+    }
+
+    private func chooseCollection() {
+        NSApp.activate(ignoringOtherApps: true)
+        let panel = NSOpenPanel()
+        panel.title = tr("Apps da coleção")
+        panel.allowsMultipleSelection = true
+        panel.canChooseDirectories = false
+        panel.allowedContentTypes = [.application]
+        panel.directoryURL = URL(fileURLWithPath: "/Applications")
+        guard panel.runModal() == .OK else { return }
+        let paths = panel.urls.map(\.path)
+        prefs.collection = Array((prefs.collection + paths.filter { !prefs.collection.contains($0) }).prefix(12))
+    }
+
+    /// Solte arquivos aqui para mandar por AirDrop; o clique abre a janela do AirDrop.
+    var airdropTile: some View {
+        symbolTile("dot.radiowaves.left.and.right", color: Color(red: 0.2, green: 0.55, blue: 1)) {
+            NSWorkspace.shared.open(URL(fileURLWithPath: "/System/Library/CoreServices/Finder.app/Contents/Applications/AirDrop.app"))
+        }
+        .onDrop(of: [.fileURL], isTargeted: nil) { providers in
+            loadURLs(providers) { urls in NSSharingService(named: .sendViaAirDrop)?.perform(withItems: urls) }
+            return true
+        }
+    }
+
+    /// Prateleira: solte arquivos para guardar à mão; arraste o ícone para levar o mais novo.
+    var shelfTile: some View {
+        let first = prefs.shelf.last.map { URL(fileURLWithPath: $0) }
+        return symbolTile("tray.full", badge: prefs.shelf.count) { shelfMenu() }
+            .onDrop(of: [.fileURL], isTargeted: nil) { providers in
+                loadURLs(providers) { urls in
+                    let paths = urls.map(\.path).filter { !prefs.shelf.contains($0) }
+                    prefs.shelf = Array((prefs.shelf + paths).suffix(30))
+                }
+                return true
+            }
+            .onDrag { first.flatMap { NSItemProvider(contentsOf: $0) } ?? NSItemProvider() }
+    }
+
+    func shelfMenu() {
+        var items: [NSMenuItem] = prefs.shelf.reversed().map { path in
+            let icon = NSWorkspace.shared.icon(forFile: path)
+            icon.size = NSSize(width: 18, height: 18)
+            return BlockMenuItem((path as NSString).lastPathComponent, image: icon) { NSWorkspace.shared.open(URL(fileURLWithPath: path)) }
+        }
+        if items.isEmpty { items.append(BlockMenuItem(tr("Solte arquivos aqui para guardar"), enabled: false) {}) }
+        if !prefs.shelf.isEmpty {
+            items.append(.separator())
+            items.append(BlockMenuItem(tr("Mostrar no Finder"), symbol: "folder") { NSWorkspace.shared.activateFileViewerSelecting(prefs.shelf.map { URL(fileURLWithPath: $0) }) })
+            items.append(BlockMenuItem(tr("Esvaziar a prateleira"), symbol: "trash") { prefs.shelf = [] })
+        }
+        popMenu(items)
+    }
+
+    private func loadURLs(_ providers: [NSItemProvider], _ done: @escaping @MainActor ([URL]) -> Void) {
+        let group = DispatchGroup()
+        let box = URLBox()
+        for p in providers {
+            group.enter()
+            _ = p.loadObject(ofClass: URL.self) { url, _ in
+                if let url, url.isFileURL { box.add(url) }
+                group.leave()
+            }
+        }
+        group.notify(queue: .main) { MainActor.assumeIsolated { done(box.urls) } }
+    }
+
+    var keyLockTile: some View {
+        KeyLockTile(theme: theme, size: size, track: track, lock: DockKeyLock.shared)
+    }
+
+    var fansTile: some View {
+        let f = feeds.fans ?? []
+        return button({ open(app: "com.apple.ActivityMonitor") }) {
+            WidgetTile(theme: theme, size: size) {
+                VStack(spacing: 0) {
+                    Image(systemName: "fan").font(.system(size: size * (f.isEmpty ? 0.42 : 0.3), weight: .medium))
+                    if let rpm = f.max() { Text("\(rpm)").font(.system(size: max(7, size * 0.17), weight: .semibold)).monospacedDigit() }
+                }
+            }
+        }
+    }
+
+    func moreHelp(_ w: DockWidget) -> String {
+        switch w {
+        case .temporizador:
+            guard let end = prefs.timerEnd, end > Date() else { return tr("Temporizador: clique para escolher o tempo") }
+            return tr("Temporizador: faltam %@ min", "\(Int((end.timeIntervalSinceNow / 60).rounded(.up)))")
+        case .contagem:
+            guard let c = prefs.countdown else { return tr("Contagem regressiva: clique para escolher a data") }
+            let n = dockDaysTo(c.date)
+            return n > 0 ? tr("Faltam %@ dias para ", "\(n)") + c.title : n == 0 ? c.title + " " + tr("é hoje!") : c.title + " · " + tr("já passou")
+        case .rede:
+            guard let n = feeds.net else { return tr("Rede: medindo…") }
+            return tr("Rede: baixando %@/s", dockRate(n.down)) + " · " + tr("enviando %@/s", dockRate(n.up))
+        case .captura: return tr("Captura de tela: tela, janela ou área")
+        case .favoritos: return prefs.bookmarks.isEmpty ? tr("Favoritos: guarde seus sites") : tr("Favoritos: %@ sites", "\(prefs.bookmarks.count)")
+        case .colecao: return prefs.collection.isEmpty ? tr("Coleção de apps: junte vários apps num lugar só") : tr("Coleção: %@ apps", "\(prefs.collection.count)")
+        case .airdrop: return tr("AirDrop: solte arquivos aqui para mandar")
+        case .prateleira: return prefs.shelf.isEmpty ? tr("Prateleira: solte arquivos aqui para guardar") : tr("Prateleira: %@ arquivos", "\(prefs.shelf.count)")
+        case .teclado: return tr("Travar o teclado por 30 s para limpar (o mouse continua)")
+        case .ventoinhas:
+            guard let f = feeds.fans, !f.isEmpty else { return tr("Ventoinhas: este Mac não tem, ou não deixou ler") }
+            return tr("Ventoinhas: %@ rpm", f.map(String.init).joined(separator: " · "))
+        default: return w.title
+        }
+    }
+}
+
+/// Junta as URLs que chegam de várias threads ao soltar arquivos.
+private final class URLBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var list: [URL] = []
+    var urls: [URL] { lock.lock(); defer { lock.unlock() }; return list }
+    func add(_ u: URL) { lock.lock(); list.append(u); lock.unlock() }
+}
+
+private struct KeyLockTile: View {
+    let theme: DockTheme
+    let size: CGFloat
+    let track: Color
+    @ObservedObject var lock: DockKeyLock
+
+    var body: some View {
+        Button { lock.toggle() } label: {
+            WidgetTile(theme: theme, size: size) {
+                TimelineView(.periodic(from: .now, by: lock.until == nil ? 3600 : 1)) { ctx in
+                    if let until = lock.until, until > ctx.date {
+                        DockRing(value: until.timeIntervalSince(ctx.date) / 30, color: .red, track: track, label: "\(Int(until.timeIntervalSince(ctx.date).rounded(.up)))", caption: "🔒")
+                    } else {
+                        Image(systemName: "keyboard").font(.system(size: size * 0.42, weight: .medium))
+                    }
+                }
+            }
+        }
+        .buttonStyle(.plain)
+    }
+}

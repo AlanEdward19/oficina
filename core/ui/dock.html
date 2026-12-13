@@ -24,7 +24,7 @@
   [data-theme="natal"] { --bar: linear-gradient(180deg, rgba(22,84,56,.94), rgba(10,52,34,.94)); --edge: #e2bb4a; --edge2: #8a6a12; --tile: rgba(255,255,255,.1); --tile-ink: #fffaf0; --tile-faint: rgba(255,240,200,.7); --dot: #ffd76a; }
   [data-theme="meia-noite"] { --bar: radial-gradient(1.2px 1.2px at 9% 28%, #fff, transparent), radial-gradient(1px 1px at 23% 70%, rgba(255,255,255,.7), transparent), radial-gradient(1.4px 1.4px at 41% 22%, #fff, transparent), radial-gradient(1px 1px at 58% 64%, rgba(255,255,255,.6), transparent), radial-gradient(1.2px 1.2px at 74% 30%, #fff, transparent), radial-gradient(1px 1px at 90% 72%, rgba(255,255,255,.7), transparent), linear-gradient(180deg, rgba(20,24,56,.94), rgba(6,8,24,.96));
     --edge: rgba(140,160,255,.4); --edge2: rgba(0,0,0,.6); --tile: rgba(130,150,255,.1); --tile-ink: #eef1ff; --tile-faint: rgba(200,210,255,.62); --dot: #9aaaff; }
-  [data-theme="prateleira"] { --bar: linear-gradient(180deg, rgba(255,255,255,.82) 0%, rgba(226,236,248,.7) 46%, rgba(178,198,224,.72) 50%, rgba(212,226,242,.78) 100%); --edge: rgba(255,255,255,.95); --edge2: rgba(70,95,130,.4);
+  [data-theme="cristal"] { --bar: linear-gradient(180deg, rgba(255,255,255,.82) 0%, rgba(226,236,248,.7) 46%, rgba(178,198,224,.72) 50%, rgba(212,226,242,.78) 100%); --edge: rgba(255,255,255,.95); --edge2: rgba(70,95,130,.4);
     --shadow: 0 10px 28px rgba(20,40,80,.3); --radius: 6px; --tile: rgba(255,255,255,.4); --tile-ink: #1b2533; --tile-faint: rgba(20,35,60,.6); --dot: #2d8cff; }
   [data-theme="foguete"] { --bar: linear-gradient(180deg, rgba(34,16,12,.93), rgba(12,6,6,.96)); --edge: #ff5a1f; --edge2: #ff5a1f; --shadow: 0 0 18px rgba(255,90,31,.42), 0 12px 40px rgba(0,0,0,.4);
     --tile: rgba(255,120,40,.1); --tile-ink: #fff1e8; --tile-faint: rgba(255,210,180,.66); --dot: #ffb020; }
@@ -50,8 +50,8 @@
   [data-theme="neon"] #bg, [data-theme="canarinho"] #bg, [data-theme="natal"] #bg, [data-theme="halloween"] #bg,
   [data-theme="foguete"] #bg, [data-theme="noite-assombrada"] #bg, [data-theme="doces"] #bg, [data-theme="noite-de-neve"] #bg, [data-theme="bengala"] #bg { box-shadow: var(--shadow), inset 0 0 0 1.5px var(--edge); }
   [data-theme="foguete"] #bg { box-shadow: var(--shadow), inset 0 -4px 8px -3px rgba(255,150,0,.8), inset 0 0 0 1.5px var(--edge); }
-  [data-theme="prateleira"] .it:not(.envs) .face { -webkit-box-reflect: below 1px linear-gradient(transparent 62%, rgba(255,255,255,.3)); }
-  html.vert[data-theme="prateleira"] .it:not(.envs) .face, html.top[data-theme="prateleira"] .it:not(.envs) .face { -webkit-box-reflect: none; }
+  [data-theme="cristal"] .it:not(.envs) .face { -webkit-box-reflect: below 1px linear-gradient(transparent 62%, rgba(255,255,255,.3)); }
+  html.vert[data-theme="cristal"] .it:not(.envs) .face, html.top[data-theme="cristal"] .it:not(.envs) .face { -webkit-box-reflect: none; }
   #bg::before { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; background: var(--bartint, transparent); opacity: .4; }
   #bg::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity .3s; }
   [data-theme="faisca"] #bg::after { opacity: var(--glow, 0); background: radial-gradient(circle calc(var(--s) * 2.6) at var(--mx, 50%) 110%, color-mix(in srgb, var(--tint) 55%, transparent), transparent 70%); }
@@ -434,7 +434,7 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
 const THEMES = [
   ["vidro", "Vidro"], ["grafite", "Grafite"], ["faisca", "Faísca"], ["flutuante", "Flutuante"],
-  ["neon", "Neon"], ["papel", "Papel"], ["canarinho", "Canarinho"], ["meia-noite", "Meia-noite"], ["prateleira", "Prateleira"], ["foguete", "Foguete"],
+  ["neon", "Neon"], ["papel", "Papel"], ["canarinho", "Canarinho"], ["meia-noite", "Meia-noite"], ["cristal", "Cristal"], ["foguete", "Foguete"],
   ["natal", "Natal"], ["noite-de-neve", "Noite de neve"], ["bengala", "Bengala doce"],
   ["halloween", "Halloween"], ["noite-assombrada", "Noite assombrada"], ["doces", "Doces"],
 ];
@@ -1204,7 +1204,7 @@ function miniBar(id) {
     canarinho: "background:linear-gradient(90deg,#ffd60a,#1ca048);border-radius:5px;box-shadow:inset 0 0 0 1px #1d4ed8", natal: "background:#145238;border-radius:5px;box-shadow:inset 0 0 0 1px #e2bb4a;border-top:2px solid #fff",
     halloween: "background:linear-gradient(#3a1456,#1a0828);border-radius:5px;box-shadow:inset 0 0 0 1px #ff8a1f,0 0 8px rgba(255,138,31,.5)",
     "meia-noite": "background:radial-gradient(1px 1px at 20% 35%,#fff,transparent),radial-gradient(1px 1px at 70% 60%,#fff,transparent),linear-gradient(#141838,#060818);border-radius:5px;box-shadow:inset 0 0 0 1px rgba(140,160,255,.45)",
-    prateleira: "background:linear-gradient(#fff 0%,#e2ecf8 46%,#b2c6e0 50%,#d4e2f2 100%);border-radius:3px;box-shadow:inset 0 0 0 1px rgba(70,95,130,.4)",
+    cristal: "background:linear-gradient(#fff 0%,#e2ecf8 46%,#b2c6e0 50%,#d4e2f2 100%);border-radius:3px;box-shadow:inset 0 0 0 1px rgba(70,95,130,.4)",
     foguete: "background:linear-gradient(#22100c,#0c0606);border-radius:5px;box-shadow:inset 0 0 0 1px #ff5a1f,inset 0 -2px 3px rgba(255,150,0,.8),0 0 6px rgba(255,90,31,.5)",
     "noite-de-neve": "background:linear-gradient(#16284e,#081028);border-radius:5px;box-shadow:inset 0 0 0 1px #dfefff;border-top:2px solid #fff",
     bengala: "background:repeating-linear-gradient(135deg,#fff 0 5px,#ffcdd2 5px 10px);border-radius:5px;box-shadow:inset 0 0 0 1.5px #d6202c",

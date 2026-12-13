@@ -179,8 +179,8 @@ o Linux num Xvfb, sem placa de vídeo), tira prints e mede CPU e memória parada
 ### Temas
 | Recurso | Estado |
 |---|---|
-| Temas | ✅ Vidro (claro e escuro), Grafite, Faísca (brilho que segue o mouse), Flutuante (com reflexo), Neon, Papel, Canarinho |
-| Temas de época | ✅ Natal (neve caindo, neve na barra e pisca-pisca) e Halloween (abóboras, teia e morcegos) |
+| Temas | ✅ Vidro (claro e escuro), Grafite, Faísca (brilho que segue o mouse), Flutuante (com reflexo), Neon, Papel, Canarinho, Meia-noite (com estrelas), Cristal (prateleira de vidro com reflexo) e Foguete |
+| Temas de época | ✅ Natal, Noite de neve e Bengala doce (neve caindo e pisca-pisca); Halloween, Noite assombrada e Doces (abóboras, teia e morcegos). "Tema da época" liga o Natal e o Halloween sozinho na data |
 | Ajustar cores, borda e cantos de cada tema | ✅ cantos, cor da barra e contorno por cima de qualquer tema |
 
 ### Widgets
@@ -207,6 +207,12 @@ o Linux num Xvfb, sem placa de vídeo), tira prints e mede CPU e memória parada
 | Conversor | ✅ distância, peso, volume, dados, temperatura e fusos, sem internet; clique copia |
 | Área de transferência e emojis | ✅ abrem o histórico (Win+V) e os emojis (Win+.) do próprio Windows: a Oficina não guarda o que você copia |
 | Agenda | ✅ endereço iCal secreto (Google, Outlook, iCloud): próximos 7 dias com repetições e fusos; a Faísca avisa 5 min antes |
+| Temporizador | ✅ 1 a 720 min, +1 min, a Faísca avisa no fim |
+| Contagem regressiva | ✅ nome e data; mostra os dias que faltam |
+| Rede | ✅ baixando e enviando agora; só mede com o widget na Dock |
+| Captura de tela | ✅ o recorte do próprio sistema (Win+Shift+S; no Linux, a ferramenta instalada) |
+| Favoritos | ✅ até 24 sites; só abre endereços http e https |
+| Coleção de apps | ✅ até 12 apps num ícone só, os quatro primeiros no desenho |
 
 ### Dock do Mac
 
@@ -216,11 +222,17 @@ Feita em SwiftUI (`Dock.swift` e `DockWidgets.swift`), sem página web, para gas
 |---|---|
 | Estações com apps próprios, segue os Ajustes de Mesa e Dock, substitui a Dock do macOS | ✅ |
 | Barra cabe na tela | ✅ ícones encolhem até 16 pt e voltam ao tamanho dos Ajustes |
-| Temas | ✅ Vidro escuro e claro, Grafite, Faísca, Neon, Papel, Canarinho, Natal, Halloween; tema próprio por estação; tema da época liga sozinho |
+| Temas | ✅ Vidro escuro e claro, Grafite, Faísca, Neon, Papel, Canarinho, Meia-noite, Cristal, Foguete, Natal, Noite de neve, Bengala doce, Halloween, Noite assombrada e Doces; tema próprio por estação; tema da época liga sozinho |
 | Pacotes de ícones | ✅ a mesma pasta do Windows (`Application Support/Oficina/icones`) |
-| Widgets | ✅ uso do Claude, relógio digital e analógico, clima, agenda, lembretes, tarefas, nota, sistema, bateria, foco, água, GitHub, conta-gotas, área de transferência, emojis, música, conversor, Downloads e Lixeira. Botão direito troca tema e widgets |
+| Widgets | ✅ 30: uso do Claude, relógio digital e analógico, clima, agenda, lembretes, tarefas, nota, sistema, bateria, foco, água, GitHub, conta-gotas, área de transferência, emojis, música, conversor, temporizador, contagem regressiva, rede, captura de tela, favoritos, coleção de apps, AirDrop, prateleira, travar o teclado, ventoinhas, Downloads e Lixeira. Botão direito troca tema e widgets |
 | Pilha de widgets, conversor, música | ✅ a roda do mouse troca o widget da pilha; música do app Música e do Spotify, pelo aviso do próprio player |
+| Temporizador, contagem, rede, captura, favoritos, coleção | ✅ os mesmos do Windows |
+| AirDrop e Prateleira | ✅ solte arquivos no AirDrop para mandar; na Prateleira eles ficam guardados à mão, e arrastar o ícone leva o mais novo |
+| Travar o teclado para limpar | ✅ 30 s ou até clicar de novo; o mouse continua; pede Acessibilidade |
+| Ventoinhas | ✅ rotações lidas do SMC, só leitura (Mac sem ventoinha mostra só o ícone) |
+| Neve no Natal | ✅ nevadas de 20 s a cada minuto e pouco nos temas de Natal; nada se mexe com "Reduzir movimento" |
 | Prévia das janelas | ✅ opcional (botão direito › Prévia das janelas): miniaturas das janelas do app sob o mouse, clique traz a janela; pede Gravação de Tela e não guarda nada |
+| Estação que segue o Foco do macOS | ⬜ o macOS só conta o Foco a apps com Filtros de Foco, que pedem o app montado no Xcode; a Oficina é montada sem ele |
 
 ### O que só a Oficina tem
 - A Dock é a casa de uma assistente: a Faísca mora no fim da barra, dorme, muda de humor e chama você quando tem uma iniciativa.
