@@ -561,7 +561,8 @@ fn dock_live(d: &dock::Dock, sample: &system::Sample, targets: &mut std::collect
     }
     // Processador e memória mudam a cada medida: só vão à página com o widget
     // Sistema na Dock, para a página não acordar à toa a cada segundo e meio.
-    let sys = d.look.get("widgets").and_then(|w| w.as_array()).is_none() || has_widget(&d.look, "sistema");
+    // O mascote também anda conforme essas medidas.
+    let sys = d.look.get("widgets").and_then(|w| w.as_array()).is_none() || has_widget(&d.look, "sistema") || d.look.get("pet").is_some_and(|p| p.is_object());
     let net = sample.net.filter(|_| has_widget(&d.look, "rede")).map(|(down, up)| serde_json::json!({"down": down.round(), "up": up.round()}));
     let kbd = sample.kbd.clone().filter(|_| has_widget(&d.look, "layout"));
     serde_json::json!({

@@ -278,6 +278,11 @@ final class DockPrefs: ObservableObject {
     @Published var previews: Bool { didSet { defaults.set(previews, forKey: "dockPreviews") } }
     /// Bandeja ao arrastar arquivos (vão para a Prateleira).
     @Published var dropZone: Bool { didSet { defaults.set(dropZone, forKey: "dockDropZone") } }
+    /// Mascote que anda em cima da barra (nil: nenhum), pelagem, tamanho e o que ele segue.
+    @Published var pet: String? { didSet { defaults.set(pet, forKey: "dockPet") } }
+    @Published var petCoat: Int { didSet { defaults.set(petCoat, forKey: "dockPetCoat") } }
+    @Published var petBig: Bool { didSet { defaults.set(petBig, forKey: "dockPetBig") } }
+    @Published var petMemory: Bool { didSet { defaults.set(petMemory, forKey: "dockPetMemory") } }
     /// Widgets empilhados num lugar só (a roda do mouse troca o da vez).
     @Published var stacks: [[DockWidget]] { didSet { defaults.set(stacks.map { $0.map(\.rawValue) }, forKey: "dockStacks") } }
     @Published var timerEnd: Date? { didSet { defaults.set(timerEnd, forKey: "dockTimerEnd") } }
@@ -309,6 +314,10 @@ final class DockPrefs: ObservableObject {
         followFocus = defaults.bool(forKey: "dockFollowFocus")
         previews = defaults.bool(forKey: "dockPreviews")
         dropZone = defaults.object(forKey: "dockDropZone") as? Bool ?? true
+        pet = defaults.string(forKey: "dockPet").flatMap { id in dockPetTable.contains { $0.id == id } ? id : nil }
+        petCoat = defaults.integer(forKey: "dockPetCoat")
+        petBig = defaults.bool(forKey: "dockPetBig")
+        petMemory = defaults.bool(forKey: "dockPetMemory")
         stacks = ((defaults.array(forKey: "dockStacks") as? [[String]]) ?? []).map { $0.compactMap(DockWidget.init(rawValue:)) }.filter { $0.count > 1 }
         timerEnd = (defaults.object(forKey: "dockTimerEnd") as? Date).flatMap { $0 > Date() ? $0 : nil }
         timerMinutes = defaults.object(forKey: "dockTimerMinutes") as? Int ?? 5
@@ -1509,6 +1518,25 @@ struct DockWidgetsRow: View {
         }
         if theme.family == .natal && DockSnowPile.shared.average >= 0.5 {
             Button(tr("Limpar a neve")) { DockSnowPile.shared.plow() }
+        }
+        Menu(tr("Mascote")) {
+            Button { prefs.pet = nil } label: {
+                if prefs.pet == nil { Label(tr("Nenhum"), systemImage: "checkmark") } else { Text(tr("Nenhum")) }
+            }
+            ForEach(dockPetTable, id: \.id) { sp in
+                Button { prefs.pet = sp.id; prefs.petCoat = 0 } label: {
+                    if prefs.pet == sp.id { Label(sp.name, systemImage: "checkmark") } else { Text(sp.name) }
+                }
+            }
+            if prefs.pet != nil {
+                Divider()
+                Picker(tr("Pelagem"), selection: $prefs.petCoat) {
+                    ForEach(0..<3, id: \.self) { i in Text(tr("Pelagem %@", "\(i + 1)")).tag(i) }
+                }
+                Toggle(tr("Grande"), isOn: $prefs.petBig)
+                Toggle(tr("Segue a memória"), isOn: $prefs.petMemory)
+                Button(tr("Colocar comida")) { DockPetModel.shared.feed() }
+            }
         }
         Button { prefs.dropZone.toggle() } label: {
             if prefs.dropZone { Label(tr("Bandeja ao arrastar arquivos"), systemImage: "checkmark") } else { Text(tr("Bandeja ao arrastar arquivos")) }

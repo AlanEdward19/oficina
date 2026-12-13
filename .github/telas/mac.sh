@@ -53,6 +53,18 @@ for theme in vidro claro grafite faisca neon papel canarinho meia-noite cristal 
   stop
 done
 
+# Mascote: com o processador ocupado ele sai passeando pela barra.
+defaults write $id dockPet -string raposa
+defaults write $id dockPetBig -bool true
+yes > /dev/null & carga=$!
+start 18
+sleep 6
+/tmp/mouse $((W / 2)) 200; sleep 1
+screencapture -x "$out/mascote.png"
+stop
+kill $carga 2>/dev/null
+defaults delete $id dockPet; defaults delete $id dockPetBig
+
 # Neve que acumulou em cima da barra, com os dois bonecos de neve.
 defaults write $id dockTheme -string noite-de-neve
 defaults write $id dockSnowPile -array $(python3 -c 'import math; print(" ".join("%.1f" % max(0, min(13, 10.5 + math.sin(i * .7) * 2.2 + math.sin(i * 2.3) * 1.2)) for i in range(48)))')

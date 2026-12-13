@@ -238,8 +238,8 @@ Feita em SwiftUI (`Dock.swift` e `DockWidgets.swift`), sem página web, para gas
 | Atalhos | ✅ widget que lista os Atalhos do macOS e roda o escolhido, pelo `shortcuts` do sistema |
 | Bandeja ao arrastar arquivos (Drop Zone) | ✅ ao arrastar arquivos de qualquer app, uma bandeja de vidro aparece no canto de baixo à esquerda; soltou, vão para a Prateleira. Desliga no botão direito da Dock |
 | Cópias automáticas dos ambientes, exportar e importar | ✅ uma cópia ao abrir e outra ao sair (só quando mudou), as 20 mais novas; botão direito › Cópias dos ambientes restaura, exporta e importa. Antes de trocar, a atual vira cópia |
-| Mascote com espécies (gato, cachorro, dragão…) que reage ao processador | ⬜ a Faísca reage ao computador, mas é uma só |
-| Neve que acumula na tela e bonecos de neve (Xtreme Xmas) | ⬜ |
+| Mascote com espécies (gato, cachorro, dragão…) que reage ao processador | ✅ nove bichos (gato, cachorro, raposa, dino, dragão, passarinho, pinguim, fantasma, robô), três pelagens e dois tamanhos; dorme, senta, anda e corre conforme o processador ou a memória; clique faz carinho e o menu põe comida. No Mac, no Windows e no Linux, sem relógio próprio: anda a cada medida que já chega à Dock |
+| Neve que acumula na tela e bonecos de neve (Xtreme Xmas) | ✅ no tema de Natal a neve acumula em cima da barra e fica guardada; funda, aparecem dois bonecos de neve; cheia, passa um limpa-neve. "Limpar a neve" no menu. Grátis, nos três sistemas; entre nevadas a tela fica parada |
 | Histórico da área de transferência cifrado no disco | ✅ AES-GCM com uma chave deste Mac (sal aleatório só seu + o identificador do Mac): a cópia levada a outro computador não abre. Sem pedir o Keychain a cada atualização |
 | Layout do teclado | ✅ a fonte de entrada do macOS, pelo aviso do próprio sistema quando muda; o clique lista os layouts ligados para trocar |
 | AirDrop e Prateleira | ✅ solte arquivos no AirDrop para mandar; na Prateleira eles ficam guardados à mão, e arrastar o ícone leva o mais novo |

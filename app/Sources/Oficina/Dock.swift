@@ -551,6 +551,11 @@ struct DockView: View {
         .clipShape(shape)
         .overlay(shape.strokeBorder(theme.stroke, lineWidth: [.neon, .canarinho, .foguete, .bengala, .noiteAssombrada, .noiteDeNeve].contains(theme) ? 1.5 : 1))
         .overlay(alignment: garland) { DockGarland(theme: theme, vertical: vertical) }
+        .overlay(alignment: .topLeading) {
+            if look.edge == .bottom, let id = prefs.pet, let sp = dockPetTable.first(where: { $0.id == id }) {
+                DockPetView(species: sp, coat: prefs.petCoat, big: prefs.petBig, memory: prefs.petMemory, feeds: store.feeds) { prefs.pet = nil }
+            }
+        }
         .overlay(alignment: .top) {
             // A neve acumula em cima da barra, só com a Dock embaixo.
             if theme.family == .natal && look.edge == .bottom {
@@ -898,7 +903,8 @@ final class DockController {
     /// aviso do fim do foco.
     private func syncWidgets() {
         let prefs = store.prefs
-        store.feeds.sync(widgets: prefs.widgets, city: prefs.city, visible: enabled && shown)
+        // O mascote anda conforme o processador: mede mesmo sem o widget Sistema.
+        store.feeds.sync(widgets: prefs.widgets + (prefs.pet != nil && !prefs.widgets.contains(.sistema) ? [.sistema] : []), city: prefs.city, visible: enabled && shown)
         scheduleReminder()
         scheduleTimer()
         focusFollow.update(on: prefs.followFocus && enabled)

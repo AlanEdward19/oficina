@@ -227,6 +227,37 @@
   .batfly .bat svg { animation: flap .28s ease-in-out 32 alternate; }
   @keyframes fly { 0% { transform: translate(-30px, 0); } 25% { transform: translate(calc(var(--w) * .25), -26px); } 50% { transform: translate(calc(var(--w) * .5), -8px); } 75% { transform: translate(calc(var(--w) * .75), -30px); } 100% { transform: translate(calc(var(--w) + 30px), -12px); } }
   @keyframes flap { to { transform: scaleY(.45); } }
+  /* Mascote: anda em cima da barra. Cada passo é uma transição de 1 s puxada pelo
+     relógio da página; as perninhas mexem por um número contado de vezes. */
+  #pet { position: absolute; left: 6px; bottom: calc(100% - 3px); width: calc(var(--pw) * 1px); height: calc(var(--pw) * 25px / 34); z-index: 2; cursor: pointer; transition: transform 1s linear; }
+  #pet svg { width: 100%; height: 100%; display: block; overflow: visible; transform: scaleX(var(--dir, 1)); transition: transform .3s; }
+  #pet [data-t], #pet .eye { transform-box: fill-box; transform-origin: top; }
+  #pet .eye { transform-origin: center; }
+  @keyframes petLegA { 50% { transform: translateY(-1.8px); } }
+  @keyframes petLegB { 50% { transform: translateY(-1.8px); } }
+  #pet.anda.s1 [data-t="1"] { animation: petLegA .5s linear 2; } #pet.anda.s1 [data-t="2"] { animation: petLegA .5s .25s linear 2; }
+  #pet.anda.s2 [data-t="1"] { animation: petLegB .5s linear 2; } #pet.anda.s2 [data-t="2"] { animation: petLegB .5s .25s linear 2; }
+  #pet.corre.s1 [data-t="1"] { animation: petLegA .25s linear 4; } #pet.corre.s1 [data-t="2"] { animation: petLegA .25s .12s linear 4; }
+  #pet.corre.s2 [data-t="1"] { animation: petLegB .25s linear 4; } #pet.corre.s2 [data-t="2"] { animation: petLegB .25s .12s linear 4; }
+  #pet.dorme svg { transform: translateY(16%) scaleX(var(--dir, 1)); }
+  #pet.dorme [data-t] { transform: scaleY(.3); }
+  #pet.dorme .eye { transform: scaleY(.15); }
+  @keyframes petEatA { 50% { transform: scaleX(var(--dir, 1)) rotate(calc(var(--dir, 1) * 7deg)) translateY(1px); } }
+  @keyframes petEatB { 50% { transform: scaleX(var(--dir, 1)) rotate(calc(var(--dir, 1) * 7deg)) translateY(1px); } }
+  #pet.come.s1 svg { animation: petEatA .5s ease-in-out 2; } #pet.come.s2 svg { animation: petEatB .5s ease-in-out 2; }
+  @keyframes petHop { 40% { transform: translateY(-38%) scaleX(var(--dir, 1)); } }
+  #pet.hop svg { animation: petHop .45s ease-out 1; }
+  #pet b { position: absolute; font-weight: 800; pointer-events: none; opacity: 0; transition: opacity .3s; text-shadow: 0 1px 2px rgba(0,0,0,.25); }
+  #pet .zz { right: -6px; top: -10px; font-size: 11px; color: #cfe3ff; }
+  #pet .zz small { font-size: 8px; margin-left: 1px; }
+  #pet .heart { left: 50%; top: -14px; font-size: 12px; color: #ff375f; }
+  #pet.dorme .zz, #pet.love .heart, #pet.come .heart { opacity: 1; }
+  #bowl { position: absolute; bottom: calc(100% - 3px); width: 16px; height: 9px; z-index: 1; pointer-events: none; }
+  .vert #pet, .top #pet, .vert #bowl, .top #bowl { display: none; }
+  .petpick { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin: 6px 0; }
+  .petpick > div { border-radius: 10px; padding: 6px 2px 4px; text-align: center; font-size: 11px; cursor: pointer; background: var(--chip, rgba(127,127,127,.12)); }
+  .petpick > div.on { outline: 2px solid var(--tint); }
+  .petpick svg { width: 40px; height: 30px; display: block; margin: 0 auto 2px; overflow: visible; }
   #snow { position: fixed; left: 0; top: 0; width: 100vw; height: 100vh; pointer-events: none; will-change: transform; }
 
   /* Dock de lado: a mesma barra, em pé. --dir aponta para longe da borda. */
@@ -899,6 +930,7 @@ function render() {
     (open ? `<div class="sep"></div>${open}` : "") + (ws ? `<div class="sep"></div>${ws}` : "") + `<div class="sep"></div>${home}`;
   fit();
   effects();
+  renderPet();
   wireRow();
   measureRest();
   if (S.mx != null) magnify(S.mx);
@@ -1257,6 +1289,7 @@ function settingsPanel(tab = "aparencia") {
       <div class="setrow packrow"><span>Pacote de ícones</span>${S.packs && S.packs.length ? seg("iconpack", [[null, "Nenhum"], ...S.packs.slice(0, 6).map(n => [n, esc(n)])], lk.iconpack || null) : `<span class="muted" style="font-size:12px">Nenhum ainda</span>`}<button class="link" title="Cada pasta lá dentro é um pacote; cada imagem tem o nome do app (code.png, spotify.svg)" data-h="${on(() => { ipc("packdir"); S.packs = undefined; })}">Abrir pasta</button></div>
       <div class="setrow"><span>Movimento</span>${seg("motion", [[undefined, "Normal"], ["minimo", "Mínimo"]])}</div>
       <div class="setrow"><span>Ocultar depois de</span>${seg("hide_delay", [[400, "Rápido"], [800, "Normal"], [2000, "Devagar"]])}</div>
+      ${petSettings(tab)}
       <h3>Ajustar o tema</h3>
       <div class="setrow"><span>Cantos</span>${seg("corners", [[undefined, "Do tema"], ["retos", "Retos"], ["suaves", "Suaves"], ["redondos", "Redondos"]])}</div>
       <div class="setrow"><span>Cor da barra</span><div class="swatches">${[null, "#0a84ff", "#30d158", "#ff9f0a", "#ff375f", "#bf5af2", "#5e5ce6", "#8e8e93"].map(c => `<span class="swatch${(lk.bartint || null) === c ? " on" : ""}${c ? "" : " none"}" title="${c ? c : "Do tema"}" style="${c ? `background:${c}` : ""}" data-h="${on(() => { setLook({ bartint: c }); showPop(settingsPanel(tab)); })}"></span>`).join("")}</div></div>
@@ -1900,7 +1933,7 @@ const REDUCE = matchMedia("(prefers-reduced-motion: reduce)");
 /// (foco contando, ponteiro de segundos, pisca-pisca de época); no resto, de
 /// 5 em 5 s, para a página não acordar à toa.
 var tickFast = false;
-function wantsFast() { return !!(S.focus || S.timer || watch().running || document.querySelector(".sec") || ["natal", "halloween"].includes(fam(theme()))); }
+function wantsFast() { return !!(S.focus || S.timer || watch().running || petMoving() || document.querySelector(".sec") || ["natal", "halloween"].includes(fam(theme()))); }
 function tick() {
   everySecond();
   tickFast = wantsFast();
@@ -1918,6 +1951,7 @@ function everySecond() {
   const now = Date.now(), step = Math.max(1, Math.round((now - lastTick) / 1000));
   lastTick = now;
   if (document.hidden) return;
+  petTick();
   ticks += step;
   const d = new Date();
   for (const el of document.querySelectorAll(".sec")) el.style.transform = `rotate(${d.getSeconds() * 6}deg)`;
@@ -2005,6 +2039,122 @@ async function loadMind() {
     if (key(old) !== key(m)) render();
     if (news) wakeHome();
   } catch (_) {}
+}
+
+// MARK: Mascote
+
+/// Os bichos, de formas simples (a mesma tabela desenha a Dock do Mac).
+const PETS = {"gato":{"name":"Gato","coats":[["#f0a04b","#c26d1f","#ffe2bf"],["#5b5b66","#33333a","#a6a6b3"],["#f4efe6","#c9bfae","#ffffff"]],"shapes":[["p",[6,15,2,7,4,6,8,13],"b",""],["r",[8,18,2.6,6,1.2],"d","1"],["r",[16,18,2.6,6,1.2],"d","1"],["e",[14,16,9,5],"b",""],["r",[11,18,2.6,6,1.2],"b","2"],["r",[19,18,2.6,6,1.2],"b","2"],["p",[20,8,21,2.5,24,6.5],"b",""],["p",[25,6.5,28,2.5,28.5,8],"b",""],["c",[24.5,11,5],"b",""],["e",[25,13.2,2.6,1.6],"l",""],["c",[22.8,10.3,0.9],"k","eye"],["c",[26.2,10.3,0.9],"k","eye"],["c",[27.5,12.4,0.6],"#ff8fa3",""]]},"cachorro":{"name":"Cachorro","coats":[["#c98b52","#8a5a2b","#f3dcc0"],["#2f2f35","#17171a","#d9d9df"],["#f7f1e3","#d8b98c","#ffffff"]],"shapes":[["p",[6,14,3,7,5,6.5,8,12],"b",""],["r",[8,18,2.8,6,1.2],"d","1"],["r",[16,18,2.8,6,1.2],"d","1"],["e",[14,16,9,5.2],"b",""],["e",[15,17.5,5,2.5],"l",""],["r",[11,18,2.8,6,1.2],"b","2"],["r",[19,18,2.8,6,1.2],"b","2"],["c",[23.5,10.5,5.2],"b",""],["e",[27.8,12.6,3.2,2.3],"l",""],["e",[20.6,10.5,1.8,3.6],"d",""],["c",[30.6,11.9,1],"k",""],["c",[23.8,9.4,0.9],"k","eye"],["c",[26.6,9.6,0.9],"k","eye"]]},"raposa":{"name":"Raposa","coats":[["#f2762e","#b44d14","#fff3e6"],["#d8d4cf","#9c958d","#ffffff"],["#6b4a3a","#3d2a20","#e9d5c4"]],"shapes":[["e",[5,13,4.6,2.8],"b",""],["c",[1.6,12.2,1.6],"l",""],["r",[9,18,2.4,6,1.1],"k","1"],["r",[17,18,2.4,6,1.1],"k","1"],["e",[14,16,8.5,4.8],"b",""],["e",[16,18,4.5,2.2],"l",""],["r",[12,18,2.4,6,1.1],"d","2"],["r",[20,18,2.4,6,1.1],"d","2"],["p",[20.5,8.5,21,2,24.5,7],"b",""],["p",[25,7,28.5,2,28.5,9],"b",""],["p",[20,10,30.5,12.5,24,15.5],"l",""],["c",[24.5,10.5,4.6],"b",""],["p",[24,12,31,12.8,25.5,15.2],"l",""],["c",[31,12.6,0.8],"k",""],["c",[23.2,9.8,0.85],"k","eye"],["c",[26.4,9.8,0.85],"k","eye"]]},"dino":{"name":"Dino","coats":[["#5cc96b","#2e8a3b","#c9f2c9"],["#8f7cf0","#5340b8","#ddd6ff"],["#f2b84b","#b67c12","#ffeac0"]],"shapes":[["p",[7,13,0,19,7,18.5],"b",""],["r",[9,18,3.2,6,1.4],"d","1"],["p",[8,11,9.5,8,11,11,12.5,8,14,11,15.5,8,17,11],"d",""],["e",[13,15.5,8,5.5],"b",""],["e",[14,17.5,5,3],"l",""],["r",[14.5,18,3.2,6,1.4],"b","2"],["r",[18,4.5,10,8,3.4],"b",""],["r",[18.5,10.5,7,6,2.5],"b",""],["r",[21,14,3,1.4,0.7],"d",""],["c",[24.5,7.6,1],"k","eye"],["r",[25,10.4,2.6,0.8,0.4],"d",""]]},"dragao":{"name":"Dragão","coats":[["#e5484d","#a3242a","#ffd4a8"],["#3aa5ff","#1d63b8","#d4ecff"],["#a05cf0","#6930b8","#f1d9ff"]],"shapes":[["p",[7,13,0,17,3,18.5,7,17],"b",""],["p",[0,17,-1,14.5,2,15.5],"d",""],["p",[10,11,13,2.5,15.5,7,19,4,17,12],"d",""],["r",[9,18,3,6,1.4],"d","1"],["e",[13.5,15.5,7.5,5.2],"b",""],["e",[14,17.6,4.6,2.6],"l",""],["r",[15,18,3,6,1.4],"b","2"],["r",[19,6,9.5,7.5,3.2],"b",""],["r",[18.5,11,6,5.5,2.4],"b",""],["p",[20,6.5,19.5,2.5,22.5,6],"l",""],["p",[24,6,25,2.2,26.5,6.2],"l",""],["c",[24.6,8.8,1],"k","eye"],["c",[28,10.6,0.5],"d",""]]},"passarinho":{"name":"Passarinho","coats":[["#3aa5ff","#1d63b8","#fff1c9"],["#ffcc00","#c79400","#fff8d9"],["#e5484d","#a3242a","#ffe0d6"]],"shapes":[["p",[9,15,3,13,4,17],"d",""],["r",[14,19.5,1.1,4.5,0.5],"#ff9f0a","1"],["r",[17.5,19.5,1.1,4.5,0.5],"#ff9f0a","2"],["c",[16,15,6.2],"b",""],["e",[17,17,4,3.2],"l",""],["e",[13.5,15,3.6,2.4],"d",""],["c",[20.5,10,4.2],"b",""],["p",[24,9,28,10.4,24,11.8],"#ff9f0a",""],["c",[21.6,9.2,0.95],"k","eye"]]},"pinguim":{"name":"Pinguim","coats":[["#2b2f3a","#151820","#ffffff"],["#3d5a80","#22344d","#f4f7fb"],["#6b6f7a","#41444c","#ffffff"]],"shapes":[["e",[13.5,22.6,2.6,1.2],"#ff9f0a","1"],["e",[19,22.6,2.6,1.2],"#ff9f0a","2"],["e",[16,14.5,6.6,8.4],"b",""],["e",[17,15.6,4.4,6.6],"l",""],["e",[9.8,15,1.6,4.6],"d",""],["c",[18.2,8.6,1],"k","eye"],["p",[20.5,9.6,24.5,10.5,20.5,11.6],"#ff9f0a",""],["c",[15.2,8.6,1],"k","eye"]]},"fantasma":{"name":"Fantasma","coats":[["#f4f6ff","#c9cfe8","#ffffff"],["#d8f7e4","#9fd9b6","#ffffff"],["#ffe1f0","#f2a9cc","#ffffff"]],"shapes":[["r",[8,3,16,17,8],"b",""],["c",[10,20,2.2],"b","1"],["c",[14.4,20.6,2.2],"b","2"],["c",[18.8,20,2.2],"b","1"],["c",[22,20.4,2],"b","2"],["e",[13,10,1.4,2],"k","eye"],["e",[19,10,1.4,2],"k","eye"],["e",[16,14.6,1.6,1.2],"d",""],["e",[11,13,1.3,0.8],"#ff8fa3",""],["e",[21,13,1.3,0.8],"#ff8fa3",""]]},"robo":{"name":"Robô","coats":[["#b8c2cc","#6d7885","#5ee0ff"],["#ffb020","#b87300","#fff1b8"],["#7d8cff","#4251c9","#c9ffde"]],"shapes":[["r",[15.4,1,1.2,4,0.6],"d",""],["c",[16,1.4,1.4],"#ff453a",""],["r",[11,18,3,6,1],"d","1"],["r",[18,18,3,6,1],"d","2"],["r",[9,11,14,9,2.5],"b",""],["r",[13,13.5,6,3.5,1.2],"l",""],["r",[10,4,12,8,3],"b",""],["r",[11.5,5.5,9,5,2],"#1c2430",""],["c",[14,8,1.2],"l","eye"],["c",[18,8,1.2],"l","eye"]]}};
+/// O mascote mora em cima da barra (só com a Dock embaixo). Anda conforme o
+/// processador ou a memória: dorme, senta, anda, corre. Cada passo é um movimento
+/// por batida do relógio da página; parado, a página volta às batidas de 5 s.
+const PET = { x: null, dir: 1, mode: "", flip: false, food: null, eatUntil: 0, loveUntil: 0, key: "" };
+const petCfg = () => { const p = look().pet; return p && PETS[p.kind] && !side() && !onTop() ? p : null; };
+const petMoving = () => !!petCfg() && !still() && (PET.food != null || ["anda", "corre", "come"].includes(PET.mode));
+function petSvg(kind, coat) {
+  const sp = PETS[kind], c = sp.coats[(coat || 0) % sp.coats.length];
+  const col = v => ({ b: c[0], d: c[1], l: c[2], k: "#1c1c1e", w: "#ffffff" })[v] || v;
+  return `<svg viewBox="-2 0 34 25">${sp.shapes.map(([t, a, f, tag]) => {
+    const at = `fill="${col(f)}"${tag === "eye" ? ' class="eye"' : tag ? ` data-t="${tag}"` : ""}`;
+    if (t === "c") return `<circle cx="${a[0]}" cy="${a[1]}" r="${a[2]}" ${at}/>`;
+    if (t === "e") return `<ellipse cx="${a[0]}" cy="${a[1]}" rx="${a[2]}" ry="${a[3]}" ${at}/>`;
+    if (t === "r") return `<rect x="${a[0]}" y="${a[1]}" width="${a[2]}" height="${a[3]}" rx="${a[4]}" ${at}/>`;
+    return `<polygon points="${a.join(" ")}" ${at}/>`;
+  }).join("")}</svg>`;
+}
+const BOWL = `<svg viewBox="0 0 16 9"><circle cx="5" cy="3" r="1.6" fill="#a0522d"/><circle cx="8" cy="2.4" r="1.6" fill="#8b4513"/><circle cx="11" cy="3" r="1.6" fill="#a0522d"/><path d="M1 3.5h14l-1.6 5H2.6z" fill="#ff375f"/><rect x="1" y="3.5" width="14" height="1.3" rx=".6" fill="#ff8fa3"/></svg>`;
+function renderPet() {
+  const cfg = petCfg();
+  let el = $("pet");
+  if (!cfg) { if (el) el.remove(); const b = $("bowl"); if (b) b.remove(); PET.food = null; PET.mode = ""; return; }
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "pet";
+    el.onclick = e => { e.stopPropagation(); petLove(); };
+    el.oncontextmenu = e => { e.preventDefault(); e.stopPropagation(); showPop(menu(petMenu())); };
+    $("dock").appendChild(el);
+  }
+  const key = cfg.kind + ":" + (cfg.coat || 0);
+  if (PET.key !== key) { PET.key = key; el.innerHTML = petSvg(cfg.kind, cfg.coat) + `<b class="zz">z<small>z</small></b><b class="heart">♥</b>`; }
+  el.style.setProperty("--pw", Math.round(42 * (cfg.size || 1)));
+  petTick(true);
+  petPace();
+}
+/// Começou a andar: o relógio da página passa a bater de segundo em segundo já.
+function petPace() { if (petMoving() && !tickFast) { clearTimeout(tickT); tickT = setTimeout(tick, 60); } }
+function petMenu() {
+  const cfg = petCfg();
+  return [["t", cfg ? PETS[cfg.kind].name : "Mascote"], ["Colocar comida", petFeed], ["Trocar de bicho…", () => showPop(settingsPanel("aparencia"))], "-", ["Guardar o mascote", () => setLook({ pet: null })]];
+}
+function petLove() {
+  const el = $("pet");
+  if (!el) return;
+  PET.loveUntil = Date.now() + 3000;
+  el.classList.remove("hop"); void el.offsetWidth; el.classList.add("hop", "love");
+  setTimeout(() => { const p = $("pet"); if (p && Date.now() >= PET.loveUntil) p.classList.remove("hop", "love"); }, 3050);
+}
+/// Comida num canto da barra: o bicho corre até lá e come uns segundos.
+function petFeed() {
+  const el = $("pet");
+  if (!el) return;
+  const w = $("dock").offsetWidth;
+  let b = $("bowl");
+  if (!b) { b = document.createElement("i"); b.id = "bowl"; b.innerHTML = BOWL; $("dock").appendChild(b); }
+  const x = PET.x + el.offsetWidth / 2 < w / 2 ? w * (.62 + Math.random() * .25) : w * (.12 + Math.random() * .25);
+  b.style.left = Math.round(x - 8) + "px";
+  PET.food = x;
+  localStorage.setItem("petFed", Date.now());
+  petTick(true);
+  petPace();
+}
+function petTick(redraw) {
+  const cfg = petCfg(), el = $("pet");
+  if (!cfg || !el) return;
+  const L = S.live, load = (cfg.follows === "mem" ? L.mem : L.cpu) ?? 0, now = Date.now();
+  const pw = el.offsetWidth || 42, max = Math.max(0, $("dock").offsetWidth - pw - 12);
+  if (PET.x == null) PET.x = Math.round(max * .72);
+  let mode = load < 8 ? "dorme" : load < 25 ? "senta" : load < 60 ? "anda" : "corre";
+  if (now < PET.eatUntil) mode = "come";
+  else {
+    const b = $("bowl");
+    if (b && PET.food == null) b.remove();
+    if (PET.food != null) mode = "corre";
+  }
+  if (still() && mode !== "dorme") mode = "senta";
+  const speed = PET.food != null ? 60 : mode === "corre" ? 44 : 16;
+  if (!redraw && (mode === "anda" || mode === "corre")) {
+    if (PET.food != null) {
+      const dir = PET.food > PET.x + pw / 2 ? 1 : -1;
+      const goal = clamp(dir > 0 ? PET.food - pw * .86 : PET.food - pw * .14, 0, max + 12);
+      PET.dir = goal > PET.x ? 1 : goal < PET.x ? -1 : dir;
+      if (Math.abs(goal - PET.x) <= speed) { PET.x = goal; PET.dir = dir; PET.food = null; PET.eatUntil = now + 6000; mode = "come"; }
+      else PET.x += PET.dir * speed;
+    } else {
+      if (Math.random() < .07 || PET.x + PET.dir * speed < 0 || PET.x + PET.dir * speed > max) PET.dir *= -1;
+      PET.x = clamp(PET.x + PET.dir * speed, 0, max);
+    }
+  } else if (!redraw && mode === "senta" && Math.random() < .12) PET.dir *= -1;
+  if (PET.x > max + 12) PET.x = max;
+  if (!redraw) PET.flip = !PET.flip;
+  PET.mode = mode;
+  el.className = `${mode} ${PET.flip ? "s1" : "s2"}${now < PET.loveUntil ? " love" : ""}`;
+  el.style.transitionDuration = tickFast && !still() ? "1s" : "0s";
+  el.style.transform = `translateX(${Math.round(PET.x)}px)`;
+  el.firstElementChild.style.setProperty("--dir", PET.dir);
+  const fed = +localStorage.getItem("petFed") || 0;
+  el.title = `${PETS[cfg.kind].name} · ${cfg.follows === "mem" ? "Memória" : "Processador"} ${Math.round(load)}% · ${{ dorme: "dormindo", senta: "de boa", anda: "passeando", corre: "correndo", come: "comendo" }[mode]}${now - fed > 12 * 3600e3 ? " · com fome" : ""}`;
+}
+/// A escolha do bicho nos Ajustes da Dock.
+function petSettings(tab) {
+  const p = look().pet || null;
+  const set = patch => { setLook({ pet: patch && { kind: "gato", coat: 0, size: 1, follows: "cpu", ...(p || {}), ...patch } }); showPop(settingsPanel(tab)); };
+  const seg = (key, opts, cur) => `<div class="seg">${opts.map(([v, n]) => `<button class="${cur === v ? "on" : ""}" data-h="${on(() => set({ [key]: v }))}">${n}</button>`).join("")}</div>`;
+  return `<h3>Mascote</h3><div class="petpick"><div class="${p ? "" : "on"}" data-h="${on(() => set(null))}"><svg viewBox="0 0 34 25"><circle cx="17" cy="13" r="8" fill="none" stroke="currentColor" stroke-width="1.6" opacity=".5"/><path d="M11.5 18.5l11-11" stroke="currentColor" stroke-width="1.6" opacity=".5"/></svg>Nenhum</div>${Object.entries(PETS).map(([id, sp]) =>
+    `<div class="${p && p.kind === id ? "on" : ""}" data-h="${on(() => set({ kind: id, coat: p && p.kind === id ? p.coat : 0 }))}">${petSvg(id, p && p.kind === id ? p.coat : 0)}${sp.name}</div>`).join("")}</div>
+    ${p && PETS[p.kind] ? `<div class="setrow"><span>Pelagem</span><div class="swatches">${PETS[p.kind].coats.map((c, i) => `<span class="swatch${(p.coat || 0) === i ? " on" : ""}" style="background:linear-gradient(135deg, ${c[0]} 55%, ${c[1]} 55%)" data-h="${on(() => set({ coat: i }))}"></span>`).join("")}</div></div>
+    <div class="setrow"><span>Tamanho</span>${seg("size", [[1, "Pequeno"], [1.35, "Grande"]], p.size || 1)}</div>
+    <div class="setrow"><span>Reage a</span>${seg("follows", [["cpu", "Processador"], ["mem", "Memória"]], p.follows || "cpu")}</div>
+    <p class="muted" style="font-size:12px;margin:4px 0">Com o computador parado ele dorme; com muito uso, corre. Clique nele para um carinho; com o botão direito, dê comida.</p>` : ""}`;
 }
 
 // MARK: Efeitos de tema
@@ -2204,6 +2354,7 @@ window.Dock = {
     const before = JSON.stringify([S.live.run, S.live.open, !!S.live.battery, S.live.trash > 0, S.live.downloads]);
     S.live = { ...S.live, ...l };
     if (before !== JSON.stringify([S.live.run, S.live.open, !!S.live.battery, S.live.trash > 0, S.live.downloads])) render(); else refreshWidgets();
+    if (l.cpu !== undefined || l.mem !== undefined) { petTick(true); petPace(); }
   },
   icon(path, url) {
     S.icons[path] = url;
