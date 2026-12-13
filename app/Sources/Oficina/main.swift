@@ -51,6 +51,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         try? FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
         let dockStore = DockStore(home: home)
         dockStore.openChat = { [weak self] in self?.openChat() }
+        dockStore.say = { [weak self] text in self?.pet.say(text, force: true) }
         dock = DockController(store: dockStore) { [weak self] title, initial, done in self?.askName(title, initial, done) }
         wirePetToDock()
         notch = NotchController()
