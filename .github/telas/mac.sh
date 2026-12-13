@@ -55,7 +55,7 @@ done
 
 # Mascote: com o processador ocupado ele sai passeando pela barra.
 defaults write $id dockPet -string raposa
-defaults write $id dockPetBig -bool true
+defaults write $id dockPetSize -float 1.35; defaults write $id dockPetReading -bool true
 yes > /dev/null & carga=$!
 start 18
 sleep 6
@@ -63,7 +63,7 @@ sleep 6
 screencapture -x "$out/mascote.png"
 stop
 kill $carga 2>/dev/null
-defaults delete $id dockPet; defaults delete $id dockPetBig
+defaults delete $id dockPet; defaults delete $id dockPetSize; defaults delete $id dockPetReading
 
 # Neve que acumulou em cima da barra, com os dois bonecos de neve.
 defaults write $id dockTheme -string noite-de-neve

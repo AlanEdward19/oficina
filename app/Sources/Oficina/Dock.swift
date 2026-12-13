@@ -484,7 +484,11 @@ let dockHomeWidth: CGFloat = 60
 
 /// Espaço livre além da barra para o ícone ampliado e o nome do app.
 func dockHeadroom(_ look: DockLook) -> CGFloat {
-    max(34, look.tile * (look.magnify - 1) + 30)
+    let base = max(34, look.tile * (look.magnify - 1) + 30)
+    // O mascote mora na folga de cima: grande, ela cresce para ele caber.
+    guard look.edge == .bottom, UserDefaults.standard.string(forKey: "dockPet") != nil else { return base }
+    let size = UserDefaults.standard.object(forKey: "dockPetSize") as? Double ?? 1
+    return max(base, CGFloat(42 * size * 25 / 34 + 24))
 }
 
 struct DockView: View {
@@ -553,7 +557,7 @@ struct DockView: View {
         .overlay(alignment: garland) { DockGarland(theme: theme, vertical: vertical) }
         .overlay(alignment: .topLeading) {
             if look.edge == .bottom, let id = prefs.pet, let sp = dockPetTable.first(where: { $0.id == id }) {
-                DockPetView(species: sp, coat: prefs.petCoat, big: prefs.petBig, memory: prefs.petMemory, feeds: store.feeds) { prefs.pet = nil }
+                DockPetView(species: sp, coat: prefs.petCoat, size: prefs.petSize, memory: prefs.petMemory, near: prefs.petNear, reading: prefs.petReading, feeds: store.feeds) { prefs.pet = nil }
             }
         }
         .overlay(alignment: .top) {

@@ -252,6 +252,13 @@
   #pet .zz small { font-size: 8px; margin-left: 1px; }
   #pet .heart { left: 50%; top: -14px; font-size: 12px; color: #ff375f; }
   #pet.dorme .zz, #pet.love .heart, #pet.come .heart { opacity: 1; }
+  #pet .say { top: -20px; font-size: 10px; font-weight: 700; white-space: nowrap; color: #1c1c1e; background: #fff; border-radius: 8px; padding: 1px 6px; text-shadow: none; box-shadow: 0 1px 3px rgba(0,0,0,.25); }
+  #pet .read { top: -13px; left: 50%; transform: translateX(-50%); font-size: 9px; color: #fff; opacity: .9; text-shadow: 0 1px 2px rgba(0,0,0,.5); }
+  #pet.talk .read, #pet.dorme .read { opacity: 0; }
+  #pet.talk .say { opacity: 1; }
+  #pet .fire { opacity: 0; transition: opacity .2s; }
+  #pet.fire .fire { opacity: 1; }
+  #pet.k-fantasma svg, #pet.k-fantasma.dorme svg { transform: translateY(-14%) scaleX(var(--dir, 1)); }
   #bowl { position: absolute; bottom: calc(100% - 3px); width: 16px; height: 9px; z-index: 1; pointer-events: none; }
   .vert #pet, .top #pet, .vert #bowl, .top #bowl { display: none; }
   .petpick { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin: 6px 0; }
@@ -1070,7 +1077,9 @@ function showTip(el) {
 /// folga para os ícones ampliados e as dicas.
 function measure() {
   const size = S.size || look().size;
-  const head = Math.ceil(size * (MAX() - 1) + 46);
+  const pc = petCfg();
+  // O mascote mora na folga de cima: grande, ela cresce para ele caber.
+  const head = Math.max(Math.ceil(size * (MAX() - 1) + 46), pc ? Math.ceil(42 * (pc.size || 1) * 25 / 34 + 30) : 0);
   const room = $("room");
   const spread = spreadOf(size);
   const dock = $("dock"), pop = $("pop");
@@ -2054,13 +2063,14 @@ const petMoving = () => !!petCfg() && !still() && (PET.food != null || ["anda", 
 function petSvg(kind, coat) {
   const sp = PETS[kind], c = sp.coats[(coat || 0) % sp.coats.length];
   const col = v => ({ b: c[0], d: c[1], l: c[2], k: "#1c1c1e", w: "#ffffff" })[v] || v;
+  const fire = kind === "dragao" ? `<g class="fire"><polygon points="28.5,10 36,7.6 34,10.4 37.5,11.6 33.6,12.6 28.5,12.2" fill="#ff9f0a"/><polygon points="28.5,10.6 33.4,9.6 32.4,11.2 28.5,11.7" fill="#ffd60a"/></g>` : "";
   return `<svg viewBox="-2 0 34 25">${sp.shapes.map(([t, a, f, tag]) => {
     const at = `fill="${col(f)}"${tag === "eye" ? ' class="eye"' : tag ? ` data-t="${tag}"` : ""}`;
     if (t === "c") return `<circle cx="${a[0]}" cy="${a[1]}" r="${a[2]}" ${at}/>`;
     if (t === "e") return `<ellipse cx="${a[0]}" cy="${a[1]}" rx="${a[2]}" ry="${a[3]}" ${at}/>`;
     if (t === "r") return `<rect x="${a[0]}" y="${a[1]}" width="${a[2]}" height="${a[3]}" rx="${a[4]}" ${at}/>`;
     return `<polygon points="${a.join(" ")}" ${at}/>`;
-  }).join("")}</svg>`;
+  }).join("")}${fire}</svg>`;
 }
 const BOWL = `<svg viewBox="0 0 16 9"><circle cx="5" cy="3" r="1.6" fill="#a0522d"/><circle cx="8" cy="2.4" r="1.6" fill="#8b4513"/><circle cx="11" cy="3" r="1.6" fill="#a0522d"/><path d="M1 3.5h14l-1.6 5H2.6z" fill="#ff375f"/><rect x="1" y="3.5" width="14" height="1.3" rx=".6" fill="#ff8fa3"/></svg>`;
 function renderPet() {
@@ -2075,7 +2085,7 @@ function renderPet() {
     $("dock").appendChild(el);
   }
   const key = cfg.kind + ":" + (cfg.coat || 0);
-  if (PET.key !== key) { PET.key = key; el.innerHTML = petSvg(cfg.kind, cfg.coat) + `<b class="zz">z<small>z</small></b><b class="heart">♥</b>`; }
+  if (PET.key !== key) { PET.key = key; el.innerHTML = petSvg(cfg.kind, cfg.coat) + `<b class="zz">z<small>z</small></b><b class="heart">♥</b><b class="say"></b><b class="read"></b>`; }
   el.style.setProperty("--pw", Math.round(42 * (cfg.size || 1)));
   petTick(true);
   petPace();
@@ -2111,8 +2121,10 @@ function petTick(redraw) {
   const cfg = petCfg(), el = $("pet");
   if (!cfg || !el) return;
   const L = S.live, load = (cfg.follows === "mem" ? L.mem : L.cpu) ?? 0, now = Date.now();
-  const pw = el.offsetWidth || 42, max = Math.max(0, $("dock").offsetWidth - pw - 12);
-  if (PET.x == null) PET.x = Math.round(max * .72);
+  const pw = el.offsetWidth || 42, full = Math.max(0, $("dock").offsetWidth - pw - 12);
+  // "Num cantinho": passeia só perto de onde mora (72% da barra).
+  const home = full * .72, lo = cfg.roam === "perto" ? Math.max(0, home - 70) : 0, max = cfg.roam === "perto" ? Math.min(full, home + 70) : full;
+  if (PET.x == null) PET.x = Math.round(home);
   let mode = load < 8 ? "dorme" : load < 25 ? "senta" : load < 60 ? "anda" : "corre";
   if (now < PET.eatUntil) mode = "come";
   else {
@@ -2130,20 +2142,32 @@ function petTick(redraw) {
       if (Math.abs(goal - PET.x) <= speed) { PET.x = goal; PET.dir = dir; PET.food = null; PET.eatUntil = now + 6000; mode = "come"; }
       else PET.x += PET.dir * speed;
     } else {
-      if (Math.random() < .07 || PET.x + PET.dir * speed < 0 || PET.x + PET.dir * speed > max) PET.dir *= -1;
-      PET.x = clamp(PET.x + PET.dir * speed, 0, max);
+      if (Math.random() < .07 || PET.x + PET.dir * speed < lo || PET.x + PET.dir * speed > max) PET.dir *= -1;
+      PET.x = clamp(PET.x + PET.dir * speed, lo, max);
     }
   } else if (!redraw && mode === "senta" && Math.random() < .12) PET.dir *= -1;
-  if (PET.x > max + 12) PET.x = max;
+  if (PET.x > full + 12) PET.x = full;
   if (!redraw) PET.flip = !PET.flip;
+  // De vez em quando, acordado, diz alguma coisa (ou solta fogo).
+  if (!redraw && !still() && ["senta", "anda", "corre"].includes(mode) && now > (PET.sayUntil || 0) + 8000 && Math.random() < .06) {
+    PET.sayUntil = now + 2200;
+    el.querySelector(".say").textContent = PET_SAYS[cfg.kind] || "";
+  }
+  const talking = now < (PET.sayUntil || 0);
+  const say = el.querySelector(".say");
+  say.style.left = PET.dir > 0 ? "55%" : "auto"; say.style.right = PET.dir > 0 ? "auto" : "55%";
+  const read = el.querySelector(".read");
+  read.textContent = cfg.reading ? Math.round(load) + "%" : "";
   PET.mode = mode;
-  el.className = `${mode} ${PET.flip ? "s1" : "s2"}${now < PET.loveUntil ? " love" : ""}`;
+  el.className = `${mode} ${PET.flip ? "s1" : "s2"} k-${cfg.kind}${now < PET.loveUntil ? " love" : ""}${talking ? (cfg.kind === "dragao" ? " fire" : " talk") : ""}`;
   el.style.transitionDuration = tickFast && !still() ? "1s" : "0s";
   el.style.transform = `translateX(${Math.round(PET.x)}px)`;
   el.firstElementChild.style.setProperty("--dir", PET.dir);
   const fed = +localStorage.getItem("petFed") || 0;
   el.title = `${PETS[cfg.kind].name} · ${cfg.follows === "mem" ? "Memória" : "Processador"} ${Math.round(load)}% · ${{ dorme: "dormindo", senta: "de boa", anda: "passeando", corre: "correndo", come: "comendo" }[mode]}${now - fed > 12 * 3600e3 ? " · com fome" : ""}`;
 }
+/// O que cada um diz de vez em quando (o dragão, em vez de falar, solta fogo).
+const PET_SAYS = { gato: "miau", cachorro: "au au!", raposa: "yip!", dino: "RAWR!", passarinho: "piu piu", pinguim: "quá!", fantasma: "buu!", noel: "Ho ho ho!", cavaleiro: "Avante!", robo: "bip bop" };
 /// A escolha do bicho nos Ajustes da Dock.
 function petSettings(tab) {
   const p = look().pet || null;
@@ -2152,8 +2176,10 @@ function petSettings(tab) {
   return `<h3>Mascote</h3><div class="petpick"><div class="${p ? "" : "on"}" data-h="${on(() => set(null))}"><svg viewBox="0 0 34 25"><circle cx="17" cy="13" r="8" fill="none" stroke="currentColor" stroke-width="1.6" opacity=".5"/><path d="M11.5 18.5l11-11" stroke="currentColor" stroke-width="1.6" opacity=".5"/></svg>Nenhum</div>${Object.entries(PETS).map(([id, sp]) =>
     `<div class="${p && p.kind === id ? "on" : ""}" data-h="${on(() => set({ kind: id, coat: p && p.kind === id ? p.coat : 0 }))}">${petSvg(id, p && p.kind === id ? p.coat : 0)}${sp.name}</div>`).join("")}</div>
     ${p && PETS[p.kind] ? `<div class="setrow"><span>Pelagem</span><div class="swatches">${PETS[p.kind].coats.map((c, i) => `<span class="swatch${(p.coat || 0) === i ? " on" : ""}" style="background:linear-gradient(135deg, ${c[0]} 55%, ${c[1]} 55%)" data-h="${on(() => set({ coat: i }))}"></span>`).join("")}</div></div>
-    <div class="setrow"><span>Tamanho</span>${seg("size", [[1, "Pequeno"], [1.35, "Grande"]], p.size || 1)}</div>
+    <div class="setrow"><span>Tamanho</span>${seg("size", [[1, "Pequeno"], [1.35, "Médio"], [1.7, "Grande"]], p.size || 1)}</div>
     <div class="setrow"><span>Reage a</span>${seg("follows", [["cpu", "Processador"], ["mem", "Memória"]], p.follows || "cpu")}</div>
+    <div class="setrow"><span>Passeia</span>${seg("roam", [[undefined, "Pela barra toda"], ["perto", "Num cantinho"]], p.roam)}</div>
+    <div class="setrow"><span>Mostrar a medida</span>${seg("reading", [[undefined, "Não"], [true, "Sim"]], p.reading || undefined)}</div>
     <p class="muted" style="font-size:12px;margin:4px 0">Com o computador parado ele dorme; com muito uso, corre. Clique nele para um carinho; com o botão direito, dê comida.</p>` : ""}`;
 }
 
