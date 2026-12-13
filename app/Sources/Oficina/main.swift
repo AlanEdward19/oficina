@@ -24,6 +24,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     let tools = Tools()
     private let calls = CallWatcher()
     private let agenda = Agenda()
+    private let updates = Updates()
     private var deviceVoice: DeviceVoice!
     private var listener: CallListener!
 
@@ -51,6 +52,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         try? FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
         let dockStore = DockStore(home: home)
         dockStore.openChat = { [weak self] in self?.openChat() }
+        dockStore.say = { [weak self] text in self?.pet.say(text, force: true) }
+        dockStore.openClipboard = { [weak self] in self?.openClipboard() }
         dock = DockController(store: dockStore) { [weak self] title, initial, done in self?.askName(title, initial, done) }
         wirePetToDock()
         notch = NotchController()
@@ -65,6 +68,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         registerHotKey()
         tools.restoreOnLaunch()
         tools.onToast = { [weak self] in self?.pet.say($0) }
+        updates.found = { [weak self] n in
+            self?.pet.say(tr("Saiu uma Oficina nova (build %@). Para atualizar, use o meu menu.", "\(n)"), force: true)
+        }
+        updates.answer = { [weak self] text in self?.pet.say(text, force: true) }
+        updates.start()
 
         lastStatus = [:]
         core.$tasks
@@ -667,6 +675,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         menu.addItem(menuHeader(MenuHeader(name: name, mood: core.mind?.mood ?? "", sleeping: core.mind?.sleeping ?? false,
                                            place: place, status: status, listening: listening, tint: tint)))
         menu.addItem(.separator())
+        if let n = updates.newer?.build {
+            menu.addItem(menuItem(tr("Atualizar para a build %@", "\(n)"), "arrow.down.circle.fill", self, #selector(openUpdate)))
+            menu.addItem(.separator())
+        }
 
         menu.addItem(menuItem("Conversar", "bubble.left.and.bubble.right", self, #selector(openChat), key: " ", modifiers: [.control, .option]))
         menu.addItem(menuItem("Me sugere algo", "sparkles", self, #selector(suggestNow)))
@@ -727,6 +739,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 
         menu.addItem(.separator())
         menu.addItem(menuItem("Pedir melhoria…", "lightbulb", self, #selector(askImprovement)))
+        if Updates.build != nil, updates.newer == nil {
+            menu.addItem(menuItem("Procurar atualização", "arrow.triangle.2.circlepath", self, #selector(openUpdate)))
+        }
         let quit = NSMenuItem(title: "Sair da Oficina", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         quit.image = NSImage(systemSymbolName: "power", accessibilityDescription: nil)
         menu.addItem(quit)
@@ -734,6 +749,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     }
 
     @objc private func noop() {}
+    @objc private func openUpdate() { updates.open() }
 
     @objc private func goTo(_ sender: NSMenuItem) {
         guard let id = sender.representedObject as? String else { return }

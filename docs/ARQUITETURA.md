@@ -32,6 +32,36 @@ O que segura esses números:
 - Ícones da Dock são guardados como bitmaps do tamanho exibido; a tela da conversa só existe enquanto é usada.
 - Faísca e Dock animam por Core Animation; a janela da Dock nunca se move.
 
+### Windows e Linux
+
+Medido no Linux, numa tela virtual sem GPU (Xvfb), com a Dock padrão parada. Sem GPU tudo é desenhado no
+processador, então os números são maiores que num computador de verdade; servem para comparar.
+
+| | Antes | Depois |
+|---|---|---|
+| Página da Dock | 104% | 2,6% |
+| Página da Faísca | 31% | 0,4% |
+| App `Oficina` | 6,3% | 0,4% |
+| `oficinad` | 0,03% | 0% |
+| Dock escondida (auto-ocultar) | | 0,7% no total |
+
+O que segura esses números:
+
+- As páginas não têm animação infinita. A Faísca pisca com dois quadros (fecha, abre) a cada 3 a 7 s e balança
+  em rajadas quando tem algo a dizer; os efeitos de tema (neve, pisca-pisca, morcegos) vêm em rajadas, e
+  "Movimento: Mínimo" (ou o movimento reduzido do sistema) os desliga.
+- A neve cai a 24 quadros por segundo, uns 20 s por minuto.
+- Com auto-ocultar, o mouse é olhado a cada 120 ms só perto da borda; longe dela, a cada 400 ms.
+- Lixeira, Downloads e bateria são medidos a cada 9 s; janelas, processador e memória a cada 1,5 s. O
+  executável de cada processo com janela fica guardado.
+- O widget de mídia confere a sessão a cada 1,5 s tocando e a cada 5 s parado, e só monta o JSON com a capa
+  quando algo muda.
+- A conversa só existe enquanto é usada: nasce ao abrir e, em casa, some um minuto depois de fechada (o
+  histórico volta do núcleo). São cerca de 230 MB a menos (a página e o processo de rede dela) enquanto
+  ninguém conversa. Longe de casa ela nasce com o app, porque as respostas só existem na página.
+- No Windows, a Dock escondida (auto-ocultar) e a Faísca escondida pedem ao WebView2 o nível de memória
+  baixo; ao voltar, o normal. Não dá para medir daqui (sem Windows).
+
 ## Escolha de modelo
 
 Agentes com modelo **Automático** (o padrão) rodam no modelo mais barato que dá conta, em `core/src/router.rs`:

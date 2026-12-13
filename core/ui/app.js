@@ -99,8 +99,30 @@ const Pet = {
       a.appendChild(btn);
     }
     b.classList.add("on");
+    this.wake();
     clearTimeout(this.hideTimer);
     if (!actions || !actions.length) this.hideTimer = setTimeout(() => b.classList.remove("on"), 7000);
+  },
+
+  /// Uma rajada curta de vida: balança e a faísca brilha, depois para.
+  wake() {
+    const f = $("faisca");
+    f.classList.remove("alive");
+    void f.getBoundingClientRect();
+    f.classList.add("alive");
+    clearTimeout(this.aliveTimer);
+    this.aliveTimer = setTimeout(() => f.classList.remove("alive"), 6600);
+  },
+
+  /// Pisca a cada 3 a 7 segundos; com a janela escondida, nada acontece.
+  blink() {
+    const f = $("faisca");
+    if (!document.hidden && !f.classList.contains("sleeping") && !(this.reduce ||= matchMedia("(prefers-reduced-motion: reduce)")).matches) {
+      f.classList.add("blinking");
+      setTimeout(() => f.classList.remove("blinking"), 140);
+    }
+    // De vez em quando: cada piscada redesenha a janela.
+    setTimeout(() => this.blink(), 10000 + Math.random() * 15000);
   },
 
   mood(m, sleeping) {
@@ -239,6 +261,7 @@ window.Oficina = {
     if (this.__petStarted) return;
     this.__petStarted = true;
     Pet.wire();
+    Pet.blink();
     await applyLook();
     if (C.mode === "corpo") petCorpo(); else petCasa();
   },
@@ -263,7 +286,39 @@ window.Oficina = {
 
   /// O app chama isto para trazer comandos que o pet recebeu.
   receive(_) {},
+  /// A Dock pede para ela falar (o foco acabou, por exemplo).
+  say(text) { if ($("faisca")) Pet.say(text); },
   focus() { $("input") && $("input").focus(); },
+
+  /// Procura uma build nova da Oficina (só nos apps baixados da página de builds).
+  /// A única coisa enviada é o pedido à API pública do GitHub, sem dado nenhum de quem usa.
+  async update(build, platform, manual) {
+    const asset = { windows: "Oficina-Windows.zip", linux: "Oficina-Linux.tar.gz" }[platform];
+    let rel;
+    try {
+      const r = await fetch("https://api.github.com/repos/AlanEdward19/oficina/releases/latest", { headers: { Accept: "application/vnd.github+json" } });
+      if (!r.ok) throw 0;
+      rel = await r.json();
+    } catch {
+      if (manual) Pet.say("Não consegui ver se há build nova agora. Tente daqui a pouco.");
+      return;
+    }
+    const n = Number((/^b(\d+)$/.exec(rel.tag_name || "") || [])[1]);
+    if (!(n > build)) {
+      if (manual) Pet.say(`Você já está na build mais nova (${build}).`);
+      return;
+    }
+    const file = (rel.assets || []).find(a => a.name === asset);
+    const url = (file && file.browser_download_url) || rel.html_url;
+    ipc(`update:${n} ${url}`);
+    // Avisa uma vez por build; depois fica só o item na bandeja.
+    if (!manual && localStorage.getItem("build-avisada") === String(n)) return;
+    localStorage.setItem("build-avisada", String(n));
+    if ($("faisca")) Pet.say(`Saiu uma Oficina nova (build ${n}).`, [
+      ["Atualizar", () => ipc(`update-open:${url}`), true],
+      ["Depois", () => {}],
+    ]);
+  },
 };
 
 }

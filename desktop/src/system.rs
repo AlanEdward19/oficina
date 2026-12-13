@@ -1,0 +1,932 @@
+//! O que a Dock precisa saber do sistema: janelas abertas (para o pontinho
+//! embaixo do app e para trazer a janela em vez de abrir outra), processador,
+//! memória, rede, bateria, Lixeira e Downloads. Só nomes de programas e contagens:
+//! nada do conteúdo das janelas.
+
+use serde::Serialize;
+use std::{
+    collections::HashMap,
+    fs,
+    path::{Path, PathBuf},
+    time::{Instant, SystemTime},
+};
+
+/// Uma janela de app aberta, como a barra de tarefas mostraria.
+#[derive(Clone, Debug)]
+pub struct Win {
+    /// Caminho do executável, em minúsculas (para comparar).
+    pub exe: String,
+    /// Caminho como o sistema escreve (para abrir e tirar o ícone).
+    pub path: String,
+    pub hwnd: isize,
+    pub front: bool,
+}
+
+#[derive(Clone, Debug, Serialize, PartialEq)]
+pub struct Battery {
+    pub percent: u8,
+    pub charging: bool,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Sample {
+    pub wins: Vec<Win>,
+    /// Nome bonito de cada executável aberto ("Calculadora", não "calc").
+    pub names: HashMap<String, String>,
+    pub cpu: Option<f64>,
+    pub mem: Option<f64>,
+    pub battery: Option<Battery>,
+    pub trash: u64,
+    /// Arquivos que chegaram em Downloads desde a última olhada.
+    pub downloads: usize,
+    /// Bytes por segundo recebidos e enviados (só com o widget Rede na Dock).
+    pub net: Option<(f64, f64)>,
+}
+
+/// Mede de tempos em tempos. Guarda o que precisa entre uma medida e outra.
+#[derive(Default)]
+pub struct Sampler {
+    cpu_last: Option<(u64, u64)>,
+    names: HashMap<String, String>,
+    /// A última janela de outro app que esteve na frente: clicar na Dock a põe
+    /// na frente por um instante, e o app que estava lá continua sendo "o da frente".
+    last_front: isize,
+    /// Executável de cada processo com janela, para não abrir o processo a cada medida.
+    exes: HashMap<u32, String>,
+    /// Lixeira, Downloads e bateria mudam devagar e custam mais (a Lixeira percorre
+    /// todas as unidades): medidos a cada `SLOW` medidas, ou quando Downloads foi visto.
+    slow: Option<(Option<Battery>, u64, usize, u64)>,
+    count: u32,
+    net_last: Option<(u64, u64, Instant)>,
+}
+
+/// De quantas em quantas medidas (de 1,5 s) olhar Lixeira, Downloads e bateria.
+const SLOW: u32 = 6;
+
+impl Sampler {
+    /// `want_net`: medir a rede (o widget Rede está na Dock).
+    pub fn sample(&mut self, downloads_seen: u64, want_net: bool) -> Sample {
+        let mut wins = windows(&mut self.exes);
+        if let Some(w) = wins.iter().find(|w| w.front) {
+            self.last_front = w.hwnd;
+        } else if foreground_is_mine() {
+            for w in wins.iter_mut().filter(|w| w.hwnd == self.last_front) {
+                w.front = true;
+            }
+        }
+        for w in &wins {
+            if !self.names.contains_key(&w.exe) {
+                self.names.insert(w.exe.clone(), app_name(&w.path));
+            }
+        }
+        let names = wins.iter().filter_map(|w| self.names.get(&w.exe).map(|n| (w.exe.clone(), n.clone()))).collect();
+        let cpu = cpu_times().and_then(|(idle, total)| {
+            let pct = self.cpu_last.and_then(|(i0, t0)| {
+                let (di, dt) = (idle.saturating_sub(i0), total.saturating_sub(t0));
+                (dt > 0).then(|| 100.0 * (1.0 - di as f64 / dt as f64))
+            });
+            self.cpu_last = Some((idle, total));
+            pct
+        });
+        let stale = self.count.is_multiple_of(SLOW) || self.slow.as_ref().is_none_or(|s| s.3 != downloads_seen);
+        self.count = self.count.wrapping_add(1);
+        if stale {
+            self.slow = Some((battery(), trash_count(), new_downloads(downloads_seen), downloads_seen));
+        }
+        let (battery, trash, downloads, _) = self.slow.clone().unwrap_or_default();
+        let net = if want_net { net_bytes().and_then(|(rx, tx)| self.net_rate(rx, tx, Instant::now())) } else { self.net_last = None; None };
+        Sample { wins, names, cpu, mem: memory(), battery, trash, downloads, net }
+    }
+
+    /// Velocidade desde a última medida, a partir dos totais da placa.
+    fn net_rate(&mut self, rx: u64, tx: u64, now: Instant) -> Option<(f64, f64)> {
+        let r = self.net_last.and_then(|(r0, t0, at)| {
+            let dt = now.duration_since(at).as_secs_f64();
+            (dt > 0.2).then(|| (rx.saturating_sub(r0) as f64 / dt, tx.saturating_sub(t0) as f64 / dt))
+        });
+        self.net_last = Some((rx, tx, now));
+        r
+    }
+}
+
+/// Nome do app a partir do executável: "msedge.exe" → "Msedge" quando não há
+/// descrição melhor no próprio arquivo.
+pub fn app_name(path: &str) -> String {
+    if let Some(d) = file_description(path) {
+        return d;
+    }
+    let stem = Path::new(path).file_stem().map(|s| s.to_string_lossy().into_owned()).unwrap_or_default();
+    let mut c = stem.chars();
+    match c.next() {
+        Some(f) => f.to_uppercase().collect::<String>() + c.as_str(),
+        None => stem,
+    }
+}
+
+// MARK: Processador, memória e bateria no Linux (lido de /proc e /sys)
+
+/// Tempo ocioso e total desde o boot, em unidades do sistema.
+#[cfg(not(windows))]
+fn cpu_times() -> Option<(u64, u64)> {
+    parse_proc_stat(&fs::read_to_string("/proc/stat").ok()?)
+}
+
+#[cfg_attr(windows, allow(dead_code))]
+pub fn parse_proc_stat(text: &str) -> Option<(u64, u64)> {
+    let line = text.lines().find(|l| l.starts_with("cpu "))?;
+    let v: Vec<u64> = line.split_whitespace().skip(1).filter_map(|x| x.parse().ok()).collect();
+    if v.len() < 4 {
+        return None;
+    }
+    let idle = v[3] + v.get(4).copied().unwrap_or(0);
+    Some((idle, v.iter().take(8).sum()))
+}
+
+#[cfg(not(windows))]
+fn memory() -> Option<f64> {
+    parse_meminfo(&fs::read_to_string("/proc/meminfo").ok()?)
+}
+
+#[cfg_attr(windows, allow(dead_code))]
+pub fn parse_meminfo(text: &str) -> Option<f64> {
+    let get = |k: &str| text.lines().find(|l| l.starts_with(k)).and_then(|l| l.split_whitespace().nth(1)).and_then(|v| v.parse::<f64>().ok());
+    let (total, avail) = (get("MemTotal:")?, get("MemAvailable:")?);
+    (total > 0.0).then(|| 100.0 * (1.0 - avail / total))
+}
+
+/// Bytes recebidos e enviados desde o boot, somando as placas (sem a de loopback).
+#[cfg(not(windows))]
+fn net_bytes() -> Option<(u64, u64)> {
+    parse_net_dev(&fs::read_to_string("/proc/net/dev").ok()?)
+}
+
+#[cfg_attr(windows, allow(dead_code))]
+pub fn parse_net_dev(text: &str) -> Option<(u64, u64)> {
+    let mut found = false;
+    let (mut rx, mut tx) = (0u64, 0u64);
+    for line in text.lines() {
+        let Some((name, rest)) = line.split_once(':') else { continue };
+        if name.trim() == "lo" {
+            continue;
+        }
+        let v: Vec<u64> = rest.split_whitespace().filter_map(|x| x.parse().ok()).collect();
+        if v.len() >= 9 {
+            rx += v[0];
+            tx += v[8];
+            found = true;
+        }
+    }
+    found.then_some((rx, tx))
+}
+
+#[cfg(not(windows))]
+fn battery() -> Option<Battery> {
+    let dir = fs::read_dir("/sys/class/power_supply").ok()?.flatten().map(|e| e.path()).find(|p| p.file_name().is_some_and(|n| n.to_string_lossy().starts_with("BAT")))?;
+    let percent = fs::read_to_string(dir.join("capacity")).ok()?.trim().parse::<u8>().ok()?.min(100);
+    let status = fs::read_to_string(dir.join("status")).unwrap_or_default();
+    Some(Battery { percent, charging: matches!(status.trim(), "Charging" | "Full") })
+}
+
+#[cfg(not(windows))]
+fn windows(_exes: &mut HashMap<u32, String>) -> Vec<Win> {
+    Vec::new()
+}
+
+#[cfg(not(windows))]
+fn file_description(_path: &str) -> Option<String> {
+    None
+}
+
+// MARK: Windows
+
+#[cfg(windows)]
+mod win {
+    use super::{Battery, Win};
+    use std::mem::{size_of, zeroed};
+    use windows_sys::Win32::{
+        Foundation::{CloseHandle, FILETIME, HWND, LPARAM},
+        Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute},
+        System::{
+            Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS},
+            SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX},
+            Threading::{GetSystemTimes, OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION, QueryFullProcessImageNameW},
+        },
+        UI::WindowsAndMessaging::{
+            EnumChildWindows, EnumWindows, GW_OWNER, GWL_EXSTYLE, GetClassNameW, GetForegroundWindow, GetWindow, GetWindowLongW, GetWindowTextLengthW,
+            GetWindowThreadProcessId, IsWindowVisible, WS_EX_TOOLWINDOW,
+        },
+    };
+
+    pub fn cpu_times() -> Option<(u64, u64)> {
+        let ft = |f: FILETIME| (f.dwHighDateTime as u64) << 32 | f.dwLowDateTime as u64;
+        // SAFETY: três FILETIME zerados que a API preenche.
+        unsafe {
+            let (mut idle, mut kernel, mut user) = (zeroed::<FILETIME>(), zeroed::<FILETIME>(), zeroed::<FILETIME>());
+            if GetSystemTimes(&mut idle, &mut kernel, &mut user) == 0 {
+                return None;
+            }
+            // O tempo de kernel já inclui o ocioso.
+            Some((ft(idle), ft(kernel) + ft(user)))
+        }
+    }
+
+    pub fn memory() -> Option<f64> {
+        // SAFETY: estrutura com dwLength preenchido, como a API pede.
+        unsafe {
+            let mut m: MEMORYSTATUSEX = zeroed();
+            m.dwLength = size_of::<MEMORYSTATUSEX>() as u32;
+            (GlobalMemoryStatusEx(&mut m) != 0).then_some(m.dwMemoryLoad as f64)
+        }
+    }
+
+    /// Totais das placas de rede de verdade e ligadas: sem loopback e sem os
+    /// filtros do Windows, que repetem a mesma placa.
+    pub fn net_bytes() -> Option<(u64, u64)> {
+        use windows_sys::Win32::NetworkManagement::IpHelper::{FreeMibTable, GetIfTable2, MIB_IF_TABLE2};
+        // SAFETY: a API aloca a tabela e diz quantas linhas tem; ela é solta com FreeMibTable.
+        unsafe {
+            let mut t: *mut MIB_IF_TABLE2 = std::ptr::null_mut();
+            if GetIfTable2(&mut t) != 0 || t.is_null() {
+                return None;
+            }
+            let rows = std::slice::from_raw_parts((*t).Table.as_ptr(), (*t).NumEntries as usize);
+            let (mut rx, mut tx) = (0u64, 0u64);
+            for r in rows {
+                let flags = r.InterfaceAndOperStatusFlags._bitfield;
+                if flags & 1 != 0 && flags & 2 == 0 && r.OperStatus == 1 && r.Type != 24 {
+                    rx += r.InOctets;
+                    tx += r.OutOctets;
+                }
+            }
+            FreeMibTable(t as *const _);
+            Some((rx, tx))
+        }
+    }
+
+    pub fn battery() -> Option<Battery> {
+        // SAFETY: estrutura zerada que a API preenche.
+        unsafe {
+            let mut s: SYSTEM_POWER_STATUS = zeroed();
+            if GetSystemPowerStatus(&mut s) == 0 || s.BatteryFlag & 128 != 0 || s.BatteryLifePercent > 100 {
+                return None;
+            }
+            Some(Battery { percent: s.BatteryLifePercent, charging: s.ACLineStatus == 1 })
+        }
+    }
+
+    fn class(hwnd: HWND) -> String {
+        let mut buf = [0u16; 64];
+        // SAFETY: buffer com tamanho informado.
+        let n = unsafe { GetClassNameW(hwnd, buf.as_mut_ptr(), buf.len() as i32) }.max(0) as usize;
+        String::from_utf16_lossy(&buf[..n])
+    }
+
+    fn exe_of(pid: u32) -> Option<String> {
+        // SAFETY: handle aberto com o mínimo de acesso e fechado antes de sair.
+        unsafe {
+            let h = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+            if h.is_null() {
+                return None;
+            }
+            let mut buf = [0u16; 1024];
+            let mut len = buf.len() as u32;
+            let ok = QueryFullProcessImageNameW(h, PROCESS_NAME_WIN32, buf.as_mut_ptr(), &mut len);
+            CloseHandle(h);
+            (ok != 0).then(|| String::from_utf16_lossy(&buf[..len as usize]))
+        }
+    }
+
+    fn pid(hwnd: HWND) -> u32 {
+        let mut pid = 0u32;
+        // SAFETY: hwnd vem do EnumWindows.
+        unsafe { GetWindowThreadProcessId(hwnd, &mut pid) };
+        pid
+    }
+
+    /// Apps da Loja rodam dentro do ApplicationFrameHost; o app de verdade é
+    /// o processo da janela filha.
+    fn uwp_child(hwnd: HWND, host: u32) -> Option<u32> {
+        struct Find {
+            host: u32,
+            found: u32,
+        }
+        unsafe extern "system" fn each(child: HWND, l: LPARAM) -> i32 {
+            let f = unsafe { &mut *(l as *mut Find) };
+            let p = pid(child);
+            if p != f.host && p != 0 {
+                f.found = p;
+                return 0;
+            }
+            1
+        }
+        let mut f = Find { host, found: 0 };
+        // SAFETY: o ponteiro de `f` vive durante toda a enumeração.
+        unsafe { EnumChildWindows(hwnd, Some(each), &mut f as *mut Find as LPARAM) };
+        (f.found != 0).then_some(f.found)
+    }
+
+    /// `exes` lembra o executável de cada processo; quem não tem mais janela sai dele.
+    pub fn windows(exes: &mut std::collections::HashMap<u32, String>) -> Vec<Win> {
+        unsafe extern "system" fn each(hwnd: HWND, l: LPARAM) -> i32 {
+            let out = unsafe { &mut *(l as *mut Vec<HWND>) };
+            out.push(hwnd);
+            1
+        }
+        let mut all: Vec<HWND> = Vec::new();
+        // SAFETY: o vetor vive durante toda a enumeração.
+        unsafe { EnumWindows(Some(each), &mut all as *mut Vec<HWND> as LPARAM) };
+        let me = std::process::id();
+        // SAFETY: sem argumentos.
+        let front = unsafe { GetForegroundWindow() };
+        let mut out = Vec::new();
+        let mut alive = std::collections::HashSet::new();
+        for hwnd in all {
+            // Como a barra de tarefas: visível, sem dono, não é janela de ferramenta,
+            // tem título e não está escondida pelo sistema (outra área de trabalho).
+            // SAFETY: hwnd vem do EnumWindows; chamadas só de leitura.
+            let listed = unsafe {
+                let mut cloaked = 0u32;
+                let _ = DwmGetWindowAttribute(hwnd, DWMWA_CLOAKED as u32, &mut cloaked as *mut u32 as _, 4);
+                IsWindowVisible(hwnd) != 0
+                    && GetWindow(hwnd, GW_OWNER).is_null()
+                    && GetWindowLongW(hwnd, GWL_EXSTYLE) as u32 & WS_EX_TOOLWINDOW == 0
+                    && GetWindowTextLengthW(hwnd) > 0
+                    && cloaked == 0
+            };
+            if !listed || matches!(class(hwnd).as_str(), "Progman" | "WorkerW" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd") {
+                continue;
+            }
+            let mut p = pid(hwnd);
+            if p == me {
+                continue;
+            }
+            let mut exe = |p: u32| {
+                alive.insert(p);
+                if let Some(e) = exes.get(&p) {
+                    return Some(e.clone());
+                }
+                let e = exe_of(p)?;
+                exes.insert(p, e.clone());
+                Some(e)
+            };
+            let Some(mut path) = exe(p) else { continue };
+            if let Some(c) = path.to_lowercase().ends_with("applicationframehost.exe").then(|| uwp_child(hwnd, p)).flatten() {
+                p = c;
+                if let Some(real) = exe(p) {
+                    path = real;
+                }
+            }
+            out.push(Win { exe: path.to_lowercase(), path, hwnd: hwnd as isize, front: hwnd == front });
+        }
+        // Processo que fechou sai da lista: o número dele pode voltar com outro programa.
+        exes.retain(|p, _| alive.contains(p));
+        out
+    }
+
+    /// A descrição do programa no próprio executável ("Calculadora do Windows").
+    pub fn file_description(path: &str) -> Option<String> {
+        use windows_sys::Win32::Storage::FileSystem::{GetFileVersionInfoSizeW, GetFileVersionInfoW, VerQueryValueW};
+        let wide: Vec<u16> = path.encode_utf16().chain(Some(0)).collect();
+        // SAFETY: buffers com os tamanhos que a própria API devolve; os ponteiros
+        // de VerQueryValueW apontam para dentro de `data`, que vive até o fim.
+        unsafe {
+            let size = GetFileVersionInfoSizeW(wide.as_ptr(), std::ptr::null_mut());
+            if size == 0 {
+                return None;
+            }
+            let mut data = vec![0u8; size as usize];
+            if GetFileVersionInfoW(wide.as_ptr(), 0, size, data.as_mut_ptr().cast()) == 0 {
+                return None;
+            }
+            let q: Vec<u16> = "\\VarFileInfo\\Translation\0".encode_utf16().collect();
+            let (mut ptr, mut len) = (std::ptr::null_mut(), 0u32);
+            let lang = if VerQueryValueW(data.as_ptr().cast(), q.as_ptr(), &mut ptr, &mut len) != 0 && len >= 4 {
+                let p = ptr as *const u16;
+                format!("{:04x}{:04x}", *p, *p.add(1))
+            } else {
+                "040904b0".into()
+            };
+            let q: Vec<u16> = format!("\\StringFileInfo\\{lang}\\FileDescription\0").encode_utf16().collect();
+            if VerQueryValueW(data.as_ptr().cast(), q.as_ptr(), &mut ptr, &mut len) == 0 || len == 0 {
+                return None;
+            }
+            let s = std::slice::from_raw_parts(ptr as *const u16, len as usize);
+            let text = String::from_utf16_lossy(s).trim_end_matches('\0').trim().to_string();
+            (!text.is_empty()).then_some(text)
+        }
+    }
+
+    /// Clique num app aberto: se ele já está na frente, minimiza (como a barra
+    /// de tarefas); se não, traz a janela mais recente.
+    pub fn focus(hwnds: &[isize], was_front: bool) {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{IsIconic, SW_MINIMIZE, SW_RESTORE, SetForegroundWindow, ShowWindow};
+        // SAFETY: hwnds vieram do EnumWindows há pouco; se a janela já fechou, as
+        // chamadas só falham.
+        unsafe {
+            let front = GetForegroundWindow() as isize;
+            if was_front || hwnds.contains(&front) {
+                for h in hwnds {
+                    ShowWindow(*h as HWND, SW_MINIMIZE);
+                }
+                return;
+            }
+            let Some(&h) = hwnds.first() else { return };
+            if IsIconic(h as HWND) != 0 {
+                ShowWindow(h as HWND, SW_RESTORE);
+            }
+            SetForegroundWindow(h as HWND);
+        }
+    }
+
+    pub fn close(hwnds: &[isize]) {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_CLOSE};
+        for h in hwnds {
+            // SAFETY: pedir para fechar; o app decide (e pode perguntar se salva).
+            unsafe { PostMessageW(*h as HWND, WM_CLOSE, 0, 0) };
+        }
+    }
+
+    /// Aperta uma combinação de teclas do sistema (Win, Win+A, mídia…).
+    pub fn keys(vks: &[u16]) {
+        use windows_sys::Win32::UI::Input::KeyboardAndMouse::{KEYEVENTF_KEYUP, keybd_event};
+        // SAFETY: só simula teclas; solta na ordem inversa.
+        unsafe {
+            for vk in vks {
+                keybd_event(*vk as u8, 0, 0, 0);
+            }
+            for vk in vks.iter().rev() {
+                keybd_event(*vk as u8, 0, KEYEVENTF_KEYUP, 0);
+            }
+        }
+    }
+
+    pub fn foreground_is_mine() -> bool {
+        // SAFETY: só leitura.
+        let front = unsafe { GetForegroundWindow() };
+        !front.is_null() && pid(front) == std::process::id()
+    }
+
+    pub fn minimized(h: isize) -> bool {
+        use windows_sys::Win32::UI::WindowsAndMessaging::IsIconic;
+        // SAFETY: só leitura; janela que já fechou dá falso.
+        unsafe { IsIconic(h as HWND) != 0 }
+    }
+
+    pub fn show(h: isize, restore: bool) {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{SW_RESTORE, SW_SHOWMINNOACTIVE, ShowWindow};
+        // SAFETY: janela que já fechou só faz a chamada falhar.
+        unsafe { ShowWindow(h as HWND, if restore { SW_RESTORE } else { SW_SHOWMINNOACTIVE }) };
+    }
+
+    pub fn trash_count() -> u64 {
+        use windows_sys::Win32::UI::Shell::{SHQUERYRBINFO, SHQueryRecycleBinW};
+        // SAFETY: estrutura com cbSize, raiz nula = todas as unidades.
+        unsafe {
+            let mut info: SHQUERYRBINFO = zeroed();
+            info.cbSize = size_of::<SHQUERYRBINFO>() as u32;
+            if SHQueryRecycleBinW(std::ptr::null(), &mut info) != 0 {
+                return 0;
+            }
+            info.i64NumItems.max(0) as u64
+        }
+    }
+
+    /// Esvazia com a confirmação do próprio Windows.
+    pub fn empty_trash() {
+        use windows_sys::Win32::UI::Shell::SHEmptyRecycleBinW;
+        // SAFETY: sem flags: o Windows pergunta antes de apagar.
+        unsafe { SHEmptyRecycleBinW(std::ptr::null_mut(), std::ptr::null(), 0) };
+    }
+
+    pub fn open(path: &str, args: Option<&str>) {
+        use windows_sys::Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL};
+        let w = |s: &str| s.encode_utf16().chain(Some(0)).collect::<Vec<u16>>();
+        let (op, file) = (w("open"), w(path));
+        let params = args.map(w);
+        // SAFETY: strings terminadas em zero que vivem durante a chamada.
+        unsafe {
+            ShellExecuteW(
+                std::ptr::null_mut(),
+                op.as_ptr(),
+                file.as_ptr(),
+                params.as_ref().map_or(std::ptr::null(), |p| p.as_ptr()),
+                std::ptr::null(),
+                SW_SHOWNORMAL,
+            )
+        };
+    }
+}
+
+#[cfg(windows)]
+use win::{battery, cpu_times, file_description, foreground_is_mine, memory, net_bytes, windows};
+#[cfg(not(windows))]
+fn foreground_is_mine() -> bool {
+    false
+}
+
+/// Traz o app para a frente (ou minimiza, se já está). Nada a fazer fora do Windows.
+pub fn focus(hwnds: &[isize], was_front: bool) {
+    #[cfg(windows)]
+    win::focus(hwnds, was_front);
+    #[cfg(not(windows))]
+    let _ = (hwnds, was_front);
+}
+
+pub fn close(hwnds: &[isize]) {
+    #[cfg(windows)]
+    win::close(hwnds);
+    #[cfg(not(windows))]
+    let _ = hwnds;
+}
+
+/// Teclas que a Dock aperta pelo usuário: o Iniciar, os Ajustes rápidos, a
+/// central de notificações e os controles de mídia (que valem para qualquer
+/// player, sem ler o que está tocando).
+pub fn press(what: &str) {
+    #[cfg(windows)]
+    {
+        const WIN: u16 = 0x5B;
+        let vks: &[u16] = match what {
+            "start" => &[WIN],
+            "quick" => &[WIN, 0x41],
+            "calendar" => &[WIN, 0x4E],
+            // Histórico da área de transferência e emojis: os do próprio
+            // Windows, que guardam (ou não) conforme os ajustes dele.
+            "clipboard" => &[WIN, 0x56],
+            "emoji" => &[WIN, 0xBE],
+            "tray" => &[WIN, 0x42],
+            // Recorte de tela do próprio Windows (Win+Shift+S).
+            "shot" => &[WIN, 0x10, 0x53],
+            "play" => &[0xB3],
+            "next" => &[0xB0],
+            "prev" => &[0xB1],
+            _ => return,
+        };
+        win::keys(vks);
+    }
+    // Fora do Windows, a captura é a ferramenta de recorte que estiver instalada.
+    #[cfg(not(windows))]
+    if what == "shot" {
+        let tools: [(&str, &[&str]); 4] = [("gnome-screenshot", &["-i"]), ("spectacle", &["-r"]), ("flameshot", &["gui"]), ("xfce4-screenshooter", &["-r"])];
+        for (cmd, args) in tools {
+            if std::process::Command::new(cmd).args(args).spawn().is_ok() {
+                return;
+            }
+        }
+    }
+}
+
+/// Os ajustes de rede do sistema.
+pub fn open_network() {
+    #[cfg(windows)]
+    open_path("ms-settings:network-status");
+    #[cfg(not(windows))]
+    {
+        let ok = std::process::Command::new("gnome-control-center").arg("network").spawn().is_ok();
+        if !ok {
+            let _ = std::process::Command::new("nm-connection-editor").spawn();
+        }
+    }
+}
+
+/// Um site dos favoritos, no navegador: só endereços http(s) simples.
+pub fn open_url(url: &str) -> bool {
+    let ok = (url.starts_with("https://") || url.starts_with("http://")) && url.len() <= 500 && !url.chars().any(|c| c.is_whitespace() || c.is_control() || c == '"');
+    if ok {
+        open_path(url);
+    }
+    ok
+}
+
+/// Janelas que acompanham o ambiente: ao sair de um, as janelas dos apps dele
+/// (que não estão no próximo) descem; ao voltar, sobem as que tinham descido.
+#[derive(Default)]
+pub struct Follow {
+    parked: HashMap<usize, Vec<isize>>,
+}
+
+impl Follow {
+    /// `leaving`/`entering`: executáveis (minúsculos) de cada ambiente.
+    pub fn switch(&mut self, from: usize, to: usize, leaving: &[String], entering: &[String], wins: &[Win]) {
+        if from == to {
+            return;
+        }
+        let park: Vec<isize> = wins.iter().filter(|w| leaving.contains(&w.exe) && !entering.contains(&w.exe) && !minimized(w.hwnd)).map(|w| w.hwnd).collect();
+        for h in &park {
+            show(*h, false);
+        }
+        self.parked.insert(from, park);
+        let alive: Vec<isize> = wins.iter().map(|w| w.hwnd).collect();
+        for h in self.parked.remove(&to).unwrap_or_default() {
+            if alive.contains(&h) && minimized(h) {
+                show(h, true);
+            }
+        }
+    }
+}
+
+#[cfg(windows)]
+pub use win::minimized;
+#[cfg(windows)]
+use win::show;
+/// A janela está minimizada (fora do Windows, nunca).
+#[cfg(not(windows))]
+pub fn minimized(_: isize) -> bool {
+    false
+}
+#[cfg(not(windows))]
+fn show(_: isize, _: bool) {}
+
+// MARK: Lixeira
+
+fn trash_count() -> u64 {
+    #[cfg(windows)]
+    return win::trash_count();
+    #[cfg(not(windows))]
+    home().map(|h| fs::read_dir(h.join(".local/share/Trash/files")).map(|d| d.count() as u64).unwrap_or(0)).unwrap_or(0)
+}
+
+pub fn open_trash() {
+    #[cfg(windows)]
+    win::open("explorer.exe", Some("shell:RecycleBinFolder"));
+    #[cfg(not(windows))]
+    open_path("trash:///");
+}
+
+pub fn empty_trash() {
+    #[cfg(windows)]
+    win::empty_trash();
+    // No Linux, quem esvazia é o gerenciador de arquivos, que pergunta antes.
+    #[cfg(not(windows))]
+    open_trash();
+}
+
+// MARK: Arquivos
+
+fn home() -> Option<PathBuf> {
+    std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" }).map(PathBuf::from)
+}
+
+pub fn downloads_dir() -> Option<PathBuf> {
+    home().map(|h| h.join("Downloads"))
+}
+
+#[derive(Clone, Debug, Serialize, PartialEq)]
+pub struct Entry {
+    pub name: String,
+    pub path: String,
+    pub dir: bool,
+}
+
+fn mtime(p: &Path) -> u64 {
+    fs::metadata(p).and_then(|m| m.modified()).ok().and_then(|t| t.duration_since(SystemTime::UNIX_EPOCH).ok()).map(|d| d.as_secs()).unwrap_or(0)
+}
+
+/// Arquivos que contam: sem ocultos, sem desktop.ini, sem download pela metade.
+fn listed(name: &str) -> bool {
+    let lower = name.to_lowercase();
+    !(name.starts_with('.') || lower == "desktop.ini" || [".crdownload", ".part", ".tmp", ".download"].iter().any(|x| lower.ends_with(x)))
+}
+
+/// Os mais recentes de uma pasta, sem arquivos ocultos nem downloads pela metade.
+pub fn recent(dir: &Path, n: usize) -> Vec<Entry> {
+    let mut all: Vec<(u64, Entry)> = fs::read_dir(dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter_map(|e| {
+            let name = e.file_name().to_string_lossy().into_owned();
+            if !listed(&name) {
+                return None;
+            }
+            let p = e.path();
+            Some((mtime(&p), Entry { name, path: p.to_string_lossy().into_owned(), dir: p.is_dir() }))
+        })
+        .collect();
+    all.sort_by_key(|e| std::cmp::Reverse(e.0));
+    all.into_iter().take(n).map(|(_, e)| e).collect()
+}
+
+/// Quantos chegaram depois de `seen` (segundos desde 1970).
+fn new_downloads(seen: u64) -> usize {
+    let Some(dir) = downloads_dir() else { return 0 };
+    count_newer(&dir, seen)
+}
+
+pub fn count_newer(dir: &Path, seen: u64) -> usize {
+    fs::read_dir(dir).into_iter().flatten().flatten().filter(|e| listed(&e.file_name().to_string_lossy()) && mtime(&e.path()) > seen).count()
+}
+
+pub fn now() -> u64 {
+    SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+}
+
+/// Abre um arquivo, pasta ou endereço com o programa padrão.
+pub fn open_path(path: &str) {
+    #[cfg(windows)]
+    win::open(path, None);
+    #[cfg(not(windows))]
+    {
+        let _ = std::process::Command::new("xdg-open").arg(path).spawn();
+    }
+}
+
+/// Mostra o arquivo selecionado na pasta dele.
+pub fn reveal(path: &str) {
+    #[cfg(windows)]
+    win::open("explorer.exe", Some(&format!("/select,\"{}\"", path.replace('/', "\\"))));
+    #[cfg(not(windows))]
+    if let Some(parent) = Path::new(path).parent() {
+        open_path(&parent.to_string_lossy());
+    }
+}
+
+/// Uma janela nova de um programa (Shift+clique ou botão do meio).
+pub fn launch_new(path: &str) {
+    #[cfg(windows)]
+    win::open(path, None);
+    #[cfg(not(windows))]
+    crate::dock::launch(path);
+}
+
+// MARK: GitHub (pelo gh, sem token guardado aqui)
+
+#[derive(Clone, Debug, Serialize, PartialEq)]
+pub struct Pr {
+    pub title: String,
+    pub repo: String,
+    pub url: String,
+}
+
+/// PRs abertos seus e os que esperam sua revisão, pelo GitHub CLI já logado.
+pub fn github() -> serde_json::Value {
+    let search = |q: &str| -> Result<Vec<Pr>, String> {
+        let mut cmd = std::process::Command::new("gh");
+        cmd.args(["api", "-X", "GET", "search/issues", "-f", &format!("q={q}"), "-f", "per_page=20"]);
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            cmd.creation_flags(0x0800_0000);
+        }
+        let out = cmd.output().map_err(|_| "Instale o GitHub CLI (gh) e rode gh auth login.".to_string())?;
+        if !out.status.success() {
+            return Err("Rode gh auth login para entrar no GitHub.".into());
+        }
+        Ok(parse_prs(&String::from_utf8_lossy(&out.stdout)))
+    };
+    match (search("is:pr is:open author:@me archived:false"), search("is:pr is:open review-requested:@me archived:false")) {
+        (Ok(mine), Ok(review)) => serde_json::json!({"ok": true, "mine": mine, "review": review}),
+        (Err(e), _) | (_, Err(e)) => serde_json::json!({"ok": false, "reason": e}),
+    }
+}
+
+pub fn parse_prs(json: &str) -> Vec<Pr> {
+    let v: serde_json::Value = serde_json::from_str(json).unwrap_or_default();
+    v["items"]
+        .as_array()
+        .map(|items| {
+            items
+                .iter()
+                .filter_map(|i| {
+                    let repo = i["repository_url"].as_str()?.rsplitn(3, '/').take(2).collect::<Vec<_>>().into_iter().rev().collect::<Vec<_>>().join("/");
+                    Some(Pr { title: i["title"].as_str()?.to_string(), repo, url: i["html_url"].as_str()?.to_string() })
+                })
+                .collect()
+        })
+        .unwrap_or_default()
+}
+
+/// Endereço iCal aceitável: https (ou webcal, que é https), sem espaços nem
+/// caracteres de controle. Devolve já como https.
+pub fn ics_url(url: &str) -> Option<String> {
+    let url = url.trim();
+    let rest = url.strip_prefix("https://").or_else(|| url.strip_prefix("webcal://"))?;
+    if rest.is_empty() || url.len() > 2000 || url.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        return None;
+    }
+    Some(format!("https://{rest}"))
+}
+
+/// Baixa a agenda (.ics) do endereço secreto que a pessoa colou, com o curl
+/// que vem no Windows 10+. O texto vai para a página da Dock, que lê os eventos.
+pub fn agenda(url: &str) -> serde_json::Value {
+    let Some(url) = ics_url(url) else {
+        return serde_json::json!({"ok": false, "reason": "Cole o endereço iCal (começa com https:// ou webcal://)."});
+    };
+    let mut cmd = std::process::Command::new("curl");
+    cmd.args(["-sSL", "--fail", "--max-time", "20", "--max-filesize", "5000000", "--proto", "=https", "--url", &url]);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000);
+    }
+    match cmd.output() {
+        Err(_) => serde_json::json!({"ok": false, "reason": "Não achei o curl neste computador."}),
+        Ok(o) if !o.status.success() => serde_json::json!({"ok": false, "reason": "Não consegui baixar a agenda. Confira o endereço."}),
+        Ok(o) => {
+            let text = String::from_utf8_lossy(&o.stdout).to_string();
+            if text.contains("BEGIN:VCALENDAR") {
+                serde_json::json!({"ok": true, "ics": text})
+            } else {
+                serde_json::json!({"ok": false, "reason": "Esse endereço não é de uma agenda iCal."})
+            }
+        }
+    }
+}
+
+/// Copia texto curto (uma cor) quando a página não consegue.
+pub fn copy(text: &str) {
+    use std::io::Write;
+    let cmd = if cfg!(windows) { "clip" } else { "xclip" };
+    let mut c = std::process::Command::new(cmd);
+    if !cfg!(windows) {
+        c.args(["-selection", "clipboard"]);
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        c.creation_flags(0x0800_0000);
+    }
+    if let Ok(mut child) = c.stdin(std::process::Stdio::piped()).spawn() {
+        if let Some(mut i) = child.stdin.take() {
+            let _ = i.write_all(text.as_bytes());
+        }
+        let _ = child.wait();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn processador_pelo_proc_stat() {
+        let t = "cpu  100 0 50 800 50 0 0 0 0 0\ncpu0 1 2 3 4\n";
+        assert_eq!(parse_proc_stat(t), Some((850, 1000)));
+        assert_eq!(parse_proc_stat("intr 1 2"), None);
+    }
+
+    #[test]
+    fn memoria_pelo_meminfo() {
+        let t = "MemTotal:       16000000 kB\nMemFree:  1000 kB\nMemAvailable:    4000000 kB\n";
+        assert_eq!(parse_meminfo(t), Some(75.0));
+        assert_eq!(parse_meminfo("MemTotal: 0 kB\nMemAvailable: 0 kB"), None);
+    }
+
+    #[test]
+    fn rede_pelo_proc_net_dev() {
+        let t = "Inter-|   Receive\n face |bytes packets errs drop fifo frame compressed multicast|bytes\n    lo: 900 9 0 0 0 0 0 0 900 9 0 0 0 0 0 0\n  eth0: 1000 10 0 0 0 0 0 0 400 4 0 0 0 0 0 0\n wlan0: 24 1 0 0 0 0 0 0 6 1 0 0 0 0 0 0\n";
+        assert_eq!(parse_net_dev(t), Some((1024, 406)));
+        assert_eq!(parse_net_dev("Inter-|\n    lo: 1 1 0 0 0 0 0 0 1 1 0 0 0 0 0 0\n"), None);
+    }
+
+    #[test]
+    fn velocidade_da_rede_entre_medidas() {
+        let mut s = Sampler::default();
+        let t0 = Instant::now();
+        assert_eq!(s.net_rate(1000, 500, t0), None);
+        assert_eq!(s.net_rate(11000, 1500, t0 + std::time::Duration::from_secs(5)), Some((2000.0, 200.0)));
+        // Contador que voltou (placa reiniciada) não vira número gigante.
+        assert_eq!(s.net_rate(10, 10, t0 + std::time::Duration::from_secs(10)), Some((0.0, 0.0)));
+    }
+
+    #[test]
+    fn downloads_recentes_sem_pela_metade() {
+        let dir = std::env::temp_dir().join(format!("oficina-dl-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("pasta")).unwrap();
+        for n in ["a.pdf", "b.png", ".oculto", "c.zip.crdownload", "desktop.ini"] {
+            fs::write(dir.join(n), b"x").unwrap();
+        }
+        let r = recent(&dir, 10);
+        let mut names: Vec<_> = r.iter().map(|e| e.name.as_str()).collect();
+        names.sort();
+        assert_eq!(names, ["a.pdf", "b.png", "pasta"]);
+        assert!(r.iter().find(|e| e.name == "pasta").unwrap().dir);
+        assert_eq!(count_newer(&dir, 0), 3);
+        assert_eq!(count_newer(&dir, now() + 60), 0);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn nome_do_app_pelo_arquivo() {
+        assert_eq!(app_name("/usr/bin/firefox"), "Firefox");
+    }
+
+    #[test]
+    fn endereco_da_agenda() {
+        assert_eq!(ics_url("webcal://calendar.example.com/a.ics").as_deref(), Some("https://calendar.example.com/a.ics"));
+        assert_eq!(ics_url(" https://x.example/b.ics ").as_deref(), Some("https://x.example/b.ics"));
+        assert!(ics_url("http://x.example/b.ics").is_none());
+        assert!(ics_url("file:///etc/passwd").is_none());
+        assert!(ics_url("https://x.example/a b").is_none());
+        assert!(ics_url("https://").is_none());
+    }
+
+    #[test]
+    fn prs_da_busca() {
+        let j = r#"{"items":[{"title":"Dock nova","html_url":"https://github.com/a/b/pull/1","repository_url":"https://api.github.com/repos/a/b"},{"title":"sem url"}]}"#;
+        assert_eq!(parse_prs(j), vec![Pr { title: "Dock nova".into(), repo: "a/b".into(), url: "https://github.com/a/b/pull/1".into() }]);
+        assert!(parse_prs("lixo").is_empty());
+    }
+}

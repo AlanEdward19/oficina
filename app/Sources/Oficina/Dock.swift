@@ -11,6 +11,8 @@ struct DockEnv: Codable, Identifiable, Equatable {
     var apps: [String]
     /// Nome padrão, que acompanha o idioma do Mac. Some quando a pessoa dá um nome.
     var preset: String?
+    /// Tema próprio da estação; sem ele, vale o tema da Dock.
+    var theme: String?
 
     var title: String { preset.map(tr) ?? name }
 }
@@ -59,6 +61,13 @@ final class DockStore: ObservableObject {
     /// A casa da Faísca abre só quando ela está (ou está chegando) em casa.
     @Published var homeOpen = true
     var openChat: () -> Void = {}
+    /// A Faísca fala (avisos dos widgets, como o fim do foco).
+    var say: (String) -> Void = { _ in }
+    var openClipboard: () -> Void = {}
+    /// Ícone do pacote escolhido para um app (pelo nome), se houver.
+    var packIcon: (_ id: String, _ name: String) -> NSImage? = { _, _ in nil }
+    let prefs = DockPrefs()
+    let feeds = DockFeeds()
     var onOpen: (String) -> Void = { _ in }
     var onSwitch: (DockEnv) -> Void = { _ in }
 
@@ -131,7 +140,9 @@ final class DockStore: ObservableObject {
     private func icon(_ id: String) -> NSImage {
         if let cached = icons[id] { return cached }
         let image: NSImage
-        if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) {
+        if let packed = packIcon(id, name(id)) {
+            image = packed
+        } else if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) {
             image = NSWorkspace.shared.icon(forFile: url.path)
         } else if let app = NSRunningApplication.runningApplications(withBundleIdentifier: id).first, let i = app.icon {
             image = i
@@ -264,6 +275,22 @@ final class DockStore: ObservableObject {
         envs.remove(at: removed)
         if active > removed { active -= 1 }
         save()
+    }
+
+    /// Tema da estação atual (o dela, ou o da Dock).
+    func theme(_ prefs: DockPrefs) -> DockTheme {
+        current.theme.flatMap(DockTheme.init(rawValue:)) ?? (prefs.seasonal && prefs.theme.family == nil ? DockTheme.season() : nil) ?? prefs.theme
+    }
+
+    func setStationTheme(_ theme: DockTheme?) {
+        envs[active].theme = theme?.rawValue
+        save()
+    }
+
+    /// Ícones refeitos (outro pacote de ícones).
+    func reloadIcons() {
+        icons.removeAll()
+        objectWillChange.send()
     }
 
     private func save() {
@@ -426,16 +453,25 @@ private struct IconFrames: PreferenceKey {
 }
 
 private struct Glass: NSViewRepresentable {
+    var dark = true
+
     func makeNSView(context: Context) -> NSVisualEffectView {
         let v = NSVisualEffectView()
-        v.material = .hudWindow
+        v.material = dark ? .hudWindow : .popover
+        v.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
         v.blendingMode = .behindWindow
         v.state = .active
         return v
     }
 
-    func updateNSView(_ v: NSVisualEffectView, context: Context) {}
+    func updateNSView(_ v: NSVisualEffectView, context: Context) {
+        v.material = dark ? .hudWindow : .popover
+        v.appearance = NSAppearance(named: dark ? .darkAqua : .aqua)
+    }
 }
+
+/// Espaço entre os itens: acompanha o tamanho dos ícones.
+func dockGap(_ tile: CGFloat) -> CGFloat { max(3, min(8, tile * 0.17)) }
 
 /// Largura da casa: cabe o corpo dela inteiro.
 let dockHomeWidth: CGFloat = 60
@@ -447,12 +483,14 @@ func dockHeadroom(_ look: DockLook) -> CGFloat {
 
 struct DockView: View {
     @ObservedObject var store: DockStore
+    @ObservedObject var prefs: DockPrefs
     @ObservedObject var pointer: DockPointer
     let askName: (_ title: String, _ initial: String, _ done: @escaping (String) -> Void) -> Void
     let framesChanged: ([String: CGRect]) -> Void
     @State private var frames: [String: CGRect] = [:]
 
     private var look: DockLook { store.look }
+    private var theme: DockTheme { store.theme(prefs) }
     private var vertical: Bool { look.edge != .bottom }
     private var headroom: CGFloat { dockHeadroom(look) }
 
@@ -468,7 +506,8 @@ struct DockView: View {
     }
 
     var body: some View {
-        let layout = vertical ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(alignment: .bottom, spacing: 8))
+        let gap = dockGap(look.tile)
+        let layout = vertical ? AnyLayout(VStackLayout(spacing: gap)) : AnyLayout(HStackLayout(alignment: .bottom, spacing: gap))
         layout {
             environments
             separator
@@ -482,16 +521,31 @@ struct DockView: View {
         }
         .padding(vertical ? .vertical : .horizontal, 12)
         .padding(vertical ? .horizontal : .vertical, 8)
-        .background(Glass().clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous)))
-        .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).strokeBorder(Color.white.opacity(0.14)))
+        .background(bar)
         .padding(headroomEdge, headroom)
+        .overlay { if theme.family == .natal { DockSnow() } }
         .fixedSize()
         .coordinateSpace(name: "dock")
         .onPreferenceChange(IconFrames.self) { f in
             frames = f
             framesChanged(f)
         }
-        .environment(\.colorScheme, .dark)
+        .environment(\.colorScheme, theme.dark ? .dark : .light)
+    }
+
+    /// A barra no tema escolhido: vidro do sistema ou cor sólida, contorno e brilho.
+    private var bar: some View {
+        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+        let garland: Alignment = !vertical ? .top : look.edge == .left ? .trailing : .leading
+        return ZStack {
+            if theme.glass { Glass(dark: theme.dark) }
+            Rectangle().fill(theme.fill)
+            DockThemeArt(theme: theme, vertical: vertical)
+        }
+        .clipShape(shape)
+        .overlay(shape.strokeBorder(theme.stroke, lineWidth: [.neon, .canarinho, .foguete, .bengala, .noiteAssombrada, .noiteDeNeve].contains(theme) ? 1.5 : 1))
+        .overlay(alignment: garland) { DockGarland(theme: theme, vertical: vertical) }
+        .shadow(color: theme.glow ?? .clear, radius: theme.glow == nil ? 0 : 8)
     }
 
     private var headroomEdge: Edge.Set {
@@ -504,7 +558,7 @@ struct DockView: View {
 
     private var separator: some View {
         Rectangle()
-            .fill(Color.white.opacity(0.18))
+            .fill(theme.ink.opacity(0.18))
             .frame(width: vertical ? look.tile - 8 : 1, height: vertical ? 1 : look.tile - 8)
             .padding(vertical ? .horizontal : .bottom, 4)
     }
@@ -536,7 +590,7 @@ struct DockView: View {
         .buttonStyle(.plain)
         .overlay(alignment: runningDotAlignment) {
             Circle()
-                .fill(Color.white.opacity(0.85))
+                .fill(theme.ink.opacity(0.85))
                 .frame(width: 4, height: 4)
                 .offset(runningDotOffset)
                 .opacity(app.running ? 1 : 0)
@@ -616,8 +670,8 @@ struct DockView: View {
                         Image(systemName: env.symbol)
                             .font(.system(size: 13, weight: .semibold))
                             .frame(width: 26, height: 26)
-                            .background(i == store.active ? Color.white.opacity(0.2) : Color.clear, in: Circle())
-                            .foregroundStyle(i == store.active ? Color.white : Color.white.opacity(0.55))
+                            .background(i == store.active ? theme.ink.opacity(0.18) : Color.clear, in: Circle())
+                            .foregroundStyle(i == store.active ? theme.ink : theme.ink.opacity(0.55))
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(tr("Estação %@", env.title))
@@ -629,7 +683,7 @@ struct DockView: View {
                 Button(store.current.title, action: renameStation)
                     .buttonStyle(.plain)
                     .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(.white.opacity(0.7))
+                    .foregroundStyle(theme.ink.opacity(0.7))
                     .help(tr("Renomear %@…", store.current.title))
             }
         }
@@ -647,24 +701,10 @@ struct DockView: View {
     }
 
     private var widgets: some View {
-        let stack = vertical ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 12))
+        let gap = dockGap(look.tile)
+        let stack = vertical ? AnyLayout(VStackLayout(spacing: gap)) : AnyLayout(HStackLayout(alignment: .bottom, spacing: gap))
         return stack {
-            if let session = store.usage?.limits.first(where: { $0.kind == "session" }) {
-                UsageRing(percent: session.percent)
-            }
-            TimelineView(.everyMinute) { ctx in
-                VStack(spacing: 0) {
-                    Text(ctx.date, format: .dateTime.hour().minute())
-                        .font(.system(size: 15, weight: .semibold))
-                        .monospacedDigit()
-                    if !vertical {
-                        Text(ctx.date, format: .dateTime.weekday(.abbreviated).day())
-                            .font(.system(size: 10))
-                            .foregroundStyle(.white.opacity(0.65))
-                    }
-                }
-                .foregroundStyle(.white)
-            }
+            DockWidgetsRow(store: store, prefs: prefs, feeds: store.feeds, vertical: vertical, askName: askName)
             // A casa da Faísca: ela mesma senta aqui quando está na Dock.
             if !vertical {
                 Color.clear
@@ -674,28 +714,7 @@ struct DockView: View {
             }
         }
         .frame(minHeight: vertical ? nil : look.tile)
-    }
-}
-
-private struct UsageRing: View {
-    let percent: Double
-
-    var body: some View {
-        let color: Color = percent >= 90 ? .red : percent >= 70 ? .orange : .cyan
-        ZStack {
-            Circle().stroke(Color.white.opacity(0.15), lineWidth: 3)
-            Circle()
-                .trim(from: 0, to: min(max(percent, 0), 100) / 100)
-                .stroke(color, style: StrokeStyle(lineWidth: 3, lineCap: .round))
-                .rotationEffect(.degrees(-90))
-            Text("\(Int(percent.rounded()))")
-                .font(.system(size: 10, weight: .bold))
-                .monospacedDigit()
-                .foregroundStyle(.white)
-        }
-        .frame(width: 30, height: 30)
-        .help("Sessão do Claude: \(Int(percent.rounded()))%")
-        .accessibilityLabel("Sessão do Claude em \(Int(percent.rounded())) por cento")
+        .contextMenu { DockWidgetsRow(store: store, prefs: prefs, feeds: store.feeds, vertical: vertical, askName: askName).settingsMenu }
     }
 }
 
@@ -704,6 +723,7 @@ private struct UsageRing: View {
 final class TrackingHost<Content: View>: NSHostingView<Content> {
     var onHover: ((Bool) -> Void)?
     var onMove: ((CGPoint?) -> Void)?
+    var onDown: (() -> Void)?
     private var area: NSTrackingArea?
 
     override func updateTrackingAreas() {
@@ -731,6 +751,11 @@ final class TrackingHost<Content: View>: NSHostingView<Content> {
         onMove?(nil)
     }
 
+    override func mouseDown(with event: NSEvent) {
+        onDown?()
+        super.mouseDown(with: event)
+    }
+
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
 
@@ -742,7 +767,18 @@ final class DockController {
     private let host: TrackingHost<DockView>
     private let container = NSView()
     private let edge: NSPanel
-    private var shown = true
+    private var shown = true {
+        didSet {
+            if shown != oldValue { syncWidgets() }
+            if !shown { peek.hide() }
+        }
+    }
+    private let peek = DockPeek()
+    private var focusTimer: Timer?
+    private var focusAt: Date?
+    private var timerTimer: Timer?
+    private var timerAt: Date?
+    private var reminderTimer: Timer?
     /// Para onde a Dock vai. Tudo que a Faísca consulta usa o destino, não o
     /// quadro no meio de uma animação.
     private var target = NSRect.zero
@@ -769,7 +805,7 @@ final class DockController {
         panel.level = .floating
         panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenNone]
         let relay = FrameRelay()
-        host = TrackingHost(rootView: DockView(store: store, pointer: pointer, askName: askName, framesChanged: { relay.send($0) }))
+        host = TrackingHost(rootView: DockView(store: store, prefs: store.prefs, pointer: pointer, askName: askName, framesChanged: { relay.send($0) }))
         // O conteúdo fica dentro de um contêiner: quem desliza é o contêiner
         // (sublayerTransform), que o AppKit não mexe.
         container.wantsLayer = true
@@ -788,11 +824,17 @@ final class DockController {
         edge.contentView = edgeView
 
         relay.receive = { [weak self] f in self?.frames = f }
+        DockIconPacks.shared.select(store.prefs.iconPack)
+        store.packIcon = { id, name in DockIconPacks.shared.icon(id: id, name: name) }
         store.look = SystemDock.look()
+        systemTile = store.look.tile
         shown = !store.look.autohide
         host.onMove = { [weak self] p in
             if self?.pointer.location != p { self?.pointer.location = p }
+            self?.updatePeek(p)
         }
+        host.onDown = { [weak self] in self?.peek.hide() }
+        peek.allowed = { [weak store] in store?.prefs.previews ?? false }
         edgeView.onHover = { [weak self] inside in
             if inside { self?.scheduleReveal() } else { self?.pendingReveal?.invalidate() }
         }
@@ -802,6 +844,13 @@ final class DockController {
         store.objectWillChange.sink { [weak self] _ in
             DispatchQueue.main.async { MainActor.assumeIsolated { self?.layout(animated: false) } }
         }.store(in: &bag)
+        // Tema, widgets e o que eles mostram mudam o tamanho da barra.
+        store.prefs.objectWillChange.merge(with: store.feeds.objectWillChange).sink { [weak self] _ in
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.layout(animated: false) } }
+        }.store(in: &bag)
+        store.prefs.objectWillChange.sink { [weak self] _ in
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.syncWidgets() } }
+        }.store(in: &bag)
         // Ao sair dos Ajustes do sistema, relê Mesa e Dock.
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didDeactivateApplicationNotification, object: nil, queue: .main) { [weak self] note in
             let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
@@ -810,13 +859,81 @@ final class DockController {
         }
         if SystemDock.replacing { SystemDock.enforce() }
         apply()
+        syncWidgets()
+    }
+
+    /// O próximo lembrete: na hora, a Faísca fala e ele sai da lista.
+    private func scheduleReminder() {
+        reminderTimer?.invalidate()
+        reminderTimer = nil
+        guard let next = store.prefs.reminders.min(by: { $0.at < $1.at }) else { return }
+        let t = Timer(fire: max(next.at, Date().addingTimeInterval(1)), interval: 0, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.store.prefs.reminders.removeAll { $0.id == next.id }
+                self.store.say(tr("Lembrete: %@", next.text))
+            }
+        }
+        t.tolerance = 2
+        RunLoop.main.add(t, forMode: .common)
+        reminderTimer = t
+    }
+
+    /// Liga as medidas dos widgets que estão na Dock (só com ela à vista) e o
+    /// aviso do fim do foco.
+    private func syncWidgets() {
+        let prefs = store.prefs
+        store.feeds.sync(widgets: prefs.widgets, city: prefs.city, visible: enabled && shown)
+        scheduleReminder()
+        scheduleTimer()
+        guard prefs.focusEnd != focusAt else { return }
+        focusAt = prefs.focusEnd
+        focusTimer?.invalidate()
+        focusTimer = nil
+        guard let end = prefs.focusEnd, end > Date() else { return }
+        let t = Timer(fire: end, interval: 0, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                self.store.prefs.focusEnd = nil
+                self.store.say(tr("Fim do foco! Que tal uma pausa de 5 minutos?"))
+            }
+        }
+        t.tolerance = 2
+        RunLoop.main.add(t, forMode: .common)
+        focusTimer = t
+    }
+
+    /// O fim do temporizador: a Faísca avisa.
+    private func scheduleTimer() {
+        let prefs = store.prefs
+        guard prefs.timerEnd != timerAt else { return }
+        timerAt = prefs.timerEnd
+        timerTimer?.invalidate()
+        timerTimer = nil
+        guard let end = prefs.timerEnd, end > Date() else { return }
+        let t = Timer(fire: end, interval: 0, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                let m = self.store.prefs.timerMinutes
+                self.store.prefs.timerEnd = nil
+                self.store.say(tr("Deu o tempo! O temporizador de %@ min acabou.", "\(m)"))
+            }
+        }
+        t.tolerance = 1
+        RunLoop.main.add(t, forMode: .common)
+        timerTimer = t
     }
 
     /// Relê os ajustes de Mesa e Dock e aplica na nossa Dock.
     func syncSystemSettings() {
         SystemDock.enforce()
         let look = SystemDock.look()
-        guard look != store.look else { return }
+        let tileChanged = look.tile != systemTile
+        systemTile = look.tile
+        // O tamanho encolhido para caber não conta como mudança dos Ajustes.
+        var fitted = look
+        fitted.tile = store.look.tile
+        guard tileChanged || fitted != store.look else { return }
         store.look = look
         shown = !look.autohide
         layout(animated: false)
@@ -853,6 +970,24 @@ final class DockController {
 
     var frame: NSRect { target }
 
+    /// O app sob o mouse ganha a prévia das janelas (se ligada e permitida).
+    private func updatePeek(_ p: CGPoint?) {
+        let edge = store.look.edge
+        let id: String? = p.flatMap { p in
+            guard shown else { return nil }
+            switch edge {
+            case .bottom:
+                guard p.y >= dockHeadroom(store.look) else { return nil }
+                return frames.first { $0.value.minX - 4 <= p.x && p.x <= $0.value.maxX + 4 }?.key
+            case .left, .right:
+                return frames.first { $0.value.minY - 4 <= p.y && p.y <= $0.value.maxY + 4 }?.key
+            }
+        }
+        let r = id.flatMap { frames[$0] } ?? .zero
+        let anchor = NSRect(x: target.minX + r.minX, y: target.maxY - r.maxY, width: r.width, height: r.height)
+        peek.hover(id, running: id.map { store.runningIDs.contains($0) } ?? false, anchor: anchor, edge: edge)
+    }
+
     /// Centro do ícone em coordenadas da tela.
     func iconX(_ id: String) -> CGFloat? {
         guard enabled, shown, store.look.edge == .bottom, let r = frames[id] else { return nil }
@@ -877,10 +1012,37 @@ final class DockController {
     private let showCurve = CAMediaTimingFunction(controlPoints: 0.16, 0.9, 0.3, 1)
     private let hideCurve = CAMediaTimingFunction(controlPoints: 0.5, 0, 0.8, 0.4)
 
+    /// Tamanho dos ícones nos Ajustes do macOS; a barra pode usar menos para caber.
+    private var systemTile: CGFloat = 48
+
+    /// A barra cabe na tela: os ícones encolhem (até 16 pt, como na Dock do macOS) e voltam ao
+    /// tamanho dos Ajustes quando sobra espaço. Muda o tamanho e devolve true;
+    /// a mudança pede outro layout.
+    private func fit(_ size: NSSize) -> Bool {
+        let s = screen.visibleFrame
+        let vertical = store.look.edge != .bottom
+        let avail = (vertical ? s.height : s.width) - 16
+        let length = vertical ? size.height : size.width
+        let tile = store.look.tile
+        guard length > 0 else { return false }
+        var next = tile
+        if length > avail {
+            next = max(16, floor(tile * avail / length))
+        } else if tile < systemTile {
+            // Folga de 5% para não ficar indo e voltando.
+            let room = floor(tile * avail * 0.95 / length)
+            if room >= tile + 2 { next = min(systemTile, room) }
+        }
+        guard next != tile else { return false }
+        store.look.tile = next
+        return true
+    }
+
     private func layout(animated: Bool) {
         guard enabled else { return }
         host.layoutSubtreeIfNeeded()
         let size = host.fittingSize
+        if fit(size) { return }
         let s = screen.frame
         let gap: CGFloat = 6
         let shownFrame: NSRect

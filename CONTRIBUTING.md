@@ -19,8 +19,11 @@ The core is Rust and the app is Swift, with no packages. You need macOS 14 or la
 
 1. Run the core tests: `cd core && cargo test`
 2. Run the end-to-end tests: `cd core && cargo build --release && bash tests/e2e.sh`
+   Pushing to a `claude/**` branch also opens the app on a real Windows, Mac and Linux (GitHub runners; Linux in Xvfb, without a GPU), takes screenshots of the Dock and measures idle CPU: `.github/workflows/telas.yml`, artifacts `telas-windows`, `telas-mac` and `telas-linux`. On Linux, `.github/telas/linux.sh` also runs locally (it uses its own `HOME`).
 3. Build the app: `cd app && swift build -c release`
 4. Build and open the full app: `bash scripts/build.sh && open build/Oficina.app`
+
+Every push to `main` builds the app for macOS, Windows and Linux and publishes a release tagged `b<number>` (`.github/workflows/release.yml`; changes to only `.md` files or `docs/` don't make a build). The build number reaches the code as `OFICINA_BUILD`: the Windows/Linux app reads it at compile time and the Mac app from `OficinaBuild` in `Info.plist`. Only builds with a number look for a newer one: half a minute after opening and every 6 hours, one request to `api.github.com/repos/AlanEdward19/oficina/releases/latest`, with no user data. Desktop: `Oficina.update` in `core/ui/app.js` plus `update_link` in `desktop/src/main.rs`; Mac: `app/Sources/Oficina/Update.swift`. **Atualizar** opens the download of the new build; it never replaces the app by itself.
 
 CI runs the first three on every pull request. The end-to-end script uses a fake `claude`, so it spends no tokens. Architecture and decisions are in [docs/ARQUITETURA.md](docs/ARQUITETURA.md).
 
@@ -30,7 +33,7 @@ CI runs the first three on every pull request. The end-to-end script uses a fake
 |---|---|
 | Outfits (new pieces) | Vocabulary in `core/src/mind/outfit.rs` (`HEADS`, `FACES`, `NECKS`, `PROPS`); drawing in `app/Sources/Oficina/Pet.swift` (`wear`) |
 | Houses (beds, blankets, decorations) | Vocabulary in `core/src/mind/decor.rs` (`BEDS`, `BLANKETS`, `EXTRAS`); drawing in `Pet.swift` (`setDecor`) |
-| Dock widgets | `app/Sources/Oficina/Dock.swift`, in `DockView.widgets` |
+| Dock widgets and themes (Mac) | `app/Sources/Oficina/DockWidgets.swift`; widget stack and converter in `DockExtras.swift`; window preview in `DockPeek.swift`; theme decorations, snow and the newer widgets (timer, countdown, network, shelf, AirDrop, keyboard lock, fans) in `DockMore.swift`; the bar itself in `Dock.swift` |
 | Faísca's behaviour and mood | Network and mind in `core/src/mind/` (`net.rs`, `mod.rs`); animations in `Pet.swift` (`PetFigure`) |
 | Initiatives (what she suggests) | `core/src/mind/mod.rs`, function `best` |
 | Conversation, agents and routing | `core/src/engine.rs` and `core/src/route.rs` |
@@ -46,6 +49,7 @@ CI runs the first three on every pull request. The end-to-end script uses a fake
 | Call detection | `app/Sources/Oficina/Call.swift` (`CallWatcher.known`) |
 | One Faísca across devices | `core/src/presence.rs`, `core/src/body.rs`, `app/Sources/Oficina/Devices.swift`; speaker in `devices/caixa/` |
 | Windows and Linux | `core/src/platform.rs`; desktop app in `desktop/`; its screens in `core/ui/`; package with `scripts/build-windows.sh` |
+| Dock on Windows and Linux (themes, widgets, settings) | `core/ui/dock.html`; open windows, CPU, battery, Trash and Downloads in `desktop/src/system.rs`; environments and app icons in `desktop/src/dock.rs`; window previews in `desktop/src/peek.rs`; what's playing in `desktop/src/media.rs`; icon packs in `desktop/src/packs.rs` |
 | Calendar (opt-in) | `app/Sources/Oficina/Agenda.swift`; reminders in `core/src/mind/mod.rs` |
 | Listening and transcription | `app/Sources/Oficina/Listen.swift`; meetings in `core/src/meeting.rs` and `app/Sources/Oficina/Meetings.swift` |
 | Hardware workshop | `core/src/hardware/` (`sim.rs` for simulations, `oficina_cad.py` for the CAD helper) and `app/Sources/Oficina/Hardware.swift` |
@@ -67,13 +71,14 @@ A new outfit or house piece needs two changes: its name goes in the core vocabul
 - Write interface text in Brazilian Portuguese, short and direct.
 - Screens follow the Bench language in `Theme.swift`: one surface, hierarchy through type and hairlines, one filled action per screen, and an accent taken from Faísca's color. No gradients, cards or rounded fonts.
 - Continuous animation goes to Core Animation, never to per-frame timers in the app.
+- In the web pages (`core/ui/`), nothing animates forever: no `infinite` CSS animation and no endless `requestAnimationFrame`. Each one redraws the window 60 times a second. Use short bursts triggered by an event, or a class toggled by the page's one-second tick, and stop when the page is hidden.
 - Keep dependencies to a minimum; discuss new ones in the issue first.
 - Never commit secrets, API keys or real user data. Test fixtures must be synthetic.
 
 ### Project rules
 
 - Anything that spends the user's tokens asks for permission first.
-- Faísca doesn't read screen content or window titles, only app names and usage time. Work context comes from git and Claude Code logs of your projects: branch, counts, file names and commit subjects, never file contents.
+- Faísca doesn't read screen content or window titles, only app names and usage time. One exception, opt-in: the Dock's window preview (Windows thumbnails and, on the Mac, "Prévia das janelas" with the Screen Recording permission) shows windows of the app under the mouse, on demand; the images stay in memory, disappear with the preview and are never saved, sent or read by Faísca. Work context comes from git and Claude Code logs of your projects: branch, counts, file names and commit subjects, never file contents.
 - She only listens to a call after you say yes to that call. Audio is never stored, transcription happens on the Mac, and only the summary you ask for goes to Claude.
 - Disk cleaning tests need their own `HOME`. Never run cleaning against a real home folder.
 

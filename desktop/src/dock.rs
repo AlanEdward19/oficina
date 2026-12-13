@@ -19,6 +19,12 @@ pub struct App {
 pub struct Env {
     pub name: String,
     pub apps: Vec<App>,
+    /// Cor do ambiente na barra (a bolinha ao lado do nome).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
+    /// Tema próprio do ambiente; sem ele, vale o tema da Dock.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub theme: Option<String>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -29,12 +35,25 @@ pub struct Dock {
     pub visible: bool,
     /// Some quando o mouse sai e volta ao encostar na borda de baixo, como no Mac.
     pub autohide: bool,
+    /// Aparência e widgets, do jeito que a página da Dock escreve (tema,
+    /// tamanho, efeitos, widgets, cidade do clima, nota). Quem entende os
+    /// campos é a página; aqui só guardamos.
+    pub look: serde_json::Value,
+    /// Última vez que a pilha de Downloads foi aberta (segundos desde 1970):
+    /// o que chegou depois conta como novo.
+    pub downloads_seen: u64,
 }
 
 impl Default for Dock {
     fn default() -> Self {
-        Self { envs: Vec::new(), active: 0, visible: true, autohide: false }
+        Self { envs: Vec::new(), active: 0, visible: true, autohide: false, look: serde_json::Value::Null, downloads_seen: 0 }
     }
+}
+
+/// Aparência guardada só se for um objeto de tamanho razoável: a página manda
+/// o estado inteiro a cada mudança (ícones próprios incluídos, ~10 KB cada).
+pub fn valid_look(v: &serde_json::Value) -> bool {
+    v.is_object() && v.to_string().len() <= 1024 * 1024
 }
 
 fn file(dir: &Path) -> PathBuf {
@@ -57,7 +76,14 @@ impl Dock {
         work.dedup_by(|a, b| a.path == b.path);
         let mut home = pick(&["spotify", "whatsapp", "discord", "chrome", "edge", "firefox", "fotos", "photos"]);
         home.dedup_by(|a, b| a.path == b.path);
-        Dock { envs: vec![Env { name: "Trabalho".into(), apps: work }, Env { name: "Pessoal".into(), apps: home }], active: 0, visible: true, autohide: false }
+        Dock {
+            envs: vec![
+                Env { name: "Trabalho".into(), apps: work, color: Some("#0a84ff".into()), theme: None },
+                Env { name: "Pessoal".into(), apps: home, color: Some("#ff375f".into()), theme: None },
+            ],
+            downloads_seen: crate::system::now(),
+            ..Dock::default()
+        }
     }
 
     pub fn save(&self, dir: &Path) {
@@ -90,6 +116,184 @@ impl Dock {
             self.active = i;
         }
     }
+
+    /// Arrastar um app para outra posição do mesmo ambiente.
+    pub fn move_app(&mut self, from: usize, to: usize) {
+        let active = self.active;
+        if let Some(e) = self.envs.get_mut(active).filter(|e| from < e.apps.len()) {
+            let app = e.apps.remove(from);
+            e.apps.insert(to.min(e.apps.len()), app);
+        }
+    }
+
+    /// Manda o app do ambiente atual para outro.
+    pub fn send(&mut self, to: usize, path: &str) {
+        let Some(app) = self.current().and_then(|e| e.apps.iter().find(|a| a.path == path).cloned()) else { return };
+        if to >= self.envs.len() || to == self.active {
+            return;
+        }
+        self.remove(path);
+        if !self.envs[to].apps.iter().any(|a| a.path == path) {
+            self.envs[to].apps.push(app);
+        }
+    }
+
+    pub fn add_env(&mut self, name: &str) {
+        let name = clean_name(name).unwrap_or_else(|| "Novo ambiente".into());
+        self.envs.push(Env { name, apps: Vec::new(), color: None, theme: None });
+        self.active = self.envs.len() - 1;
+    }
+
+    pub fn rename_env(&mut self, i: usize, name: &str) {
+        if let (Some(e), Some(n)) = (self.envs.get_mut(i), clean_name(name)) {
+            e.name = n;
+        }
+    }
+
+    /// Apaga um ambiente; o último fica.
+    pub fn delete_env(&mut self, i: usize) {
+        if self.envs.len() > 1 && i < self.envs.len() {
+            self.envs.remove(i);
+            if self.active >= i && self.active > 0 {
+                self.active -= 1;
+            }
+        }
+    }
+
+    /// Tema próprio de um ambiente; vazio volta ao tema da Dock.
+    pub fn theme_env(&mut self, i: usize, theme: &str) {
+        let ok = theme.len() <= 20 && theme.chars().all(|c| c.is_ascii_lowercase());
+        if let (Some(e), true) = (self.envs.get_mut(i), ok) {
+            e.theme = (!theme.is_empty()).then(|| theme.to_string());
+        }
+    }
+
+    pub fn color_env(&mut self, i: usize, color: &str) {
+        let ok = color.len() == 7 && color.starts_with('#') && color[1..].chars().all(|c| c.is_ascii_hexdigit());
+        if let (Some(e), true) = (self.envs.get_mut(i), ok) {
+            e.color = Some(color.to_string());
+        }
+    }
+}
+
+fn clean_name(name: &str) -> Option<String> {
+    let n: String = name.trim().chars().filter(|c| !c.is_control()).take(40).collect();
+    (!n.is_empty()).then_some(n)
+}
+
+// MARK: Para onde um atalho aponta
+
+/// O executável de um app fixado, em minúsculas, para saber se ele está
+/// aberto: o destino do atalho .lnk (Windows) ou o comando do .desktop (Linux).
+pub fn target(path: &str) -> Option<String> {
+    let p = Path::new(path);
+    match p.extension().and_then(|x| x.to_str()).map(|x| x.to_lowercase()).as_deref() {
+        Some("lnk") => lnk_target(&fs::read(p).ok()?).map(|t| expand_env(&t).to_lowercase()),
+        Some("exe") => Some(path.to_lowercase()),
+        Some("desktop") => {
+            let text = fs::read_to_string(p).ok()?;
+            let exec = text.lines().find_map(|l| l.strip_prefix("Exec="))?;
+            exec.split_whitespace().next().map(|c| c.trim_matches('"').to_lowercase())
+        }
+        _ => None,
+    }
+}
+
+fn u16_at(b: &[u8], i: usize) -> Option<usize> {
+    Some(u16::from_le_bytes(b.get(i..i + 2)?.try_into().ok()?) as usize)
+}
+fn u32_at(b: &[u8], i: usize) -> Option<usize> {
+    Some(u32::from_le_bytes(b.get(i..i + 4)?.try_into().ok()?) as usize)
+}
+fn cstr(b: &[u8], i: usize) -> Option<String> {
+    let rest = b.get(i..)?;
+    let end = rest.iter().position(|&c| c == 0)?;
+    Some(rest[..end].iter().map(|&c| c as char).collect())
+}
+fn wstr(b: &[u8], i: usize) -> Option<String> {
+    let rest = b.get(i..)?;
+    let units: Vec<u16> = rest.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).take_while(|&u| u != 0).collect();
+    Some(String::from_utf16_lossy(&units))
+}
+
+/// Lê o formato Shell Link ([MS-SHLLINK]): o caminho local do LinkInfo ou, se
+/// não houver, o bloco de variáveis de ambiente ("%ProgramFiles%\...").
+pub fn lnk_target(b: &[u8]) -> Option<String> {
+    if u32_at(b, 0)? != 0x4C {
+        return None;
+    }
+    let flags = u32_at(b, 0x14)?;
+    let unicode = flags & 0x80 != 0;
+    let mut i = 0x4C;
+    if flags & 0x1 != 0 {
+        i += 2 + u16_at(b, i)?;
+    }
+    let mut local = None;
+    if flags & 0x2 != 0 {
+        let size = u32_at(b, i)?;
+        let header = u32_at(b, i + 4)?;
+        let info_flags = u32_at(b, i + 8)?;
+        if info_flags & 1 != 0 {
+            let base = if header >= 0x24 { u32_at(b, i + 28).filter(|&o| o > 0).and_then(|o| wstr(b, i + o)) } else { None }
+                .or_else(|| cstr(b, i + u32_at(b, i + 16)?));
+            let suffix = if header >= 0x24 { u32_at(b, i + 32).filter(|&o| o > 0).and_then(|o| wstr(b, i + o)) } else { None }
+                .or_else(|| cstr(b, i + u32_at(b, i + 24)?))
+                .unwrap_or_default();
+            local = base.filter(|s| !s.is_empty()).map(|s| s + &suffix);
+        }
+        i += size;
+    }
+    if local.is_some() {
+        return local;
+    }
+    // StringData: nome, caminho relativo, pasta, argumentos, ícone.
+    for bit in [0x4, 0x8, 0x10, 0x20, 0x40] {
+        if flags & bit != 0 {
+            let n = u16_at(b, i)?;
+            i += 2 + if unicode { n * 2 } else { n };
+        }
+    }
+    // ExtraData: procura o bloco de ambiente (assinatura 0xA0000001).
+    while let Some(size) = u32_at(b, i) {
+        if size < 8 {
+            break;
+        }
+        if u32_at(b, i + 4)? == 0xA000_0001 {
+            return wstr(b, i + 8 + 260).filter(|s| !s.is_empty()).or_else(|| cstr(b, i + 8));
+        }
+        i += size;
+    }
+    None
+}
+
+/// Troca %VARIAVEL% pelo valor dela.
+pub fn expand_env(s: &str) -> String {
+    let mut out = String::new();
+    let mut rest = s;
+    while let Some(a) = rest.find('%') {
+        out.push_str(&rest[..a]);
+        let after = &rest[a + 1..];
+        match after.find('%') {
+            Some(b) => {
+                let name = &after[..b];
+                match std::env::var(name) {
+                    Ok(v) => out.push_str(&v),
+                    Err(_) => {
+                        out.push('%');
+                        out.push_str(name);
+                        out.push('%');
+                    }
+                }
+                rest = &after[b + 1..];
+            }
+            None => {
+                out.push('%');
+                rest = after;
+            }
+        }
+    }
+    out.push_str(rest);
+    out
 }
 
 /// Programas instalados: atalhos do Menu Iniciar (Windows) ou .desktop (Linux).
@@ -157,7 +361,8 @@ pub fn launch(path: &str) {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
-        let _ = std::process::Command::new("cmd").args(["/C", "start", "", path]).creation_flags(0x0800_0000).spawn();
+        let path = path.replace('/', "\\");
+        let _ = std::process::Command::new("cmd").args(["/C", "start", "", &path]).creation_flags(0x0800_0000).spawn();
     }
     #[cfg(not(windows))]
     {
@@ -167,44 +372,124 @@ pub fn launch(path: &str) {
 
 // MARK: Ícones
 
-/// O ícone do programa em PNG 32×32, como o Explorer mostra.
+/// Liga o COM nesta thread. Sem ele, o Explorer não lê atalhos .lnk e os apps
+/// fixados ficam sem ícone (os abertos, que são .exe, funcionam mesmo assim).
+#[cfg(windows)]
+pub fn com_init() {
+    use windows_sys::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx};
+    // SAFETY: chamada única por thread, sem reservado; o COM fica ligado até a thread acabar.
+    unsafe {
+        CoInitializeEx(std::ptr::null(), COINIT_APARTMENTTHREADED as u32);
+    }
+}
+
+#[cfg(not(windows))]
+pub fn com_init() {}
+
+/// O ícone do programa em PNG de até 128×128: o "jumbo" do Explorer, reduzido
+/// pela metade (nítido mesmo ampliado na Dock). Programa antigo sem ícone
+/// grande cai para o de 48.
 #[cfg(windows)]
 pub fn icon_png(path: &str) -> Option<Vec<u8>> {
     use std::mem::{size_of, zeroed};
-    use windows_sys::Win32::{
-        Graphics::Gdi::{BI_RGB, BITMAPINFO, BITMAPINFOHEADER, CreateCompatibleDC, DIB_RGB_COLORS, DeleteDC, DeleteObject, GetDIBits},
-        UI::{
-            Shell::{SHFILEINFOW, SHGFI_ICON, SHGFI_LARGEICON, SHGetFileInfoW},
-            WindowsAndMessaging::{DestroyIcon, GetIconInfo, ICONINFO},
-        },
+    use windows_sys::Win32::UI::{
+        Controls::{ILD_TRANSPARENT, ImageList_GetIcon, ImageList_GetIconSize},
+        Shell::{SHFILEINFOW, SHGFI_SYSICONINDEX, SHGetFileInfoW, SHGetImageList, SHIL_EXTRALARGE, SHIL_JUMBO},
+        WindowsAndMessaging::DestroyIcon,
     };
-    let wide: Vec<u16> = path.encode_utf16().chain(Some(0)).collect();
-    // SAFETY: estruturas zeradas e tamanhos informados como a API pede; tudo que é
-    // criado aqui é liberado antes de sair.
+    const IID_IIMAGELIST: windows_sys::core::GUID = windows_sys::core::GUID::from_u128(0x46eb5926_582e_4017_9fdf_e8998daa0950);
+    // O Shell não aceita "/" no caminho (os atalhos do Menu Iniciar vêm assim).
+    let wide: Vec<u16> = path.replace('/', "\\").encode_utf16().chain(Some(0)).collect();
+    // SAFETY: estruturas zeradas com tamanhos informados; a lista de imagens do
+    // sistema é compartilhada (não se libera) e o ícone tirado dela é destruído.
     unsafe {
         let mut info: SHFILEINFOW = zeroed();
-        if SHGetFileInfoW(wide.as_ptr(), 0, &mut info, size_of::<SHFILEINFOW>() as u32, SHGFI_ICON | SHGFI_LARGEICON) == 0 || info.hIcon.is_null() {
+        if SHGetFileInfoW(wide.as_ptr(), 0, &mut info, size_of::<SHFILEINFOW>() as u32, SHGFI_SYSICONINDEX) == 0 {
             return None;
         }
+        for list in [SHIL_JUMBO, SHIL_EXTRALARGE] {
+            let mut ptr = std::ptr::null_mut();
+            if SHGetImageList(list as i32, &IID_IIMAGELIST, &mut ptr) != 0 || ptr.is_null() {
+                continue;
+            }
+            let himl = ptr as isize;
+            let (mut w, mut h) = (0, 0);
+            ImageList_GetIconSize(himl, &mut w, &mut h);
+            let icon = ImageList_GetIcon(himl, info.iIcon, ILD_TRANSPARENT);
+            if icon.is_null() || w <= 0 || w != h {
+                continue;
+            }
+            let px = icon_rgba(icon, w as u32);
+            DestroyIcon(icon);
+            let Some(px) = px else { continue };
+            let n = w as u32;
+            // Ícone pequeno desenhado no canto do jumbo: usa o de 48.
+            if list == SHIL_JUMBO && only_corner(&px, n, 48) {
+                continue;
+            }
+            let (px, n) = if n >= 256 { (half(&px, n), n / 2) } else { (px, n) };
+            return Some(png(n, n, &px));
+        }
+        None
+    }
+}
+
+/// Um ícone qualquer (o de um programa na bandeja, por exemplo) em PNG, no tamanho dele.
+#[cfg(windows)]
+pub fn hicon_png(icon: windows_sys::Win32::UI::WindowsAndMessaging::HICON) -> Option<Vec<u8>> {
+    use std::mem::{size_of, zeroed};
+    use windows_sys::Win32::{
+        Graphics::Gdi::{BITMAP, DeleteObject, GetObjectW},
+        UI::WindowsAndMessaging::{GetIconInfo, ICONINFO},
+    };
+    // SAFETY: ícone de outro processo, mas alças de ícone valem na sessão toda;
+    // os bitmaps de GetIconInfo são liberados aqui.
+    unsafe {
         let mut ii: ICONINFO = zeroed();
-        if GetIconInfo(info.hIcon, &mut ii) == 0 {
-            DestroyIcon(info.hIcon);
+        if icon.is_null() || GetIconInfo(icon, &mut ii) == 0 {
+            return None;
+        }
+        let mut bm: BITMAP = zeroed();
+        let got = GetObjectW(if ii.hbmColor.is_null() { ii.hbmMask } else { ii.hbmColor }, size_of::<BITMAP>() as i32, (&mut bm as *mut BITMAP).cast());
+        DeleteObject(ii.hbmColor);
+        DeleteObject(ii.hbmMask);
+        let n = bm.bmWidth;
+        if got == 0 || ii.hbmColor.is_null() || n <= 0 || n > 256 || bm.bmHeight != n {
+            return None;
+        }
+        let px = icon_rgba(icon, n as u32)?;
+        Some(png(n as u32, n as u32, &px))
+    }
+}
+
+/// Os pixels RGBA de um ícone quadrado de `n` pixels.
+#[cfg(windows)]
+unsafe fn icon_rgba(icon: windows_sys::Win32::UI::WindowsAndMessaging::HICON, n: u32) -> Option<Vec<u8>> {
+    use std::mem::{size_of, zeroed};
+    use windows_sys::Win32::{
+        Graphics::Gdi::{BI_RGB, BITMAPINFO, BITMAPINFOHEADER, CreateCompatibleDC, DIB_RGB_COLORS, DeleteDC, DeleteObject, GetDIBits},
+        UI::WindowsAndMessaging::{GetIconInfo, ICONINFO},
+    };
+    // SAFETY: quem chama garante um HICON válido; os bitmaps de GetIconInfo são
+    // liberados aqui.
+    unsafe {
+        let mut ii: ICONINFO = zeroed();
+        if GetIconInfo(icon, &mut ii) == 0 {
             return None;
         }
         let dc = CreateCompatibleDC(std::ptr::null_mut());
         let mut bmi: BITMAPINFO = zeroed();
         bmi.bmiHeader.biSize = size_of::<BITMAPINFOHEADER>() as u32;
-        bmi.bmiHeader.biWidth = 32;
-        bmi.bmiHeader.biHeight = -32;
+        bmi.bmiHeader.biWidth = n as i32;
+        bmi.bmiHeader.biHeight = -(n as i32);
         bmi.bmiHeader.biPlanes = 1;
         bmi.bmiHeader.biBitCount = 32;
         bmi.bmiHeader.biCompression = BI_RGB;
-        let mut px = vec![0u8; 32 * 32 * 4];
-        let rows = GetDIBits(dc, ii.hbmColor, 0, 32, px.as_mut_ptr().cast(), &mut bmi, DIB_RGB_COLORS);
+        let mut px = vec![0u8; (n * n * 4) as usize];
+        let rows = GetDIBits(dc, ii.hbmColor, 0, n, px.as_mut_ptr().cast(), &mut bmi, DIB_RGB_COLORS);
         DeleteDC(dc);
         DeleteObject(ii.hbmColor);
         DeleteObject(ii.hbmMask);
-        DestroyIcon(info.hIcon);
         if rows == 0 {
             return None;
         }
@@ -216,8 +501,38 @@ pub fn icon_png(path: &str) -> Option<Vec<u8>> {
                 c[3] = 255;
             }
         }
-        Some(png(32, 32, &px))
+        Some(px)
     }
+}
+
+/// Só o canto de cima à esquerda (até `k` pixels) tem desenho.
+pub fn only_corner(px: &[u8], n: u32, k: u32) -> bool {
+    (0..n).all(|y| (0..n).all(|x| (x < k && y < k) || px[((y * n + x) * 4 + 3) as usize] == 0))
+}
+
+/// Reduz pela metade, média de cada 2×2 (com peso do alfa, sem halo escuro).
+pub fn half(px: &[u8], n: u32) -> Vec<u8> {
+    let m = n / 2;
+    let mut out = vec![0u8; (m * m * 4) as usize];
+    for y in 0..m {
+        for x in 0..m {
+            let mut acc = [0u32; 4];
+            for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+                let i = (((2 * y + dy) * n + 2 * x + dx) * 4) as usize;
+                let a = px[i + 3] as u32;
+                for c in 0..3 {
+                    acc[c] += px[i + c] as u32 * a;
+                }
+                acc[3] += a;
+            }
+            let o = ((y * m + x) * 4) as usize;
+            for c in 0..3 {
+                out[o + c] = acc[c].checked_div(acc[3]).unwrap_or(0) as u8;
+            }
+            out[o + 3] = (acc[3] / 4) as u8;
+        }
+    }
+    out
 }
 
 #[cfg(not(windows))]
@@ -312,7 +627,10 @@ mod tests {
 
     #[test]
     fn ambientes() {
-        let mut d = Dock { envs: vec![Env { name: "Trabalho".into(), apps: vec![] }, Env { name: "Pessoal".into(), apps: vec![] }], active: 0, visible: true, autohide: false };
+        let mut d = Dock {
+            envs: vec![Env { name: "Trabalho".into(), apps: vec![], color: None, theme: None }, Env { name: "Pessoal".into(), apps: vec![], color: None, theme: None }],
+            ..Dock::default()
+        };
         let app = App { name: "Terminal".into(), path: "C:/t.lnk".into() };
         d.add(app.clone());
         d.add(app.clone());
@@ -324,5 +642,113 @@ mod tests {
         d.switch(0);
         d.remove("C:/t.lnk");
         assert!(d.current().unwrap().apps.is_empty());
+    }
+
+    #[test]
+    fn ambientes_editados() {
+        let app = |n: &str| App { name: n.into(), path: format!("C:/{n}.lnk") };
+        let mut d = Dock { envs: vec![Env { name: "Trabalho".into(), apps: vec![app("a"), app("b"), app("c")], color: None, theme: None }], ..Dock::default() };
+        d.move_app(0, 2);
+        assert_eq!(d.current().unwrap().apps.iter().map(|a| a.name.as_str()).collect::<Vec<_>>(), ["b", "c", "a"]);
+        d.move_app(9, 0);
+        d.add_env("  Estudos\n ");
+        assert_eq!(d.active, 1);
+        assert_eq!(d.envs[1].name, "Estudos");
+        d.switch(0);
+        d.send(1, "C:/c.lnk");
+        assert_eq!(d.envs[0].apps.len(), 2);
+        assert_eq!(d.envs[1].apps[0].name, "c");
+        d.rename_env(1, "   ");
+        assert_eq!(d.envs[1].name, "Estudos");
+        d.color_env(1, "#30d158");
+        d.color_env(1, "red; x");
+        assert_eq!(d.envs[1].color.as_deref(), Some("#30d158"));
+        d.theme_env(1, "natal");
+        assert_eq!(d.envs[1].theme.as_deref(), Some("natal"));
+        d.theme_env(1, "<script>");
+        assert_eq!(d.envs[1].theme.as_deref(), Some("natal"));
+        d.theme_env(1, "");
+        assert_eq!(d.envs[1].theme, None);
+        d.switch(1);
+        d.delete_env(1);
+        assert_eq!((d.envs.len(), d.active), (1, 0));
+        d.delete_env(0);
+        assert_eq!(d.envs.len(), 1);
+    }
+
+    #[test]
+    fn dock_antigo_ainda_abre() {
+        let old = r#"{"envs":[{"name":"Trabalho","apps":[]}],"active":0,"visible":true,"autohide":false}"#;
+        let d: Dock = serde_json::from_str(old).unwrap();
+        assert!(d.look.is_null());
+        assert_eq!(d.downloads_seen, 0);
+        assert!(valid_look(&serde_json::json!({"theme": "natal"})));
+        assert!(valid_look(&serde_json::json!({"note": "x".repeat(20000)})));
+        assert!(!valid_look(&serde_json::json!({"note": "x".repeat(2_000_000)})));
+        assert!(!valid_look(&serde_json::json!([1])));
+    }
+
+    /// Um .lnk mínimo: cabeçalho + LinkInfo com caminho local em ANSI.
+    fn lnk_with_linkinfo(path: &str) -> Vec<u8> {
+        let mut b = vec![0u8; 0x4C];
+        b[0] = 0x4C;
+        b[0x14] = 0x2; // HasLinkInfo
+        let header = 0x1C;
+        let base_off = header;
+        let suffix_off = base_off + path.len() + 1;
+        let size = suffix_off + 1;
+        let mut info = Vec::new();
+        for v in [size, header, 1, 0, base_off, 0, suffix_off] {
+            info.extend((v as u32).to_le_bytes());
+        }
+        info.extend(path.as_bytes());
+        info.push(0);
+        info.push(0);
+        b.extend(info);
+        b.extend([0, 0, 0, 0]);
+        b
+    }
+
+    #[test]
+    fn destino_do_atalho() {
+        assert_eq!(lnk_target(&lnk_with_linkinfo("C:\\Windows\\notepad.exe")).as_deref(), Some("C:\\Windows\\notepad.exe"));
+        assert_eq!(lnk_target(b"nada disso"), None);
+        // Sem LinkInfo: bloco de ambiente no ExtraData, depois de um nome em Unicode.
+        let mut b = vec![0u8; 0x4C];
+        b[0] = 0x4C;
+        b[0x14] = 0x80 | 0x4; // IsUnicode | HasName
+        b.extend(2u16.to_le_bytes());
+        b.extend([b'O', 0, b'i', 0]);
+        let mut block = vec![0u8; 8 + 260 + 520];
+        let len = block.len() as u32;
+        block[..4].copy_from_slice(&len.to_le_bytes());
+        block[4..8].copy_from_slice(&0xA000_0001u32.to_le_bytes());
+        for (k, u) in "%OFICINA_TESTE%\\app.exe".encode_utf16().enumerate() {
+            block[268 + 2 * k..270 + 2 * k].copy_from_slice(&u.to_le_bytes());
+        }
+        b.extend(block);
+        b.extend([0, 0, 0, 0]);
+        assert_eq!(lnk_target(&b).as_deref(), Some("%OFICINA_TESTE%\\app.exe"));
+    }
+
+    #[test]
+    fn variaveis_de_ambiente() {
+        // SAFETY: teste de thread única para esta variável.
+        unsafe { std::env::set_var("OFICINA_VAR_X", "C:\\P") };
+        assert_eq!(expand_env("%OFICINA_VAR_X%\\a.exe"), "C:\\P\\a.exe");
+        assert_eq!(expand_env("%NAO_EXISTE_9%\\a"), "%NAO_EXISTE_9%\\a");
+        assert_eq!(expand_env("100%"), "100%");
+    }
+
+    #[test]
+    fn icone_reduzido_e_canto() {
+        let mut px = vec![0u8; 4 * 4 * 4];
+        px[3] = 255; // só o pixel (0,0)
+        assert!(only_corner(&px, 4, 2));
+        px[(3 * 4 + 3) * 4 + 3] = 255;
+        assert!(!only_corner(&px, 4, 2));
+        let red = [255u8, 0, 0, 255].repeat(4);
+        let h = half(&red, 2);
+        assert_eq!(h, vec![255, 0, 0, 255]);
     }
 }

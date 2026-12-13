@@ -1,7 +1,8 @@
-# Paridade com Vorssaint e CleanUai
+# Paridade com Vorssaint, CleanUai e PrimoDock
 
-Lista de tudo o que os dois fazem e onde a Oficina está. Código escrito do zero: o Vorssaint é GPL-3 e o
-CleanUai é fechado, então usamos ideias, não código. Base: Vorssaint 3.4.3 e clean.oprimo.dev em 09/11/2026.
+Lista de tudo o que eles fazem e onde a Oficina está. Código escrito do zero: o Vorssaint é GPL-3 e o
+CleanUai e o PrimoDock são fechados, então usamos ideias, não código. Base: Vorssaint 3.4.3 e
+clean.oprimo.dev em 09/11/2026; dock.oprimo.dev (Mac 0.15.1, Windows 0.9.0-beta) em 13/12/2026.
 
 ✅ feito · 🟡 parcial (o que falta está na linha) · ⬜ não começou
 
@@ -133,3 +134,108 @@ CleanUai é fechado, então usamos ideias, não código. Base: Vorssaint 3.4.3 e
 | Discos externos | ⬜ |
 | Varredura agendada | ⬜ |
 | Agente na barra de menus | ⬜ |
+
+## PrimoDock
+
+Comparação da Dock da Faísca no **Windows** (`core/ui/dock.html` e `desktop/`) com o PrimoDock para Windows.
+A Dock do Mac está na seção seguinte.
+
+Cada push num ramo `claude/**` abre a Oficina num Windows, num Mac e num Linux de verdade (runners do GitHub;
+o Linux num Xvfb, sem placa de vídeo), tira prints e mede CPU e memória parada: `.github/workflows/telas.yml`.
+Últimas medidas (Windows e Mac em 1024×768, Linux em 1366×768):
+
+| | CPU parada (% de um núcleo) | Memória |
+|---|---|---|
+| Windows (Oficina, core e WebView2) | 0,4–0,7% | 138–147 MB |
+| Windows com a bandeja dentro da Dock | 0,6% | 146 MB |
+| Mac (Oficina e core, 9 widgets) | 0,16–1% (muda de uma rodada para outra no mesmo código) | 25 MB |
+| Linux (Oficina, core e WebKitGTK, widgets padrão) | 0,5% (antes 4%) | 380 MB |
+| Linux sem o widget Sistema | 0,45% (antes 1,6%) | 360 MB |
+
+### Barra e apps
+| Recurso | Estado |
+|---|---|
+| Ambientes com apps próprios, troca por Ctrl+Alt+1–9, roda do mouse e clique | ✅ cores por ambiente, renomear, apagar, mandar app para outro |
+| Janelas acompanham o ambiente | ✅ opcional, em Ajustes › Ambientes |
+| Apps abertos depois de um separador | ✅ com nome do executável e ícone |
+| Indicador de app aberto | ✅ ponto ou linha; mais forte no app da frente |
+| Clique traz a janela; clique no da frente minimiza | ✅ |
+| Shift+clique e botão do meio abrem janela nova | ✅ |
+| Ampliação como no Mac (vizinhos abrem espaço) | ✅ ampliar, crescer ou nada; widgets ampliam junto |
+| Animação ao abrir | ✅ pular, pulsar ou nada |
+| Arrastar para reordenar, arrastar para fora para tirar | ✅ |
+| Menu do app (mostrar na pasta, manter, tirar, fechar janelas) | ✅ |
+| Ícones nítidos | ✅ ícone grande do Windows (até 128 px) e opção de placas |
+| Tamanho da barra | ✅ 36 a 80 px |
+| Auto-ocultar | ✅ não some com um painel aberto; atraso rápido, normal ou devagar |
+| Uma Dock por monitor | ✅ |
+| Botão Iniciar | ✅ widget Iniciar |
+| Bandeja (rede, som, bateria) | ✅ widget Bandeja traz os ícones da bandeja do Windows para dentro da Dock: clique, botão direito (o menu do próprio programa) e clique duplo; a bandeja do Windows continua igual. Testado num Windows 11 de verdade |
+| Prévia das janelas ao passar o mouse | ✅ miniaturas vivas do próprio Windows (DWM) num cartão escuro, clique traz a janela e o botão do meio fecha; sem ler títulos. Conferida num Windows de verdade (runner do GitHub, `.github/workflows/telas.yml`) |
+| Dock à esquerda, à direita ou em cima | ✅ embaixo, em cima, à esquerda ou à direita, com auto-ocultar na borda escolhida; de lado, os ícones encolhem até a barra caber na tela |
+| Pacotes de ícones e IconStudio | ✅ estilos Original, Placas, Mono e Na cor dela (tinge tudo com a cor da Faísca); ícone próprio por app, com letras e cor ou uma imagem sua; pacotes de ícones numa pasta (PNG, SVG, WebP, JPG ou ICO com o nome do app), baixados ou feitos à mão |
+| Tema por ambiente | ✅ cada ambiente pode ter o próprio tema, ou seguir o da Dock |
+
+### Temas
+| Recurso | Estado |
+|---|---|
+| Temas | ✅ Vidro (claro e escuro), Grafite, Faísca (brilho que segue o mouse), Flutuante (com reflexo), Neon, Papel, Canarinho, Meia-noite (com estrelas), Cristal (prateleira de vidro com reflexo) e Foguete |
+| Temas de época | ✅ Natal, Noite de neve e Bengala doce (neve caindo e pisca-pisca); Halloween, Noite assombrada e Doces (abóboras, teia e morcegos). "Tema da época" liga o Natal e o Halloween sozinho na data |
+| Ajustar cores, borda e cantos de cada tema | ✅ cantos, cor da barra e contorno por cima de qualquer tema |
+
+### Widgets
+| Recurso | Estado |
+|---|---|
+| Relógio digital e analógico, data | ✅ clique abre a central do Windows (agenda e notificações) |
+| Clima com previsão de 5 dias | ✅ Open-Meteo, cidade escolhida, sem pedir localização |
+| Uso do Claude | ✅ sessão e semana no anel, tokens do dia e da semana, projeto do dia |
+| Sistema (processador e memória) | ✅ clique abre o Gerenciador de Tarefas |
+| Bateria | ✅ |
+| Foco / Pomodoro | ✅ 5 a 60 min, pausa de 5 depois; **a Faísca avisa** no fim |
+| Nota | ✅ |
+| Downloads em pilha, com contagem de novos | ✅ |
+| Lixeira cheia/vazia, esvaziar com a confirmação do Windows | ✅ |
+| Mídia | ✅ tocar, pausar e pular em qualquer player; com algo tocando, mostra a capa (e ela desfocada de fundo) e o nome da música na dica. Lê a sessão de mídia do Windows por um PowerShell do próprio sistema, só com o widget na Dock |
+| Pet que reage ao computador | ✅ melhor: é a Faísca de verdade, com humor, pensamentos e iniciativas; clique para conversar |
+| Pilha de widgets (rolar para trocar) | ✅ empilhe dois do mesmo tamanho em Ajustes › Widgets; pontos mostram qual está na frente |
+| Reordenar widgets | ✅ ↑ ↓ em Ajustes › Widgets |
+| Água | ✅ meta do dia em anel, um clique por copo |
+| Tarefas | ✅ lista curta com contagem no ícone |
+| Conta-gotas | ✅ pega uma cor da tela e copia em hex, rgb ou hsl; guarda as recentes |
+| GitHub | ✅ seus PRs abertos e os que esperam sua revisão, pelo `gh` já logado; nada sai do seu computador |
+| Lembretes | ✅ em 10 min, 30 min, 1 h ou num horário; a Faísca avisa na hora |
+| Conversor | ✅ distância, peso, volume, dados, temperatura e fusos, sem internet; clique copia |
+| Área de transferência e emojis | ✅ abrem o histórico (Win+V) e os emojis (Win+.) do próprio Windows: a Oficina não guarda o que você copia |
+| Agenda | ✅ endereço iCal secreto (Google, Outlook, iCloud): próximos 7 dias com repetições e fusos; a Faísca avisa 5 min antes |
+| Temporizador | ✅ 1 a 720 min, +1 min, a Faísca avisa no fim |
+| Contagem regressiva | ✅ nome e data; mostra os dias que faltam |
+| Rede | ✅ baixando e enviando agora; só mede com o widget na Dock |
+| Captura de tela | ✅ o recorte do próprio sistema (Win+Shift+S; no Linux, a ferramenta instalada) |
+| Favoritos | ✅ até 24 sites; só abre endereços http e https |
+| Coleção de apps | ✅ até 12 apps num ícone só, os quatro primeiros no desenho |
+
+### Dock do Mac
+
+Feita em SwiftUI (`Dock.swift` e `DockWidgets.swift`), sem página web, para gastar quase nada.
+
+| Recurso | Estado |
+|---|---|
+| Estações com apps próprios, segue os Ajustes de Mesa e Dock, substitui a Dock do macOS | ✅ |
+| Barra cabe na tela | ✅ ícones encolhem até 16 pt e voltam ao tamanho dos Ajustes |
+| Temas | ✅ Vidro escuro e claro, Grafite, Faísca, Neon, Papel, Canarinho, Meia-noite, Cristal, Foguete, Natal, Noite de neve, Bengala doce, Halloween, Noite assombrada e Doces; tema próprio por estação; tema da época liga sozinho |
+| Pacotes de ícones | ✅ a mesma pasta do Windows (`Application Support/Oficina/icones`) |
+| Widgets | ✅ 30: uso do Claude, relógio digital e analógico, clima, agenda, lembretes, tarefas, nota, sistema, bateria, foco, água, GitHub, conta-gotas, área de transferência, emojis, música, conversor, temporizador, contagem regressiva, rede, captura de tela, favoritos, coleção de apps, AirDrop, prateleira, travar o teclado, ventoinhas, Downloads e Lixeira. Botão direito troca tema e widgets |
+| Pilha de widgets, conversor, música | ✅ a roda do mouse troca o widget da pilha; música do app Música e do Spotify, pelo aviso do próprio player |
+| Temporizador, contagem, rede, captura, favoritos, coleção | ✅ os mesmos do Windows |
+| AirDrop e Prateleira | ✅ solte arquivos no AirDrop para mandar; na Prateleira eles ficam guardados à mão, e arrastar o ícone leva o mais novo |
+| Travar o teclado para limpar | ✅ 30 s ou até clicar de novo; o mouse continua; pede Acessibilidade |
+| Ventoinhas | ✅ rotações lidas do SMC, só leitura (Mac sem ventoinha mostra só o ícone) |
+| Neve no Natal | ✅ nevadas de 20 s a cada minuto e pouco nos temas de Natal; nada se mexe com "Reduzir movimento" |
+| Prévia das janelas | ✅ opcional (botão direito › Prévia das janelas): miniaturas das janelas do app sob o mouse, clique traz a janela; pede Gravação de Tela e não guarda nada |
+| Estação que segue o Foco do macOS | ⬜ o macOS só conta o Foco a apps com Filtros de Foco, que pedem o app montado no Xcode; a Oficina é montada sem ele |
+
+### O que só a Oficina tem
+- A Dock é a casa de uma assistente: a Faísca mora no fim da barra, dorme, muda de humor e chama você quando tem uma iniciativa.
+- Uma Faísca só em todos os computadores (Mac, Windows, Linux) e na caixa de som.
+- Código aberto (MIT), sem licença, sem conta e sem telemetria.
+- Build nova a cada push na `main`, para macOS, Windows e Linux, e o app avisa com **Atualizar** quando sai uma (uma consulta à API pública do GitHub a cada 6 horas, sem dado de quem usa). O PrimoDock não tem versão para Linux.

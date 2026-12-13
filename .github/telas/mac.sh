@@ -1,0 +1,97 @@
+#!/bin/bash
+# Abre a Oficina num Mac de verdade (o runner do GitHub), tira prints da Dock em
+# cada tema (os de época também), mostra música, conversor e pilha, e mede CPU e
+# memória parada com todos os widgets.
+# Uso: mac.sh <Oficina.app> <pasta de saída>
+set -u
+app="$1"; out="$2"; mkdir -p "$out"
+here="$(cd "$(dirname "$0")" && pwd)"
+id=dev.oficina.app
+swiftc -O -o /tmp/mouse "$here/mouse.swift"
+swiftc -O -o /tmp/notify "$here/notify.swift"
+open -a TextEdit; open -a Calculator; sleep 3
+# Cidade fixa para o clima (São Paulo), sem pedir localização.
+city=$(printf '{"name":"São Paulo","lat":-23.55,"lon":-46.63}' | xxd -p | tr -d '\n')
+defaults write $id dockCity -data "$city"
+defaults write $id dockWidgets -array claude relogio clima agenda sistema foco agua downloads lixeira
+defaults write $id dockWater -int 3
+# Estações de exemplo com poucos apps, como num Mac de uso normal.
+mkdir -p "$HOME/Library/Application Support/Oficina"
+cat > "$HOME/Library/Application Support/Oficina/dock.json" <<'JSON'
+{"environments":[
+ {"id":"t","name":"Trabalho","symbol":"briefcase.fill","preset":"Trabalho","apps":["com.apple.finder","com.apple.Safari","com.apple.mail","com.apple.Terminal","com.apple.Notes","com.apple.iCal","com.apple.TextEdit"]},
+ {"id":"p","name":"Pessoal","symbol":"house.fill","preset":"Pessoal","apps":["com.apple.finder","com.apple.Music","com.apple.Photos","com.apple.MobileSMS"]}],
+ "active":0}
+JSON
+defaults write $id dockWaterDay -string "$(date +%Y-%-m-%-d)"
+# Prévia das janelas: liga e tenta dar a Gravação de Tela à Oficina no runner
+# (o banco de permissões do sistema; se o runner não deixar, a prévia não aparece).
+defaults write $id dockPreviews -bool true
+for c in "$id:0" "$app/Contents/MacOS/Oficina:1"; do
+  sudo sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" \
+    "INSERT OR REPLACE INTO access (service,client,client_type,auth_value,auth_reason,auth_version,flags,last_modified) VALUES ('kTCCServiceScreenCapture','${c%:*}',${c##*:},2,4,1,0,$(date +%s));" \
+    >> "$out/relatorio.txt" 2>&1 && echo "Gravação de Tela liberada para ${c%:*}" >> "$out/relatorio.txt"
+done
+echo "Dock do macOS some sozinha: $(defaults read com.apple.dock autohide 2>&1), atraso: $(defaults read com.apple.dock autohide-delay 2>&1)" >> "$out/relatorio.txt"
+
+start() {
+  OFICINA_DOCK_FIXA=1 "$app/Contents/MacOS/Oficina" >> "$out/oficina-saida.txt" 2>> "$out/oficina-erros.txt" &
+  pid=$!
+  sleep "$1"
+  kill -0 $pid 2>/dev/null || echo "A Oficina fechou sozinha" >> "$out/relatorio.txt"
+}
+stop() { kill $pid 2>/dev/null; pkill -f "$app/Contents/MacOS/oficinad"; sleep 2; }
+
+read -r W H < <(swift -e 'import AppKit; let f = NSScreen.main!.frame; print(Int(f.width), Int(f.height))' 2>/dev/null || echo "1024 768")
+echo "tela: ${W}x${H}" >> "$out/relatorio.txt"
+
+for theme in vidro claro grafite faisca neon papel canarinho meia-noite cristal foguete natal noite-de-neve bengala halloween noite-assombrada doces; do
+  defaults write $id dockTheme -string $theme
+  start 18
+  /tmp/mouse $((W / 2)) 200; sleep 1
+  screencapture -x "$out/tema-$theme.png"
+  stop
+done
+
+# Música, conversor e uma pilha (Água + Foco, a roda do mouse troca).
+defaults write $id dockWidgets -array relogio midia agua foco conversor lixeira
+defaults write $id dockStacks '((agua, foco))'
+start 18
+/tmp/notify; sleep 2
+/tmp/mouse $((W / 2)) 200; sleep 1
+screencapture -x "$out/extras.png"
+stop
+defaults delete $id dockStacks
+
+# Widgets novos: temporizador andando, contagem para daqui a 28 dias, rede,
+# captura, favoritos, coleção, AirDrop, prateleira, teclado e ventoinhas.
+defaults write $id dockWidgets -array temporizador contagem rede captura favoritos colecao airdrop prateleira teclado ventoinhas
+defaults write $id dockTimerMinutes -int 10
+defaults write $id dockTimerEnd -date "$(date -u -v+7M '+%Y-%m-%d %H:%M:%S +0000')"
+cd_json=$(printf '{"title":"Férias","date":%d}' $(( $(date +%s) + 28 * 86400 - 978307200 )) | xxd -p | tr -d '\n')
+defaults write $id dockCountdown -data "$cd_json"
+defaults write $id dockCollection -array /System/Applications/Calculator.app /System/Applications/Notes.app /System/Applications/TextEdit.app /Applications/Safari.app
+echo "arquivo de exemplo" > /tmp/exemplo.txt
+defaults write $id dockShelf -array /tmp/exemplo.txt
+start 18
+curl -s -o /dev/null https://www.apple.com/ || true
+sleep 6
+/tmp/mouse $((W / 2)) 200; sleep 1
+screencapture -x "$out/widgets-novos.png"
+stop
+defaults write $id dockWidgets -array claude relogio clima agenda sistema foco agua downloads lixeira
+
+# Medida: tema padrão, todos os widgets, parada.
+defaults write $id dockTheme -string vidro
+start 25
+i=0
+for x in $(seq $((W * 20 / 100)) 70 $((W * 80 / 100))); do
+  /tmp/mouse $x $((H - 30)); sleep 1.2
+  screencapture -x "$out/$(printf 'mouse-%02d' $i).png"; i=$((i + 1))
+done
+/tmp/mouse $((W / 2)) 200
+sleep 20
+pids=$(pgrep -f "$app/Contents/MacOS" | tr '\n' ',' | sed 's/,$//')
+echo "== parada, 60 s, todos os widgets (% de um núcleo; média de amostras de 5 s) ==" >> "$out/relatorio.txt"
+top -l 13 -s 5 -stats pid,command,cpu,mem -pid ${pids//,/ -pid } | awk '/^PID/{n++; next} n>1 && $2 ~ /^(Oficina|oficinad)$/ {c[$2]+=$3; k[$2]++; m[$2]=$4} END {for (p in c) printf "%7.2f%%  %s  %s\n", c[p]/k[p], m[p], p}' >> "$out/relatorio.txt"
+stop
