@@ -54,6 +54,9 @@ final class DockStore: ObservableObject {
     @Published private(set) var active: Int
     @Published private(set) var runningIDs: [String] = []
     @Published var usage: UsageData?
+    /// Uso do Codex e do OpenCode, lido pelo core.
+    @Published var agents: AgentsData?
+    var loadAgents: (() -> Void)?
     @Published var look = DockLook() {
         didSet { if look.tile != oldValue.tile || look.magnify != oldValue.magnify { icons.removeAll() } }
     }

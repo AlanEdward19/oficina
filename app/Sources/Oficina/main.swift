@@ -92,6 +92,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
                 }
             }
             .store(in: &bag)
+        core.$agents
+            .receive(on: RunLoop.main)
+            .sink { [weak self] agents in MainActor.assumeIsolated { self?.dock.store.agents = agents } }
+            .store(in: &bag)
+        dock.store.loadAgents = { [weak self] in self?.core.loadAgents() }
+        // Uso do Codex e do OpenCode: só pergunta se um dos dois está na Dock.
+        let agentsTimer = Timer(timeInterval: 120, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.dock.store.prefs.widgets.contains(where: { $0 == .codex || $0 == .opencode }) else { return }
+                self.core.loadAgents()
+            }
+        }
+        agentsTimer.tolerance = 30
+        RunLoop.main.add(agentsTimer, forMode: .common)
         // Mantém o percentual do notch vivo sem acordar o Mac à toa.
         let timer = Timer(timeInterval: 600, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.core.loadUsage(fresh: false) }

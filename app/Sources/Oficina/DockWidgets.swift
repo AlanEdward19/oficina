@@ -188,6 +188,7 @@ enum DockTheme: String, CaseIterable, Identifiable {
 enum DockWidget: String, CaseIterable, Identifiable {
     case claude, relogio, analogico, clima, agenda, lembretes, tarefas, nota, sistema, bateria, foco, agua, github, contagotas, transferencia, emojis, midia, conversor
     case temporizador, contagem, rede, captura, favoritos, colecao, airdrop, prateleira, teclado, ventoinhas
+    case codex, opencode, cronometro, mundial, progresso
     case downloads, lixeira
 
     var id: String { rawValue }
@@ -224,10 +225,15 @@ enum DockWidget: String, CaseIterable, Identifiable {
         case .prateleira: return tr("Prateleira")
         case .teclado: return tr("Travar o teclado")
         case .ventoinhas: return tr("Ventoinhas")
+        case .codex: return tr("Uso do Codex")
+        case .opencode: return tr("Uso do OpenCode")
+        case .cronometro: return tr("Cronômetro")
+        case .mundial: return tr("Relógio mundial")
+        case .progresso: return tr("Progresso do tempo")
         }
     }
 
-    var wide: Bool { self == .relogio || self == .clima || self == .midia }
+    var wide: Bool { self == .relogio || self == .clima || self == .midia || self == .mundial }
 }
 
 struct DockTask: Codable, Equatable, Identifiable {
@@ -931,6 +937,11 @@ struct DockWidgetsRow: View {
         case .prateleira: shelfTile
         case .teclado: keyLockTile
         case .ventoinhas: fansTile
+        case .codex: codexTile
+        case .opencode: opencodeTile
+        case .cronometro: cronoTile
+        case .mundial: zonesTile
+        case .progresso: progressTile
         }
     }
 
@@ -1414,6 +1425,7 @@ struct DockWidgetsRow: View {
             return (n.playing ? tr("Tocando") : tr("Pausado")) + ": " + n.title + (n.artist.isEmpty ? "" : " — " + n.artist)
         case .conversor: return tr("Conversor: medidas, peso, temperatura, dados e fusos")
         case .temporizador, .contagem, .rede, .captura, .favoritos, .colecao, .airdrop, .prateleira, .teclado, .ventoinhas: return moreHelp(w)
+        case .codex, .opencode, .cronometro, .mundial, .progresso: return agentsHelp(w)
         default: return w.title
         }
     }

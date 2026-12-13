@@ -213,6 +213,13 @@ o Linux num Xvfb, sem placa de vídeo), tira prints e mede CPU e memória parada
 | Captura de tela | ✅ o recorte do próprio sistema (Win+Shift+S; no Linux, a ferramenta instalada) |
 | Favoritos | ✅ até 24 sites; só abre endereços http e https |
 | Coleção de apps | ✅ até 12 apps num ícone só, os quatro primeiros no desenho |
+| Uso do Codex | ✅ janela de 5 h e semana no anel, tokens de hoje e da semana; lê os registros do próprio Codex (`~/.codex/sessions`), sem login e sem internet |
+| Uso do OpenCode | ✅ tokens e custo em dólar de hoje e da semana, por provedor; lê o armazenamento do próprio OpenCode (`~/.local/share/opencode`) |
+| Cronômetro | ✅ começar, pausar, voltas e zerar; sobrevive a fechar o app; só atualiza a cada segundo enquanto corre |
+| Relógio mundial | ✅ até 4 cidades, as duas primeiras na Dock |
+| Progresso do tempo | ✅ dia, semana, mês e ano |
+| Layout do teclado | ⬜ |
+| Gráfico de contribuições do GitHub | ⬜ |
 
 ### Dock do Mac
 
@@ -224,9 +231,9 @@ Feita em SwiftUI (`Dock.swift` e `DockWidgets.swift`), sem página web, para gas
 | Barra cabe na tela | ✅ ícones encolhem até 16 pt e voltam ao tamanho dos Ajustes |
 | Temas | ✅ Vidro escuro e claro, Grafite, Faísca, Neon, Papel, Canarinho, Meia-noite, Cristal, Foguete, Natal, Noite de neve, Bengala doce, Halloween, Noite assombrada e Doces; tema próprio por estação; tema da época liga sozinho |
 | Pacotes de ícones | ✅ a mesma pasta do Windows (`Application Support/Oficina/icones`) |
-| Widgets | ✅ 30: uso do Claude, relógio digital e analógico, clima, agenda, lembretes, tarefas, nota, sistema, bateria, foco, água, GitHub, conta-gotas, área de transferência, emojis, música, conversor, temporizador, contagem regressiva, rede, captura de tela, favoritos, coleção de apps, AirDrop, prateleira, travar o teclado, ventoinhas, Downloads e Lixeira. Botão direito troca tema e widgets |
+| Widgets | ✅ 35: uso do Claude, do Codex e do OpenCode, cronômetro, relógio mundial, progresso do tempo, relógio digital e analógico, clima, agenda, lembretes, tarefas, nota, sistema, bateria, foco, água, GitHub, conta-gotas, área de transferência, emojis, música, conversor, temporizador, contagem regressiva, rede, captura de tela, favoritos, coleção de apps, AirDrop, prateleira, travar o teclado, ventoinhas, Downloads e Lixeira. Botão direito troca tema e widgets |
 | Pilha de widgets, conversor, música | ✅ a roda do mouse troca o widget da pilha; música do app Música e do Spotify, pelo aviso do próprio player |
-| Temporizador, contagem, rede, captura, favoritos, coleção | ✅ os mesmos do Windows |
+| Temporizador, contagem, rede, captura, favoritos, coleção, Codex, OpenCode, cronômetro, relógio mundial, progresso do tempo | ✅ os mesmos do Windows; os painéis viram menus |
 | AirDrop e Prateleira | ✅ solte arquivos no AirDrop para mandar; na Prateleira eles ficam guardados à mão, e arrastar o ícone leva o mais novo |
 | Travar o teclado para limpar | ✅ 30 s ou até clicar de novo; o mouse continua; pede Acessibilidade |
 | Ventoinhas | ✅ rotações lidas do SMC, só leitura (Mac sem ventoinha mostra só o ícone) |
