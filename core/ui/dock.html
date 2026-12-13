@@ -1218,7 +1218,7 @@ function context(el) {
 }
 function barMenu() {
   return [["t", "Dock"], ["Ajustes da Dock…", () => showPop(settingsPanel())], ["Widgets…", () => showPop(settingsPanel("widgets"))], ["Ambientes…", () => showPop(settingsPanel("ambientes"))], "-",
-    ["Ocultar automaticamente", () => ipc("autohide")]].concat(pileOn() && pileAvg() >= .5 ? [["Limpar a neve", plowSnow]] : []);
+    ["Ocultar automaticamente", () => ipc("autohide")]].concat(pileOn() && pileAvg() >= .5 ? [["Limpar a neve", plowSnow]] : []).concat(pileOn() && men.length ? [["Trocar a roupa dos bonecos", dressMen], ["Desmanchar os bonecos de neve", meltMen]] : []);
 }
 
 // MARK: Painéis
@@ -1288,6 +1288,7 @@ function settingsPanel(tab = "aparencia") {
     const seg = (key, opts, cur = lk[key]) => `<div class="seg">${opts.map(([v, n]) => `<button class="${cur === v ? "on" : ""}" data-h="${on(() => { setLook({ [key]: v }); showPop(settingsPanel(tab)); })}">${n}</button>`).join("")}</div>`;
     body = `<h3>Tema</h3><div class="themes">${THEMES.map(([id, n]) => `<div class="th${lk.theme === id ? " on" : ""}" data-h="${on(() => { setLook({ theme: id }); showPop(settingsPanel(tab)); })}"><div class="mini"><div class="wall"></div><div class="mbar" data-theme="${id}" style="${miniBar(id)}"><i></i><i></i><i></i><i></i></div></div>${n}</div>`).join("")}</div>
       <div class="setrow"><span>Tema da época</span>${seg("seasonal", [[false, "Não"], [true, "Sim"]], !!lk.seasonal)}</div>
+      ${fam(theme()) === "natal" ? `<div class="setrow"><span>Neve</span>${seg("snow", [["leve", "Leve"], [undefined, "Normal"], ["nevasca", "Nevasca"]])}</div>` : ""}
       <h3>Barra</h3>
       <div class="setrow"><span>Tamanho</span><input type="range" min="36" max="80" value="${lk.size}" data-ev="input" data-h="${on((e) => { S.state.look.size = +e.target.value; render(); clearTimeout(S.sizeT); S.sizeT = setTimeout(() => ipc("look:" + JSON.stringify(S.state.look)), 300); })}"></div>
       <div class="setrow"><span>Posição</span>${seg("position", [["baixo", "Embaixo"], ["topo", "Em cima"], ["esquerda", "À esquerda"], ["direita", "À direita"]])}</div>
@@ -2235,7 +2236,8 @@ function landFlake(g, x) {
   let i = clamp(Math.floor((x - g.left) / g.w * PILE_N), 0, PILE_N - 1);
   // Neve escorre do montinho cheio para o vizinho mais baixo.
   for (let k = 0; k < 3 && pile[i] >= PILE_MAX; k++) i = clamp(i + ((pile[i - 1] ?? 99) < (pile[i + 1] ?? 99) ? -1 : 1), 0, PILE_N - 1);
-  pile[i] = Math.min(PILE_MAX, pile[i] + .12);
+  const k = { leve: .5, nevasca: 1.6 }[look().snow] || 1;
+  pile[i] = Math.min(PILE_MAX, pile[i] + .12 * k);
   if (i > 0) pile[i - 1] = Math.min(PILE_MAX, pile[i - 1] + .04);
   if (i < PILE_N - 1) pile[i + 1] = Math.min(PILE_MAX, pile[i + 1] + .04);
 }
@@ -2247,17 +2249,47 @@ function snowCanvas() {
   return ctx;
 }
 /// Bonecos de neve: um com a pilha funda, outro quando quase cheia.
+/// Bonecos de neve: o primeiro nasce com a pilha funda, o segundo quase cheia.
+/// Ficam (guardados) até alguém desmanchar; o limpa-neve passa por trás deles.
 const SNOWMEN = [[.2, 5], [.8, 9]];
-function drawSnowman(ctx, x, y, s) {
+const HATS = ["cartola", "gorro", "gorro azul"], SCARVES = ["#e5484d", "#30a46c", "#3e63dd", "#ffcc00"];
+const men = (() => { try { const m = JSON.parse(localStorage.getItem("bonecos") || "[]"); return Array.isArray(m) ? m.filter(b => b && typeof b.x === "number").slice(0, 2) : []; } catch { return []; } })();
+const saveMen = () => localStorage.setItem("bonecos", JSON.stringify(men));
+/// A pilha chegou na altura: nasce o boneco daquele lugar, com roupa sorteada.
+function buildMen() {
+  const avg = pileAvg();
+  let made = false;
+  for (const [fx, need] of SNOWMEN) if (avg >= need && !men.some(b => b.x === fx)) { men.push({ x: fx, hat: Math.floor(Math.random() * HATS.length), scarf: Math.floor(Math.random() * SCARVES.length) }); made = true; }
+  if (made) saveMen();
+}
+function dressMen() { for (const b of men) { b.hat = (b.hat + 1) % HATS.length; b.scarf = (b.scarf + 1) % SCARVES.length; } saveMen(); paintPile(); }
+function meltMen() { men.length = 0; saveMen(); paintPile(); }
+function drawSnowman(ctx, x, y, s, man = { hat: 0, scarf: 0 }) {
   ctx.save();
   ctx.translate(x, y); ctx.scale(s, s);
   ctx.fillStyle = "#ffffff"; ctx.strokeStyle = "rgba(120,150,190,.55)"; ctx.lineWidth = .8;
   for (const [cy, r] of [[-6, 6.5], [-16, 5], [-24.5, 4]]) { ctx.beginPath(); ctx.arc(0, cy, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
-  ctx.fillStyle = "#e5484d"; ctx.fillRect(-4.6, -21, 9.2, 2.2); ctx.fillRect(1.6, -21, 2.2, 5);
-  ctx.fillStyle = "#1c1c1e"; ctx.fillRect(-4.5, -29.2, 9, 1.4); ctx.fillRect(-3, -35, 6, 6);
+  ctx.fillStyle = SCARVES[man.scarf % SCARVES.length]; ctx.fillRect(-4.6, -21, 9.2, 2.2); ctx.fillRect(1.6, -21, 2.2, 5);
+  // Galhos de braço.
+  ctx.strokeStyle = "#7a4a22"; ctx.lineWidth = .9; ctx.beginPath(); ctx.moveTo(-4.5, -17); ctx.lineTo(-10, -21); ctx.moveTo(4.5, -17); ctx.lineTo(10, -20.5); ctx.stroke();
+  const hat = man.hat % HATS.length;
+  if (hat === 0) { ctx.fillStyle = "#1c1c1e"; ctx.fillRect(-4.5, -29.2, 9, 1.4); ctx.fillRect(-3, -35, 6, 6); ctx.fillStyle = "#e5484d"; ctx.fillRect(-3, -30.6, 6, 1.1); }
+  else {
+    ctx.fillStyle = hat === 1 ? "#e5484d" : "#3e63dd";
+    ctx.beginPath(); ctx.moveTo(-4.2, -27.6); ctx.quadraticCurveTo(0, -36, 4.2, -27.6); ctx.fill();
+    ctx.fillStyle = "#ffffff"; ctx.fillRect(-4.4, -28.6, 8.8, 1.8); ctx.beginPath(); ctx.arc(0, -33.4, 1.6, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.fillStyle = "#1c1c1e";
   for (const [ex, ey] of [[-1.5, -25.6], [1.5, -25.6], [0, -16.5], [0, -13.5], [0, -10.5]]) { ctx.beginPath(); ctx.arc(ex, ey, .7, 0, Math.PI * 2); ctx.fill(); }
   ctx.fillStyle = "#ff9f0a"; ctx.beginPath(); ctx.moveTo(0, -24.6); ctx.lineTo(5, -23.8); ctx.lineTo(0, -23); ctx.fill();
   ctx.restore();
+}
+function drawMen(ctx, g) {
+  if (!pileOn()) return;
+  for (const b of men) {
+    const x = g.left + b.x * g.w;
+    drawSnowman(ctx, x, g.base - pileAt(g, x) + 2, .9, b);
+  }
 }
 function drawPlow(ctx, x, y) {
   ctx.save();
@@ -2270,8 +2302,9 @@ function drawPlow(ctx, x, y) {
   ctx.restore();
 }
 /// Desenha a pilha (e o que está nela). until: até onde o limpa-neve já passou.
-function drawPile(ctx, g, plowX) {
-  if (!pileOn() || pileAvg() < .05) return;
+function drawPile(ctx, g, withMen = true) {
+  if (!pileOn()) return;
+  if (pileAvg() < .05) { if (withMen) drawMen(ctx, g); return; }
   const pts = pile.map((h, i) => [g.left + (i + .5) / PILE_N * g.w, g.base - h]);
   ctx.fillStyle = "#ffffff";
   ctx.shadowColor = "rgba(90,140,200,.35)"; ctx.shadowBlur = 3; ctx.shadowOffsetY = 1;
@@ -2280,11 +2313,7 @@ function drawPile(ctx, g, plowX) {
   for (let i = 1; i < PILE_N; i++) { const mx = (pts[i - 1][0] + pts[i][0]) / 2, my = (pts[i - 1][1] + pts[i][1]) / 2; ctx.quadraticCurveTo(pts[i - 1][0], pts[i - 1][1], mx, my); }
   ctx.lineTo(pts[PILE_N - 1][0], pts[PILE_N - 1][1]); ctx.lineTo(g.left + g.w, g.base); ctx.closePath(); ctx.fill();
   ctx.shadowColor = "transparent";
-  const avg = pileAvg();
-  for (const [fx, need] of SNOWMEN) {
-    const x = g.left + fx * g.w;
-    if (avg >= need && !(plowX != null && plowX > x)) drawSnowman(ctx, x, g.base - pileAt(g, x) + 2, .8 + Math.min(1, (avg - need) / 4) * .22);
-  }
+  if (withMen) drawMen(ctx, g);
 }
 function paintPile() {
   if (snowRun && snowRun.raf) return; // a nevada redesenha sozinha
@@ -2297,7 +2326,7 @@ function paintPile() {
 function plowSnow() {
   if (plowRun || !pileOn()) return;
   const t0 = performance.now(), g = pileGeo();
-  if (still()) { pile.fill(0); savePile(); paintPile(); return; }
+  if (still()) { pile.forEach((_, i) => { if (!men.some(b => Math.abs(b.x - (i + .5) / PILE_N) < .025)) pile[i] = 0; }); savePile(); paintPile(); return; }
   plowRun = { raf: 0, last: 0 };
   const step = now => {
     const k = Math.min(1, (now - t0) / 5000);
@@ -2305,11 +2334,15 @@ function plowSnow() {
     if (k < 1 && now - plowRun.last < 41) return;
     plowRun.last = now;
     const x = g.left - 30 + (g.w + 60) * k;
-    for (let i = 0; i < PILE_N; i++) if (g.left + (i + .5) / PILE_N * g.w < x - 2) pile[i] = Math.min(pile[i], .4);
+    for (let i = 0; i < PILE_N; i++) {
+      const f = (i + .5) / PILE_N;
+      if (g.left + f * g.w < x - 2 && !men.some(b => Math.abs(b.x - f) < .025)) pile[i] = Math.min(pile[i], .4);
+    }
     const ctx = snowCanvas();
     ctx.clearRect(0, 0, innerWidth, innerHeight);
-    drawPile(ctx, g, x);
+    drawPile(ctx, g, false);
     drawPlow(ctx, x, g.base + 1);
+    drawMen(ctx, g);
     if (k >= 1) { plowRun = null; savePile(); paintPile(); }
   };
   plowRun.raf = requestAnimationFrame(step);
@@ -2338,7 +2371,8 @@ function snow(onSnow) {
     const ctx = snowCanvas();
     const d = $("dock").getBoundingClientRect(), g = pileGeo(), piling = pileOn();
     const falling = Date.now() < run.until;
-    if (falling) while (flakes.length < Math.min(60, d.width / 9)) flakes.push({ x: d.left + Math.random() * d.width, y: -4 - Math.random() * d.top, r: .8 + Math.random() * 1.8, v: .5 + Math.random(), p: Math.random() * 6 });
+    const dense = { leve: 25, nevasca: 130 }[look().snow] || 60;
+    if (falling) while (flakes.length < Math.min(dense, d.width / (dense > 60 ? 5 : 9))) flakes.push({ x: d.left + Math.random() * d.width, y: -4 - Math.random() * d.top, r: .8 + Math.random() * 1.8, v: .5 + Math.random(), p: Math.random() * 6 });
     ctx.clearRect(0, 0, innerWidth, innerHeight);
     drawPile(ctx, g);
     ctx.fillStyle = "rgba(255,255,255,.9)";
@@ -2359,6 +2393,7 @@ function snow(onSnow) {
       cancelAnimationFrame(run.raf);
       run.raf = 0;
       savePile();
+      if (piling) buildMen();
       ctx.clearRect(0, 0, innerWidth, innerHeight);
       drawPile(ctx, g);
       if (piling && pileAvg() >= PILE_MAX * .92) plowSnow();

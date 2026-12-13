@@ -68,11 +68,12 @@ defaults delete $id dockPet; defaults delete $id dockPetSize; defaults delete $i
 # Neve que acumulou em cima da barra, com os dois bonecos de neve.
 defaults write $id dockTheme -string noite-de-neve
 defaults write $id dockSnowPile -array $(python3 -c 'import math; print(" ".join("%.1f" % max(0, min(13, 10.5 + math.sin(i * .7) * 2.2 + math.sin(i * 2.3) * 1.2)) for i in range(48)))')
+defaults write $id dockSnowmen -data "$(printf '%s' '[{"x":0.2,"hat":0,"scarf":0},{"x":0.8,"hat":1,"scarf":2}]' | python3 -c 'import sys; print(sys.stdin.read().encode().hex())')"
 start 18
 /tmp/mouse $((W / 2)) 200; sleep 1
 screencapture -x "$out/neve.png"
 stop
-defaults delete $id dockSnowPile
+defaults delete $id dockSnowPile; defaults delete $id dockSnowmen
 defaults write $id dockTheme -string doces
 
 # Música, conversor e uma pilha (Água + Foco, a roda do mouse troca).

@@ -1522,8 +1522,20 @@ struct DockWidgetsRow: View {
             Button(tr("Exportar…")) { DockBackup.export() }
             Button(tr("Importar…")) { DockBackup.importFile() }
         }
-        if theme.family == .natal && DockSnowPile.shared.average >= 0.5 {
-            Button(tr("Limpar a neve")) { DockSnowPile.shared.plow() }
+        if theme.family == .natal {
+            Menu(tr("Neve")) {
+                Picker(tr("Neve"), selection: Binding(get: { DockSnowPile.shared.intensity }, set: { UserDefaults.standard.set($0, forKey: "dockSnowIntensity"); prefs.objectWillChange.send() })) {
+                    Text(tr("Leve")).tag(0)
+                    Text(tr("Normal")).tag(1)
+                    Text(tr("Nevasca")).tag(2)
+                }
+                .pickerStyle(.inline)
+                if DockSnowPile.shared.average >= 0.5 { Button(tr("Limpar a neve")) { DockSnowPile.shared.plow() } }
+                if !DockSnowPile.shared.men.isEmpty {
+                    Button(tr("Trocar a roupa dos bonecos")) { DockSnowPile.shared.dressMen() }
+                    Button(tr("Desmanchar os bonecos de neve")) { DockSnowPile.shared.meltMen() }
+                }
+            }
         }
         Menu(tr("Mascote")) {
             Button { prefs.pet = nil } label: {
