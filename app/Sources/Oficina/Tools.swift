@@ -1147,7 +1147,7 @@ struct MenuBarPanel: View {
     }
 
     private var controls: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 11) {
             VStack(spacing: 0) {
                 switchRow("Histórico de Cópias", Binding(get: { tools.clipboardOn }, set: { tools.clipboardOn = $0 }))
                 switchRow("Limpar Links ao Copiar", Binding(get: { tools.cleanLinksOn }, set: { tools.cleanLinksOn = $0 }))
@@ -1163,7 +1163,7 @@ struct MenuBarPanel: View {
                 WordPicker(options: [("0", "Desligado"), ("30", "30 min"), ("60", "1 h"), ("180", "3 h"), ("-1", "Sempre")], selection: awakeChoice, tint: tint)
             }
             Rectangle().fill(Bench.line).frame(height: 1)
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 3), spacing: 13) {
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 3), spacing: 9) {
                 ActionTile(title: "Ler Texto", icon: "text.viewfinder", tint: tint) { act(tools.recognizeScreen) }
                 ActionTile(title: "Capturar", icon: "camera.viewfinder", tint: tint, hint: loc("Área para a cópia. Botão direito: janela, anotar ou fixar na tela.")) { act(tools.screenshotToClipboard) }
                     .contextMenu {
