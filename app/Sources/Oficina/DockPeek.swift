@@ -113,7 +113,8 @@ final class DockPeek {
         let screen = NSScreen.screens.first { $0.frame.intersects(anchor) }?.visibleFrame ?? NSScreen.main?.frame ?? .zero
         var origin: NSPoint
         switch edge {
-        case .bottom: origin = NSPoint(x: anchor.midX - size.width / 2, y: anchor.maxY + 14)
+        // Acima do nome do app, que a Dock mostra logo em cima do ícone.
+        case .bottom: origin = NSPoint(x: anchor.midX - size.width / 2, y: anchor.maxY + 40)
         case .left: origin = NSPoint(x: anchor.maxX + 14, y: anchor.midY - size.height / 2)
         case .right: origin = NSPoint(x: anchor.minX - 14 - size.width, y: anchor.midY - size.height / 2)
         }
