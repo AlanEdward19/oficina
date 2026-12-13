@@ -664,9 +664,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         let host = NSHostingController(rootView: MenuBarPanel(tools: tools, tint: colorFromHex(core.settings.body_color), openCleaner: { [weak self] in self?.openCleaner() }, close: { [weak self] in self?.popover?.performClose(nil) }))
         // O painel tem tamanho fixo: sem isso, uma lista longa podia esticar o balão para fora da tela.
         host.sizingOptions = []
-        host.preferredContentSize = NSSize(width: 340, height: 482)
+        // 340×482 de painel mais a margem do balão (13 de cada lado no macOS 15); corrigida depois de abrir.
+        host.preferredContentSize = NSSize(width: 366, height: 508)
         p.contentViewController = host
-        p.contentSize = NSSize(width: 340, height: 482)
         popover = p
         NSApp.activate(ignoringOtherApps: true)
         if statusItemVisible(button) {
@@ -684,10 +684,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             guard let p, let view = p.contentViewController?.view else { return }
             // A borda do balão come parte da área: cresce o que faltou para caber o painel inteiro.
             let inset = view.safeAreaInsets
+            let size = NSSize(width: 340 + inset.left + inset.right, height: 482 + inset.top + inset.bottom)
+            if p.contentViewController?.preferredContentSize != size { p.contentViewController?.preferredContentSize = size }
             NSLog("Oficina: painel %@, margens %.0f %.0f %.0f %.0f", NSStringFromSize(view.bounds.size), inset.top, inset.left, inset.bottom, inset.right)
-            if inset.left + inset.right + inset.top + inset.bottom > 0 {
-                p.contentSize = NSSize(width: 340 + inset.left + inset.right, height: 482 + inset.top + inset.bottom)
-            }
             if !onScreen { Self.keepOnScreen(view.window) }
         }
         p.contentViewController?.view.window?.makeKey()
