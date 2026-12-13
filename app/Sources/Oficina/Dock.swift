@@ -533,7 +533,7 @@ struct DockView: View {
         .padding(vertical ? .horizontal : .vertical, 8)
         .background(bar)
         .padding(headroomEdge, headroom)
-        .overlay { if theme.family == .natal { DockSnow() } }
+        .overlay { if theme.family == .natal { DockSnow().onAppear { ScreenSnow.shared.update(on: ScreenSnow.wanted) }.onDisappear { ScreenSnow.shared.update(on: false) } } }
         .fixedSize()
         .coordinateSpace(name: "dock")
         .onPreferenceChange(IconFrames.self) { f in

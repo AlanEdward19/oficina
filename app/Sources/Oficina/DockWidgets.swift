@@ -1530,6 +1530,7 @@ struct DockWidgetsRow: View {
                     Text(tr("Nevasca")).tag(2)
                 }
                 .pickerStyle(.inline)
+                Toggle(tr("Neve na tela toda"), isOn: Binding(get: { ScreenSnow.wanted }, set: { UserDefaults.standard.set($0, forKey: ScreenSnow.key); ScreenSnow.shared.update(on: $0); prefs.objectWillChange.send() }))
                 if DockSnowPile.shared.average >= 0.5 { Button(tr("Limpar a neve")) { DockSnowPile.shared.plow() } }
                 if !DockSnowPile.shared.men.isEmpty {
                     Button(tr("Trocar a roupa dos bonecos")) { DockSnowPile.shared.dressMen() }
