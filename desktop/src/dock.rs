@@ -434,6 +434,34 @@ pub fn icon_png(path: &str) -> Option<Vec<u8>> {
     }
 }
 
+/// Um ícone qualquer (o de um programa na bandeja, por exemplo) em PNG, no tamanho dele.
+#[cfg(windows)]
+pub fn hicon_png(icon: windows_sys::Win32::UI::WindowsAndMessaging::HICON) -> Option<Vec<u8>> {
+    use std::mem::{size_of, zeroed};
+    use windows_sys::Win32::{
+        Graphics::Gdi::{BITMAP, DeleteObject, GetObjectW},
+        UI::WindowsAndMessaging::{GetIconInfo, ICONINFO},
+    };
+    // SAFETY: ícone de outro processo, mas alças de ícone valem na sessão toda;
+    // os bitmaps de GetIconInfo são liberados aqui.
+    unsafe {
+        let mut ii: ICONINFO = zeroed();
+        if icon.is_null() || GetIconInfo(icon, &mut ii) == 0 {
+            return None;
+        }
+        let mut bm: BITMAP = zeroed();
+        let got = GetObjectW(if ii.hbmColor.is_null() { ii.hbmMask } else { ii.hbmColor }, size_of::<BITMAP>() as i32, (&mut bm as *mut BITMAP).cast());
+        DeleteObject(ii.hbmColor);
+        DeleteObject(ii.hbmMask);
+        let n = bm.bmWidth;
+        if got == 0 || ii.hbmColor.is_null() || n <= 0 || n > 256 || bm.bmHeight != n {
+            return None;
+        }
+        let px = icon_rgba(icon, n as u32)?;
+        Some(png(n as u32, n as u32, &px))
+    }
+}
+
 /// Os pixels RGBA de um ícone quadrado de `n` pixels.
 #[cfg(windows)]
 unsafe fn icon_rgba(icon: windows_sys::Win32::UI::WindowsAndMessaging::HICON, n: u32) -> Option<Vec<u8>> {

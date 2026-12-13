@@ -17,6 +17,7 @@ mod media;
 mod packs;
 mod peek;
 mod system;
+mod tray;
 
 use std::{
     fs,
@@ -246,6 +247,8 @@ enum UserEvent {
     DockPack(String),
     /// O que está tocando (JSON já conferido), para o widget de mídia.
     Media(String),
+    /// Ícones da bandeja do Windows (JSON), para o widget Bandeja.
+    Tray(String),
     /// Medida nova do sistema: janelas abertas, processador, bateria…
     Live(Box<system::Sample>),
     /// Um atalho global foi apertado.
@@ -334,11 +337,11 @@ fn monitor_area(m: &tao::monitor::MonitorHandle) -> (f64, f64, f64, f64) {
 #[cfg(windows)]
 fn cursor_on_taskbar() -> bool {
     use windows_sys::Win32::Foundation::{POINT, RECT};
-    use windows_sys::Win32::UI::WindowsAndMessaging::{FindWindowW, GetCursorPos, GetWindowRect};
-    let class: Vec<u16> = "Shell_TrayWnd\0".encode_utf16().collect();
-    // SAFETY: só leitura de posição e retângulo.
+    use windows_sys::Win32::UI::WindowsAndMessaging::{GetCursorPos, GetWindowRect};
+    // SAFETY: só leitura de posição e retângulo. A barra é a do Explorer, não
+    // a "Shell_TrayWnd" que a Oficina cria para ler a bandeja.
     unsafe {
-        let bar = FindWindowW(class.as_ptr(), std::ptr::null());
+        let bar = tray::explorer_tray() as windows_sys::Win32::Foundation::HWND;
         let (mut r, mut p) = (RECT { left: 0, top: 0, right: 0, bottom: 0 }, POINT { x: 0, y: 0 });
         if bar.is_null() || GetWindowRect(bar, &mut r) == 0 || GetCursorPos(&mut p) == 0 {
             return false;
@@ -361,6 +364,19 @@ fn sync_media(proc: &mut Option<std::process::Child>, look: &serde_json::Value, 
     }
 }
 
+/// Liga a bandeja quando o widget entra na Dock e desliga quando sai.
+fn sync_tray(svc: &mut Option<tray::Tray>, look: &serde_json::Value, proxy: &tao::event_loop::EventLoopProxy<UserEvent>) {
+    let want = tray::wanted(look);
+    if want && svc.is_none() {
+        let p = proxy.clone();
+        *svc = tray::Tray::start(move |json| {
+            let _ = p.send_event(UserEvent::Tray(json));
+        });
+    } else if !want {
+        *svc = None;
+    }
+}
+
 /// O HWND de uma janela nossa (0 fora do Windows).
 fn hwnd_of(win: &Window) -> isize {
     #[cfg(windows)]
@@ -380,7 +396,7 @@ fn hwnd_of(win: &Window) -> isize {
 #[cfg(windows)]
 fn set_taskbar_visible(visible: bool) {
     use windows_sys::Win32::Foundation::{HWND, LPARAM};
-    use windows_sys::Win32::UI::WindowsAndMessaging::{EnumWindows, FindWindowW, GetClassNameW, SW_HIDE, SW_SHOW, ShowWindow};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{EnumWindows, GetClassNameW, SW_HIDE, SW_SHOW, ShowWindow};
 
     unsafe extern "system" fn hide_secondary(hwnd: HWND, _: LPARAM) -> i32 {
         let mut buf = [0u16; 32];
@@ -399,9 +415,9 @@ fn set_taskbar_visible(visible: bool) {
         1
     }
 
-    let class: Vec<u16> = "Shell_TrayWnd\0".encode_utf16().collect();
+    // A barra do Explorer, não a "Shell_TrayWnd" da Oficina.
     unsafe {
-        let main = FindWindowW(class.as_ptr(), std::ptr::null());
+        let main = tray::explorer_tray() as HWND;
         ShowWindow(main, if visible { SW_SHOW } else { SW_HIDE });
         let _ = EnumWindows(Some(if visible { show_secondary } else { hide_secondary }), 0);
     }
@@ -689,6 +705,9 @@ fn main() {
     let mut media_proc: Option<std::process::Child> = None;
     let mut media_last = String::new();
     sync_media(&mut media_proc, &dock_data.look, &proxy);
+    let mut tray_svc: Option<tray::Tray> = None;
+    let mut tray_last = String::new();
+    sync_tray(&mut tray_svc, &dock_data.look, &proxy);
 
     // O sistema medido a cada segundo e meio, fora do laço de eventos: janelas
     // abertas, processador, memória, bateria, Lixeira e Downloads novos.
@@ -976,6 +995,12 @@ fn main() {
                     let _ = d.view.evaluate_script(&format!("Dock.agenda({json})"));
                 }
             }
+            Event::UserEvent(UserEvent::Tray(json)) => {
+                for d in &docks {
+                    let _ = d.view.evaluate_script(&format!("Dock.tray({json})"));
+                }
+                tray_last = json;
+            }
             Event::UserEvent(UserEvent::Media(json)) => {
                 for d in &docks {
                     let _ = d.view.evaluate_script(&format!("Dock.media({json})"));
@@ -990,12 +1015,20 @@ fn main() {
                         if let (false, Some(d)) = (media_last.is_empty(), docks.get(i)) {
                             let _ = d.view.evaluate_script(&format!("Dock.media({media_last})"));
                         }
+                        if let (false, Some(d)) = (tray_last.is_empty(), docks.get(i)) {
+                            let _ = d.view.evaluate_script(&format!("Dock.tray({tray_last})"));
+                        }
                         if let (Mode::Home { token }, Some(d)) = (&mode, docks.get(i)) {
                             if let Some(c) = settings_tint(token) {
                                 let _ = d.view.evaluate_script(&format!("Dock.tint({})", serde_json::json!(c)));
                             }
                         }
                         changed = true;
+                    }
+                    "trayclick" => {
+                        if let (Some(t), Some((id, kind))) = (&tray_svc, arg.rsplit_once(',')) {
+                            t.click(id, kind);
+                        }
                     }
                     "tray" => {
                         #[cfg(windows)]
@@ -1112,6 +1145,7 @@ fn main() {
                             dock_data.look = v;
                             dock_data.save(&data_dir());
                             sync_media(&mut media_proc, &dock_data.look, &proxy);
+                            sync_tray(&mut tray_svc, &dock_data.look, &proxy);
                             if moved {
                                 for d in &docks {
                                     place_dock(&d.win, &d.view, d.area, d.monitor.scale_factor(), d.size.0, d.size.1, edge_of(&dock_data.look));

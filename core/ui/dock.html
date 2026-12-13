@@ -127,6 +127,15 @@
   @keyframes flip { from { transform: translateY(18%); opacity: .2; } }
   .start .face svg { width: 52%; height: 52%; fill: var(--tint); filter: drop-shadow(0 1px 1px rgba(0,0,0,.2)); }
   .quick .face svg { width: 66%; height: 66%; }
+  .trayi .face { padding: 7%; }
+  .tgrid { width: 100%; height: 100%; display: grid; grid-template-columns: repeat(4, 1fr); grid-auto-rows: 1fr; place-items: center; }
+  .face .tgrid img { pointer-events: auto; height: auto; width: min(80%, calc(var(--s) * .36)); aspect-ratio: 1; object-fit: contain; border-radius: 4px; cursor: pointer; transition: transform .12s; }
+  .face .tgrid img:hover { transform: scale(1.18); }
+  .face .tgrid img:active { transform: scale(.9); }
+  .face .tgrid.few img { width: min(80%, calc(var(--s) * .5)); }
+  .vert .tgrid { grid-template-columns: repeat(2, 1fr); }
+  .vert .face .tgrid img { width: min(80%, calc(var(--s) * .36)); }
+  .tgrid b { font: 600 calc(var(--s) * .2)/1 system-ui, sans-serif; color: var(--tile-ink); cursor: pointer; }
   .media .face { display: flex; align-items: center; justify-content: space-evenly; padding: 0 6%; }
   .media button { border: 0; background: none; color: var(--tile-ink); width: 30%; height: 70%; border-radius: 10px; display: grid; place-items: center; cursor: pointer; padding: 0; }
   .media button:hover { background: color-mix(in srgb, var(--tile-ink) 12%, transparent); }
@@ -590,9 +599,19 @@ function widget(id) {
     case "conversor":
       return { cls: "todo", tip: "Conversor: medidas, peso, temperatura, dados e fusos",
         html: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h14l-3.5-3.5"/><path d="M20 16H6l3.5 3.5"/></svg>` };
-    case "bandeja":
+    case "bandeja": {
+      // Com os ícones lidos da bandeja, eles mesmos ficam na Dock; o último
+      // lugar vira "+N" quando não cabem todos.
+      const t = S.tray || [];
+      if (t.length) {
+        const max = side() ? 4 : 8, shown = t.length > max ? t.slice(0, max - 1) : t;
+        const more = t.length - shown.length;
+        return { cls: "trayi wide", tip: "Bandeja do Windows",
+          html: `<div class="tgrid${t.length <= 4 ? " few" : ""}">${shown.map(i => `<img data-tray="${esc(i.id)}" data-tip="${esc(i.tip)}" src="data:image/png;base64,${i.png}" alt="">`).join("")}${more ? `<b data-tray-more title="Mais ícones">+${more}</b>` : ""}</div>` };
+      }
       return { cls: "todo", tip: "Ícones da bandeja: mostra a barra do Windows por um instante",
         html: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 7.5l4-4 4 4"/><rect x="3.5" y="11" width="17" height="9.5" rx="2.2"/><circle cx="8" cy="15.75" r="1.2" fill="currentColor" stroke="none"/><circle cx="12" cy="15.75" r="1.2" fill="currentColor" stroke="none"/><circle cx="16" cy="15.75" r="1.2" fill="currentColor" stroke="none"/></svg>` };
+    }
     case "clipboard":
       return { cls: "todo", tip: "Histórico da área de transferência (Win+V)",
         html: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="4.5" width="14" height="16.5" rx="2.2"/><path d="M9 4.5V3.6c0-.6.4-1 1-1h4c.6 0 1 .4 1 1v.9"/><path d="M8.5 10h7M8.5 13.5h7M8.5 17h4"/></svg>` };
@@ -709,7 +728,13 @@ function render() {
 function wireRow() {
   for (const el of $("row").querySelectorAll(".it")) {
     el.onclick = e => click(el, e);
-    el.oncontextmenu = e => { e.preventDefault(); context(el); };
+    el.oncontextmenu = e => {
+      e.preventDefault();
+      // O menu de um ícone da bandeja é o do próprio programa.
+      const ti = e.target.closest("[data-tray]");
+      if (ti) ipc(`trayclick:${ti.dataset.tray},r`); else context(el);
+    };
+    el.ondblclick = e => { const ti = e.target.closest("[data-tray]"); if (ti) ipc(`trayclick:${ti.dataset.tray},d`); };
     el.onauxclick = e => { if (e.button === 1 && (el.dataset.kind === "app" || el.dataset.kind === "open")) ipc("new:" + el.dataset.path); };
   }
   for (const b of $("row").querySelectorAll(".env")) b.onclick = e => { e.stopPropagation(); ipc("switch:" + b.dataset.env); };
@@ -865,6 +890,9 @@ function launchFx(el) {
 
 function click(el, e) {
   const k = el.dataset.kind;
+  const ti = e.target.closest("[data-tray]");
+  if (ti) return ipc(`trayclick:${ti.dataset.tray},l`);
+  if (e.target.closest("[data-tray-more]")) return ipc("tray");
   const mk = e.target.closest("[data-k]");
   if (mk) {
     ipc("key:" + mk.dataset.k);
@@ -1713,6 +1741,12 @@ window.Dock = {
     }
   },
   picker(list) { S.installed = list; if ($("plist")) filterPicker($("search").value); },
+  tray(list) {
+    // Só entra o que tem cara de ícone: nome curto e PNG em base64.
+    S.tray = Array.isArray(list) ? list.filter(i => i && typeof i.id === "string" && /^[\w-]{1,40}$/.test(i.id) && typeof i.png === "string" && /^[A-Za-z0-9+/=]+$/.test(i.png))
+      .map(i => ({ id: i.id, tip: String(i.tip || "").slice(0, 128), png: i.png })) : [];
+    refreshWidgets();
+  },
   media(m) {
     // A capa só entra se for mesmo uma imagem em base64.
     const art = m && typeof m.art === "string" && /^data:image\/[\w.+-]+;base64,[A-Za-z0-9+/=]+$/.test(m.art) ? m.art : "";
@@ -1763,7 +1797,16 @@ function restX(clientX) {
   return side() ? S.my - r.top : clientX - r.left;
 }
 dockEl.addEventListener("mouseleave", () => { cancelAnimationFrame(frame); rest(); S.hover = null; $("tip").classList.remove("on"); peekSoon(null); });
-dockEl.addEventListener("mouseover", e => { const it = e.target.closest(".it"); if (it !== S.hover) { S.hover = it; showTip(it); peekSoon(it); } });
+dockEl.addEventListener("mouseover", e => {
+  const it = e.target.closest(".it");
+  if (it !== S.hover) { S.hover = it; showTip(it); peekSoon(it); }
+  // Na bandeja, a dica é a do ícone sob o mouse.
+  else if (it && it.classList.contains("trayi")) {
+    const ti = e.target.closest("[data-tray]");
+    const tip = ti ? ti.dataset.tip || "Bandeja do Windows" : "Bandeja do Windows";
+    if (it.dataset.tip !== tip) { it.dataset.tip = tip; showTip(it); }
+  }
+});
 /// Parado sobre um app aberto, o app mostra a prévia das janelas dele (o
 /// Windows desenha as miniaturas numa janela própria, perto do ícone).
 function peekSoon(it) {
