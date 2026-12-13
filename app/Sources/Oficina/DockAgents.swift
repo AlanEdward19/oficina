@@ -524,7 +524,7 @@ struct DockCronoTile: View {
                     let s = Int(t)
                     DockRing(value: Double(s % 60) / 60, color: watch.running ? .green : .gray, track: track,
                              label: s >= 3600 ? "\(s / 3600)h" + String(format: "%02d", s / 60 % 60) : "\(s / 60):" + String(format: "%02d", s % 60),
-                             caption: watch.running ? tr("RODANDO") : t > 0 ? tr("PAUSA") : tr("CRONO"))
+                             caption: !watch.running && t > 0 ? tr("PAUSA") : tr("CRONO"))
                 }
             }
         }

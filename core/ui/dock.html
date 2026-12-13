@@ -736,7 +736,7 @@ function widget(id) {
     case "cronometro": {
       const w = watch(), ms = watchMs(w);
       return { cls: "ring", tip: w.running ? `Cronômetro: ${watchText(ms)} · clique para as voltas` : ms ? `Cronômetro parado em ${watchText(ms)}` : "Cronômetro: clique para começar",
-        html: ring([[(ms % 60000) / 60000, w.running ? "#30d158" : "#8e8e93"]], ms >= 3600000 ? Math.floor(ms / 3600000) + "h" + String(Math.floor(ms / 60000) % 60).padStart(2, "0") : Math.floor(ms / 60000) + ":" + String(Math.floor(ms / 1000) % 60).padStart(2, "0"), w.running ? "rodando" : ms ? "pausa" : "crono") };
+        html: ring([[(ms % 60000) / 60000, w.running ? "#30d158" : "#8e8e93"]], ms >= 3600000 ? Math.floor(ms / 3600000) + "h" + String(Math.floor(ms / 60000) % 60).padStart(2, "0") : Math.floor(ms / 60000) + ":" + String(Math.floor(ms / 1000) % 60).padStart(2, "0"), !w.running && ms ? "pausa" : "crono") };
     }
     case "mundial": {
       const z = zones();

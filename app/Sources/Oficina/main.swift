@@ -99,6 +99,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             .sink { [weak self] agents in MainActor.assumeIsolated { self?.dock.store.agents = agents } }
             .store(in: &bag)
         dock.store.loadAgents = { [weak self] in self?.core.loadAgents() }
+        // O widget aparece antes do core responder: pergunta de novo assim que ele conecta.
+        core.$connected
+            .removeDuplicates()
+            .filter { $0 }
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self, self.dock.store.prefs.widgets.contains(where: { $0 == .codex || $0 == .opencode }) else { return }
+                    self.core.loadAgents()
+                }
+            }
+            .store(in: &bag)
         // Uso do Codex e do OpenCode: só pergunta se um dos dois está na Dock.
         let agentsTimer = Timer(timeInterval: 120, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
