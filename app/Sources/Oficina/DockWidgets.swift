@@ -181,6 +181,8 @@ final class DockPrefs: ObservableObject {
     @Published var colors: [String] { didSet { defaults.set(colors, forKey: "dockColors") } }
     @Published var iconPack: String? { didSet { defaults.set(iconPack, forKey: "dockIconPack") } }
     @Published var seasonal: Bool { didSet { defaults.set(seasonal, forKey: "dockSeasonal") } }
+    /// Miniaturas das janelas ao parar o mouse num app aberto (pede Gravação de Tela).
+    @Published var previews: Bool { didSet { defaults.set(previews, forKey: "dockPreviews") } }
     /// Widgets empilhados num lugar só (a roda do mouse troca o da vez).
     @Published var stacks: [[DockWidget]] { didSet { defaults.set(stacks.map { $0.map(\.rawValue) }, forKey: "dockStacks") } }
     let waterGoal = 8
@@ -201,6 +203,7 @@ final class DockPrefs: ObservableObject {
         colors = defaults.stringArray(forKey: "dockColors") ?? []
         iconPack = defaults.string(forKey: "dockIconPack")
         seasonal = defaults.bool(forKey: "dockSeasonal")
+        previews = defaults.bool(forKey: "dockPreviews")
         stacks = ((defaults.array(forKey: "dockStacks") as? [[String]]) ?? []).map { $0.compactMap(DockWidget.init(rawValue:)) }.filter { $0.count > 1 }
     }
 
@@ -1320,6 +1323,12 @@ struct DockWidgetsRow: View {
                     }
                 }
             }
+        }
+        Button {
+            prefs.previews.toggle()
+            if prefs.previews { DockPeek.ask() }
+        } label: {
+            if prefs.previews { Label(tr("Prévia das janelas"), systemImage: "checkmark") } else { Text(tr("Prévia das janelas")) }
         }
         Menu(tr("Pacote de ícones")) {
             Button { setPack(nil) } label: {

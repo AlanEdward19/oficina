@@ -719,6 +719,7 @@ struct DockView: View {
 final class TrackingHost<Content: View>: NSHostingView<Content> {
     var onHover: ((Bool) -> Void)?
     var onMove: ((CGPoint?) -> Void)?
+    var onDown: (() -> Void)?
     private var area: NSTrackingArea?
 
     override func updateTrackingAreas() {
@@ -746,6 +747,11 @@ final class TrackingHost<Content: View>: NSHostingView<Content> {
         onMove?(nil)
     }
 
+    override func mouseDown(with event: NSEvent) {
+        onDown?()
+        super.mouseDown(with: event)
+    }
+
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
 
@@ -758,8 +764,12 @@ final class DockController {
     private let container = NSView()
     private let edge: NSPanel
     private var shown = true {
-        didSet { if shown != oldValue { syncWidgets() } }
+        didSet {
+            if shown != oldValue { syncWidgets() }
+            if !shown { peek.hide() }
+        }
     }
+    private let peek = DockPeek()
     private var focusTimer: Timer?
     private var focusAt: Date?
     private var reminderTimer: Timer?
@@ -815,7 +825,10 @@ final class DockController {
         shown = !store.look.autohide
         host.onMove = { [weak self] p in
             if self?.pointer.location != p { self?.pointer.location = p }
+            self?.updatePeek(p)
         }
+        host.onDown = { [weak self] in self?.peek.hide() }
+        peek.allowed = { [weak store] in store?.prefs.previews ?? false }
         edgeView.onHover = { [weak self] inside in
             if inside { self?.scheduleReveal() } else { self?.pendingReveal?.invalidate() }
         }
@@ -928,6 +941,24 @@ final class DockController {
     var petHome: NSRect? { petHome(for: target) }
 
     var frame: NSRect { target }
+
+    /// O app sob o mouse ganha a prévia das janelas (se ligada e permitida).
+    private func updatePeek(_ p: CGPoint?) {
+        let edge = store.look.edge
+        let id: String? = p.flatMap { p in
+            guard shown else { return nil }
+            switch edge {
+            case .bottom:
+                guard p.y >= dockHeadroom(store.look) else { return nil }
+                return frames.first { $0.value.minX - 4 <= p.x && p.x <= $0.value.maxX + 4 }?.key
+            case .left, .right:
+                return frames.first { $0.value.minY - 4 <= p.y && p.y <= $0.value.maxY + 4 }?.key
+            }
+        }
+        let r = id.flatMap { frames[$0] } ?? .zero
+        let anchor = NSRect(x: target.minX + r.minX, y: target.maxY - r.maxY, width: r.width, height: r.height)
+        peek.hover(id, running: id.map { store.runningIDs.contains($0) } ?? false, anchor: anchor, edge: edge)
+    }
 
     /// Centro do ícone em coordenadas da tela.
     func iconX(_ id: String) -> CGFloat? {

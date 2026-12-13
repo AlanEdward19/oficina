@@ -24,6 +24,14 @@ cat > "$HOME/Library/Application Support/Oficina/dock.json" <<'JSON'
  "active":0}
 JSON
 defaults write $id dockWaterDay -string "$(date +%Y-%-m-%-d)"
+# Prévia das janelas: liga e tenta dar a Gravação de Tela à Oficina no runner
+# (o banco de permissões do sistema; se o runner não deixar, a prévia não aparece).
+defaults write $id dockPreviews -bool true
+for c in "$id:0" "$app/Contents/MacOS/Oficina:1"; do
+  sudo sqlite3 "/Library/Application Support/com.apple.TCC/TCC.db" \
+    "INSERT OR REPLACE INTO access (service,client,client_type,auth_value,auth_reason,auth_version,flags,last_modified) VALUES ('kTCCServiceScreenCapture','${c%:*}',${c##*:},2,4,1,0,$(date +%s));" \
+    >> "$out/relatorio.txt" 2>&1 && echo "Gravação de Tela liberada para ${c%:*}" >> "$out/relatorio.txt"
+done
 echo "Dock do macOS some sozinha: $(defaults read com.apple.dock autohide 2>&1), atraso: $(defaults read com.apple.dock autohide-delay 2>&1)" >> "$out/relatorio.txt"
 
 start() {

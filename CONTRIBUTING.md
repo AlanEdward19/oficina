@@ -31,7 +31,7 @@ CI runs the first three on every pull request. The end-to-end script uses a fake
 |---|---|
 | Outfits (new pieces) | Vocabulary in `core/src/mind/outfit.rs` (`HEADS`, `FACES`, `NECKS`, `PROPS`); drawing in `app/Sources/Oficina/Pet.swift` (`wear`) |
 | Houses (beds, blankets, decorations) | Vocabulary in `core/src/mind/decor.rs` (`BEDS`, `BLANKETS`, `EXTRAS`); drawing in `Pet.swift` (`setDecor`) |
-| Dock widgets and themes (Mac) | `app/Sources/Oficina/DockWidgets.swift`; widget stack and converter in `DockExtras.swift`; the bar itself in `Dock.swift` |
+| Dock widgets and themes (Mac) | `app/Sources/Oficina/DockWidgets.swift`; widget stack and converter in `DockExtras.swift`; window preview in `DockPeek.swift`; the bar itself in `Dock.swift` |
 | Faísca's behaviour and mood | Network and mind in `core/src/mind/` (`net.rs`, `mod.rs`); animations in `Pet.swift` (`PetFigure`) |
 | Initiatives (what she suggests) | `core/src/mind/mod.rs`, function `best` |
 | Conversation, agents and routing | `core/src/engine.rs` and `core/src/route.rs` |
@@ -76,7 +76,7 @@ A new outfit or house piece needs two changes: its name goes in the core vocabul
 ### Project rules
 
 - Anything that spends the user's tokens asks for permission first.
-- Faísca doesn't read screen content or window titles, only app names and usage time. Work context comes from git and Claude Code logs of your projects: branch, counts, file names and commit subjects, never file contents.
+- Faísca doesn't read screen content or window titles, only app names and usage time. One exception, opt-in: the Dock's window preview (Windows thumbnails and, on the Mac, "Prévia das janelas" with the Screen Recording permission) shows windows of the app under the mouse, on demand; the images stay in memory, disappear with the preview and are never saved, sent or read by Faísca. Work context comes from git and Claude Code logs of your projects: branch, counts, file names and commit subjects, never file contents.
 - She only listens to a call after you say yes to that call. Audio is never stored, transcription happens on the Mac, and only the summary you ask for goes to Claude.
 - Disk cleaning tests need their own `HOME`. Never run cleaning against a real home folder.
 
