@@ -18,7 +18,7 @@ import SwiftUI
     func update(on: Bool) {
         let reduce = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         let want = on && !reduce
-        if want != !panels.isEmpty { NSLog("Oficina: neve na tela %@%@", want ? "ligada" : "desligada", on && reduce ? " (Reduzir movimento está ligado)" : "") }
+        if want != !panels.isEmpty || (on && reduce) { NSLog("Oficina: neve na tela %@%@", want ? "ligada" : "desligada", on && reduce ? " (Reduzir movimento está ligado)" : "") }
         if want && panels.isEmpty { show() } else if !want && !panels.isEmpty { hide() }
     }
 
