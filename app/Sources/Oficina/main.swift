@@ -664,8 +664,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         p.contentViewController = NSHostingController(rootView: MenuBarPanel(tools: tools, tint: colorFromHex(core.settings.body_color), openCleaner: { [weak self] in self?.openCleaner() }, close: { [weak self] in self?.popover?.performClose(nil) }))
         popover = p
         NSApp.activate(ignoringOtherApps: true)
-        p.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+        if !statusItemVisible(button), let petView = pet?.view, petView.window?.isVisible == true {
+            // Ícone escondido atrás do notch ou numa barra cheia: o painel sai da Faísca.
+            p.show(relativeTo: petView.bounds, of: petView, preferredEdge: .maxY)
+        } else {
+            p.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+        }
         p.contentViewController?.view.window?.makeKey()
+    }
+
+    /// O macOS esconde ícones da barra que não cabem, inclusive atrás do notch.
+    private func statusItemVisible(_ button: NSStatusBarButton) -> Bool {
+        guard let w = button.window, w.occlusionState.contains(.visible) else { return false }
+        let f = w.frame
+        guard let screen = NSScreen.screens.first(where: { $0.frame.contains(NSPoint(x: f.midX, y: f.midY)) }) else { return false }
+        guard let left = screen.auxiliaryTopLeftArea, let right = screen.auxiliaryTopRightArea else { return true }
+        return !(f.midX > left.maxX && f.midX < right.minX)
     }
 
     func popoverDidClose(_ notification: Notification) { popover = nil }
