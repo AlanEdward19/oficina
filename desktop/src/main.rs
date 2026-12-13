@@ -80,6 +80,25 @@ impl Mode {
     }
 }
 
+/// Põe o WebView na janela. No Linux ele entra na caixa GTK da janela: assim
+/// funciona em X11 e Wayland, e também com a janela ainda escondida.
+trait Attach<'a> {
+    fn attach(self, win: &'a tao::window::Window) -> wry::Result<WebView>;
+}
+impl<'a> Attach<'a> for WebViewBuilder<'a> {
+    fn attach(self, win: &'a tao::window::Window) -> wry::Result<WebView> {
+        #[cfg(target_os = "linux")]
+        {
+            use tao::platform::unix::WindowExtUnix;
+            use wry::WebViewBuilderExtUnix;
+            if let Some(vbox) = win.default_vbox() {
+                return self.build_gtk(vbox);
+            }
+        }
+        self.build(win)
+    }
+}
+
 fn data_dir() -> PathBuf {
     let base = if cfg!(windows) {
         std::env::var_os("APPDATA").map(PathBuf::from).unwrap_or_default()
@@ -572,12 +591,12 @@ fn main() {
         .with_ipc_handler(move |req| {
             let _ = p.send_event(UserEvent::Pet(req.body().clone()));
         })
-        .build(&pet)
+        .attach(&pet)
         .expect("pet");
     let chat_view: WebView = WebViewBuilder::new()
         .with_initialization_script(&mode.script())
         .with_url(format!("{}/ui/chat.html", mode.base()))
-        .build(&chat)
+        .attach(&chat)
         .expect("conversa");
 
     // A Dock, como no Mac: ambientes, apps fixados e a casinha da Faísca. Uma
@@ -619,7 +638,7 @@ fn main() {
                 .with_ipc_handler(move |req| {
                     let _ = p.send_event(UserEvent::Dock(i, req.body().clone()));
                 })
-                .build(&win)
+                .attach(&win)
                 .expect("Dock");
             DockWin { win, view, monitor, size: (600.0, 150.0), shown: false, hidden: false, seen: Instant::now(), area, popped: false }
         })
