@@ -344,3 +344,6 @@
 "Sem Condição" = "No Condition";
 "Enquanto um App Estiver Aberto" = "While an App Is Open";
 "Para de manter acordado quando a condição deixar de valer" = "Stops keeping awake when the condition no longer holds";
+"Saúde %@%%" = "Health %@%%";
+"%@ ciclos" = "%@ cycles";
+"Gastando Mais CPU" = "Using the Most CPU";

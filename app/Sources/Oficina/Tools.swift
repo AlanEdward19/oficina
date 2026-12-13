@@ -1,6 +1,7 @@
 import AppKit
 import ApplicationServices
 import Carbon.HIToolbox
+import IOKit
 import IOKit.ps
 import IOKit.pwr_mgt
 import SwiftUI
@@ -97,6 +98,8 @@ func toolsSelfTest() -> Bool {
         (colorText(1.02, -0.01, 1, .hex), "#FF00FF"),
         (cleanedURL("https://exemplo.com/a?utm_source=x&id=7&fbclid=y") ?? "nil", "https://exemplo.com/a?id=7"),
         (cleanedURL("https://exemplo.com/a?id=7") ?? "nil", "nil"),
+        (parseHungry(" %CPU COMM\n 87.5 Google Chrome He\n 12,0 WindowServer\n  0.4 ps\n  0.1 launchd\n").map { "\($0.name)=\($0.cpu)" }.joined(separator: ";"),
+         "Google Chrome He=87.5;WindowServer=12.0;launchd=0.1"),
     ]
     var ok = true
     for (got, want) in cases {
@@ -639,6 +642,27 @@ struct SystemSnapshot: Equatable {
     var sessionDown: UInt64 = 0
     var sessionUp: UInt64 = 0
     var localIP: String?
+    var gpu: Double?
+    var batteryHealth: Int?
+    var batteryCycles: Int?
+    var hungry: [HungryApp] = []
+}
+
+/// Processo que mais gasta CPU agora.
+struct HungryApp: Equatable {
+    let name: String
+    let cpu: Double
+}
+
+/// Lê a saída de `ps -Aceo pcpu,comm -r`: os que mais gastam, sem o próprio ps.
+func parseHungry(_ output: String, limit: Int = 3) -> [HungryApp] {
+    output.split(separator: "\n").dropFirst().compactMap { line -> HungryApp? in
+        let parts = line.trimmingCharacters(in: .whitespaces).split(separator: " ", maxSplits: 1, omittingEmptySubsequences: true)
+        guard parts.count == 2, let cpu = Double(parts[0].replacingOccurrences(of: ",", with: ".")) else { return nil }
+        let name = parts[1].trimmingCharacters(in: .whitespaces)
+        return name == "ps" ? nil : HungryApp(name: name, cpu: cpu)
+    }
+    .prefix(limit).map { $0 }
 }
 
 @MainActor
@@ -650,8 +674,13 @@ final class SystemProbe: ObservableObject {
     /// O total da sessão conta desde a primeira medida, mesmo com o painel fechado entre uma e outra.
     private static var firstNet: (down: UInt64, up: UInt64)?
 
+    private var ticks = 0
+
     func start() {
         guard timer == nil else { return }
+        let battery = Self.batteryInfo()
+        now.batteryHealth = battery.health
+        now.batteryCycles = battery.cycles
         sample()
         let t = Timer(timeInterval: 2, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.sample() } }
         t.tolerance = 0.5
@@ -705,7 +734,62 @@ final class SystemProbe: ObservableObject {
             s.up = (net.up &- l.up) / 2
         }
         lastNet = net
+        s.gpu = Self.gpuUsage()
         now = s
+        // O ps é um processo à parte: roda a cada 4 s, fora da fila principal.
+        ticks += 1
+        if ticks % 2 == 1 {
+            Task.detached { [weak self] in
+                let list = parseHungry(SystemProbe.runPS())
+                await MainActor.run { self?.now.hungry = list }
+            }
+        }
+    }
+
+    nonisolated static func runPS() -> String {
+        let p = Process()
+        let pipe = Pipe()
+        p.executableURL = URL(fileURLWithPath: "/bin/ps")
+        p.arguments = ["-Aceo", "pcpu,comm", "-r"]
+        p.standardOutput = pipe
+        p.standardError = FileHandle.nullDevice
+        guard (try? p.run()) != nil else { return "" }
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        p.waitUntilExit()
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    /// Uso da GPU que o próprio driver publica, sem pedir permissão.
+    private static func gpuUsage() -> Double? {
+        var it: io_iterator_t = 0
+        guard IOServiceGetMatchingServices(kIOMainPortDefault, IOServiceMatching("IOAccelerator"), &it) == KERN_SUCCESS else { return nil }
+        defer { IOObjectRelease(it) }
+        var best: Double?
+        var service = IOIteratorNext(it)
+        while service != 0 {
+            if let stats = IORegistryEntryCreateCFProperty(service, "PerformanceStatistics" as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? [String: Any],
+               let used = (stats["Device Utilization %"] ?? stats["GPU Activity(%)"]) as? Int {
+                best = max(best ?? 0, Double(used) / 100)
+            }
+            IOObjectRelease(service)
+            service = IOIteratorNext(it)
+        }
+        return best
+    }
+
+    /// Saúde da bateria: capacidade de hoje sobre a de fábrica, e os ciclos.
+    private static func batteryInfo() -> (health: Int?, cycles: Int?) {
+        let service = IOServiceGetMatchingService(kIOMainPortDefault, IOServiceMatching("AppleSmartBattery"))
+        guard service != 0 else { return (nil, nil) }
+        defer { IOObjectRelease(service) }
+        func number(_ key: String) -> Int? {
+            IORegistryEntryCreateCFProperty(service, key as CFString, kCFAllocatorDefault, 0)?.takeRetainedValue() as? Int
+        }
+        let design = number("DesignCapacity")
+        let full = number("AppleRawMaxCapacity") ?? number("NominalChargeCapacity")
+        var health: Int?
+        if let design, let full, design > 0 { health = min(100, Int((Double(full) / Double(design) * 100).rounded())) }
+        return (health, number("CycleCount"))
     }
 
     private static func netBytes() -> ((down: UInt64, up: UInt64), String?) {
@@ -933,12 +1017,29 @@ struct MenuBarPanel: View {
 
     private var system: some View {
         let n = probe.now
-        return VStack(spacing: 20) {
+        return ScrollView(showsIndicators: false) { systemRows(n) }
+    }
+
+    private func systemRows(_ n: SystemSnapshot) -> some View {
+        VStack(spacing: 16) {
             meter("CPU", "\(Int(n.cpu * 100))%", n.cpu)
             meter("Memória", "\(memoryText(n.memoryUsed)) / \(memoryText(n.memoryTotal))", Double(n.memoryUsed) / Double(max(n.memoryTotal, 1)))
             meter("Disco", loc("%@ livres", bytesText(UInt64(max(n.diskFree, 0)))), 1 - Double(n.diskFree) / Double(max(n.diskTotal, 1)))
+            if let g = n.gpu {
+                meter("GPU", "\(Int(g * 100))%", g)
+            }
             if let b = n.battery {
-                meter(n.charging ? "Bateria, Carregando" : "Bateria", "\(b)%", Double(b) / 100, warnHigh: false)
+                VStack(spacing: 4) {
+                    meter(n.charging ? "Bateria, Carregando" : "Bateria", "\(b)%", Double(b) / 100, warnHigh: false)
+                    if let h = n.batteryHealth {
+                        HStack {
+                            Text(loc("Saúde %@%%", "\(h)")).foregroundStyle(h < 80 ? Color.orange : Bench.faint)
+                            Spacer()
+                            if let c = n.batteryCycles { Text(loc("%@ ciclos", "\(c)")).foregroundStyle(Bench.faint) }
+                        }
+                        .font(.system(size: 12)).monospacedDigit()
+                    }
+                }
             }
             VStack(spacing: 5) {
                 HStack(alignment: .firstTextBaseline) {
@@ -959,9 +1060,24 @@ struct MenuBarPanel: View {
                 .font(.system(size: 12))
             }
             .accessibilityElement(children: .contain)
+            if !n.hungry.isEmpty {
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(loc("Gastando Mais CPU")).font(.system(size: 13)).foregroundStyle(.secondary)
+                    ForEach(Array(n.hungry.enumerated()), id: \.offset) { _, h in
+                        HStack {
+                            Text(h.name).font(.system(size: 13)).lineLimit(1)
+                            Spacer()
+                            Text(String(format: "%.0f%%", h.cpu)).font(.system(size: 13, weight: .semibold)).monospacedDigit()
+                                .foregroundStyle(h.cpu >= 80 ? Color.red : Color.primary)
+                        }
+                    }
+                }
+                .accessibilityElement(children: .combine)
+            }
         }
         .padding(.horizontal, 18)
         .padding(.top, 6)
+        .padding(.bottom, 10)
     }
 
     private func meter(_ title: String, _ value: String, _ part: Double, warnHigh: Bool = true) -> some View {

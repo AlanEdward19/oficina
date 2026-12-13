@@ -20,7 +20,7 @@ clean.oprimo.dev em 09/11/2026; dock.oprimo.dev (Mac 0.15.1, Windows 0.9.0-beta)
 ### O que o Mac está fazendo
 | Recurso | Estado |
 |---|---|
-| Monitor do sistema | 🟡 CPU, memória, disco, bateria. Falta GPU, temperaturas, saúde da bateria, apps gastões |
+| Monitor do sistema | 🟡 CPU, memória, disco, GPU, bateria com saúde e ciclos, os 3 apps que mais gastam. Falta temperaturas |
 | Controle de ventoinhas | ⬜ precisa de helper com privilégio |
 | Leituras na barra de menus | ⬜ |
 | Rede | 🟡 tráfego ao vivo, total da sessão, IP local (clique copia). Falta teste de velocidade |
