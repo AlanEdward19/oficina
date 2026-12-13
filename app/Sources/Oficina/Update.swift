@@ -33,15 +33,22 @@ final class Updates {
     }
 
     func check(manual: Bool = false) {
-        guard let build = Self.build,
-              let api = URL(string: "https://api.github.com/repos/AlanEdward19/oficina/releases/latest") else { return }
+        // OFICINA_RELEASES_URL só serve para o teste do CI (uma release de exemplo local).
+        let source = ProcessInfo.processInfo.environment["OFICINA_RELEASES_URL"] ?? "https://api.github.com/repos/AlanEdward19/oficina/releases/latest"
+        guard let build = Self.build, let api = URL(string: source) else { return }
         var req = URLRequest(url: api)
         req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
         Task {
             guard let (data, resp) = try? await URLSession.shared.data(for: req),
                   (resp as? HTTPURLResponse)?.statusCode == 200,
                   let rel = try? JSONDecoder().decode(Release.self, from: data) else {
-                if manual { answer?(tr("Não consegui ver se há build nova agora. Tente daqui a pouco.")) }
+                NSLog("Oficina: não deu para ver se há build nova agora")
+                if manual {
+                    answer?(tr("Não consegui ver se há build nova agora. Tente daqui a pouco."))
+                } else {
+                    // Sem internet ou limite da API: tenta de novo daqui a 20 min.
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 20 * 60) { [weak self] in self?.check() }
+                }
                 return
             }
             guard let n = rel.build, n > build else {

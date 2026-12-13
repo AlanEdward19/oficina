@@ -301,6 +301,8 @@ window.Oficina = {
       rel = await r.json();
     } catch {
       if (manual) Pet.say("Não consegui ver se há build nova agora. Tente daqui a pouco.");
+      // Sem internet ou limite da API: tenta de novo daqui a 20 min.
+      else setTimeout(() => this.update(build, platform, false), 20 * 60e3);
       return;
     }
     const n = Number((/^b(\d+)$/.exec(rel.tag_name || "") || [])[1]);

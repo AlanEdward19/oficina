@@ -93,14 +93,21 @@ ls ~/Library/DoNotDisturb/DB/ >> "$out/relatorio.txt" 2>&1 || echo "sem acesso a
 # Liga o "seguir o Foco" no app de verdade: sem Foco ativo, ele não pode reclamar de permissão.
 defaults write $id dockFollowFocus -bool true
 
-# Aviso de Atualizar: esta é a build 0, então a Oficina acha a release mais nova
-# meio minuto depois de abrir, e a Faísca avisa.
+# Aviso de Atualizar: esta é a build 0, então meio minuto depois de abrir a Oficina
+# acha uma build nova e a Faísca avisa. A release vem de um servidor local, com o
+# mesmo formato da API do GitHub (a API limita os pedidos do IP do runner).
+mkdir -p /tmp/rel
+printf '{"tag_name":"b99","html_url":"https://github.com/AlanEdward19/oficina/releases/tag/b99","assets":[{"name":"Oficina-macOS.zip","browser_download_url":"https://github.com/AlanEdward19/oficina/releases/download/b99/Oficina-macOS.zip"}]}' > /tmp/rel/latest
+(cd /tmp/rel && python3 -m http.server 8765 --bind 127.0.0.1 >/dev/null 2>&1) & srv=$!
+export OFICINA_RELEASES_URL=http://127.0.0.1:8765/latest
 start 45
+unset OFICINA_RELEASES_URL
 /tmp/mouse $((W / 2)) 200; sleep 1
 screencapture -x "$out/atualizar.png"
 grep -h "Foco" "$out/oficina-erros.txt" >> "$out/relatorio.txt" 2>/dev/null
 grep -h "build nova" "$out/oficina-erros.txt" "$out/oficina-saida.txt" >> "$out/relatorio.txt" 2>/dev/null || echo "aviso de build nova: não apareceu" >> "$out/relatorio.txt"
 stop
+kill $srv 2>/dev/null
 defaults delete $id dockFollowFocus
 
 # Medida: tema padrão, todos os widgets, parada.
