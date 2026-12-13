@@ -1,0 +1,23 @@
+name: Prints da Dock
+# Roda a Oficina num Windows de verdade e guarda os prints e a medida de CPU como artefato.
+on:
+  workflow_dispatch:
+  push:
+    branches: ['claude/**']
+    paths: ['desktop/**', 'core/**', 'app/**', '.github/telas/**', '.github/workflows/telas.yml']
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pacote para Windows
+        shell: bash
+        run: bash scripts/build-windows.sh
+      - name: Prints e medida
+        shell: pwsh
+        run: ./.github/telas/windows.ps1 -App build/Oficina-Windows -Out telas
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: telas-windows
+          path: telas
