@@ -133,6 +133,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             if let tab = arg.split(separator: "=").dropFirst().first { tools.tab = String(tab) }
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.showBarPanel() }
         }
+        if let arg = CommandLine.arguments.first(where: { $0.hasPrefix("--fixar=") }), let image = NSImage(contentsOfFile: String(arg.dropFirst(8))) {
+            // Só para teste visual: fixa uma imagem na tela como a captura fixada.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.tools.pin(image) }
+        }
         if CommandLine.arguments.contains("--abrir-personalizar") {
             // Só para teste visual: espera os ajustes chegarem do core.
             DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.openPersonalize() }
@@ -809,7 +813,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             let id = Int(key.id)
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
-                    if id == 1 { d.togglePanel() } else if let s = Snap(rawValue: UInt32(id)) { d.tools.snap(s) } else if id == 9 { d.openClipboard() } else if id >= 11 { d.dock.store.switchTo(id - 11) }
+                    if id == 1 { d.togglePanel() } else if let s = Snap(rawValue: UInt32(id)) { d.tools.snap(s) } else if id == 9 { d.openClipboard() } else if id == 10 { d.tools.pastePlain() } else if id >= 11 { d.dock.store.switchTo(id - 11) }
                 }
             }
             return noErr
@@ -819,6 +823,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
                             EventHotKeyID(signature: signature, id: 1), GetApplicationEventTarget(), 0, &hotKey)
         RegisterEventHotKey(UInt32(kVK_ANSI_V), UInt32(controlKey | optionKey),
                             EventHotKeyID(signature: signature, id: 9), GetApplicationEventTarget(), 0, &clipKey)
+        // ⌃⌥⇧V cola sem formatação em qualquer app.
+        var plainKey: EventHotKeyRef?
+        RegisterEventHotKey(UInt32(kVK_ANSI_V), UInt32(controlKey | optionKey | shiftKey),
+                            EventHotKeyID(signature: signature, id: 10), GetApplicationEventTarget(), 0, &plainKey)
         // ⌃⌥1…9 trocam de ambiente da Dock.
         let digits = [kVK_ANSI_1, kVK_ANSI_2, kVK_ANSI_3, kVK_ANSI_4, kVK_ANSI_5, kVK_ANSI_6, kVK_ANSI_7, kVK_ANSI_8, kVK_ANSI_9]
         for (i, code) in digits.enumerated() {

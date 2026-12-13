@@ -61,9 +61,9 @@ clean.oprimo.dev em 09/11/2026; dock.oprimo.dev (Mac 0.15.1, Windows 0.9.0-beta)
 ### Área de transferência, arquivos e links
 | Recurso | Estado |
 |---|---|
-| Histórico | 🟡 texto, busca, fixar. Falta imagens, arquivos, ícone do app |
+| Histórico | ✅ texto, imagens e arquivos, com o ícone do app de origem, busca e fixar |
 | Limpar automaticamente | ⬜ |
-| Colar sem formatação | 🟡 converte o que está copiado. Falta o atalho de colar |
+| Colar sem formatação | ✅ botão e atalho ⌃⌥⇧V, que cola só o texto e devolve a cópia original |
 | Shelf de arquivos | ⬜ |
 | Atalhos do Finder | ⬜ |
 | Limpar URL | ✅ manual ou automático ao copiar |
@@ -86,7 +86,7 @@ clean.oprimo.dev em 09/11/2026; dock.oprimo.dev (Mac 0.15.1, Windows 0.9.0-beta)
 | Recurso | Estado |
 |---|---|
 | Seletor de captura | ⬜ |
-| Captura de tela | 🟡 área para a área de transferência. Falta anotar, janela, rolagem, fixar |
+| Captura de tela | 🟡 área ou janela para a cópia, anotar no Pré-Visualização, fixar na tela. Falta rolagem |
 | Gravação de tela | ⬜ |
 | Prévia da câmera | ⬜ |
 | Texto da tela e QR code | ✅ |

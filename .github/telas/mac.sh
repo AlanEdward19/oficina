@@ -118,8 +118,18 @@ defaults delete $id dockFollowFocus
 defaults write $id cleanLinksOn -bool true
 defaults write $id colorFormat -string HSL
 defaults write $id quitKeep -string com.apple.calculator
-for tab in sistema acoes apps; do
-  OFICINA_DOCK_FIXA=1 "$app/Contents/MacOS/Oficina" --abrir-barra=$tab >> "$out/oficina-saida.txt" 2>> "$out/oficina-erros.txt" &
+defaults write $id clipboardOn -bool true
+screencapture -x -R 0,0,520,300 /tmp/amostra.png
+# Histórico com texto, arquivo e imagem; o app da frente vira o ícone de origem.
+start 6
+open -a TextEdit; sleep 1
+printf 'Reunião às 15h com o time de design' | pbcopy; sleep 2
+osascript -e 'set the clipboard to POSIX file "/tmp/exemplo.txt"'; sleep 2
+osascript -e 'set the clipboard to (read (POSIX file "/tmp/amostra.png") as «class PNGf»)'; sleep 3
+stop
+for tab in sistema acoes clipboard apps; do
+  extra=""; [ $tab = apps ] && extra="--fixar=/tmp/amostra.png"
+  OFICINA_DOCK_FIXA=1 "$app/Contents/MacOS/Oficina" --abrir-barra=$tab $extra >> "$out/oficina-saida.txt" 2>> "$out/oficina-erros.txt" &
   pid=$!
   sleep 10
   if [ $tab = acoes ]; then
@@ -129,7 +139,7 @@ for tab in sistema acoes apps; do
   screencapture -x "$out/barra-$tab.png"
   stop
 done
-defaults delete $id cleanLinksOn; defaults delete $id colorFormat; defaults delete $id quitKeep
+defaults delete $id cleanLinksOn; defaults delete $id colorFormat; defaults delete $id quitKeep; defaults delete $id clipboardOn
 
 # Medida: tema padrão, todos os widgets, parada.
 defaults write $id dockTheme -string vidro

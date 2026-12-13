@@ -11,9 +11,26 @@ import Vision
 
 struct ClipEntry: Codable, Identifiable, Equatable {
     var id = UUID()
+    /// O texto copiado; em arquivos, um caminho por linha; em imagem, o tamanho.
     var text: String
     var pinned = false
     var date = Date()
+    /// App de onde veio a cópia.
+    var app: String?
+    /// Vazio para texto, "files" ou "image".
+    var kind: String?
+}
+
+/// Ícones de app e miniaturas do histórico, lidos uma vez só.
+@MainActor private var clipImages: [String: NSImage] = [:]
+
+@MainActor func appIcon(_ bundle: String?) -> NSImage? {
+    guard let bundle else { return nil }
+    if let i = clipImages[bundle] { return i }
+    guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundle) else { return nil }
+    let i = NSWorkspace.shared.icon(forFile: url.path)
+    clipImages[bundle] = i
+    return i
 }
 
 enum Snap: UInt32, CaseIterable {
@@ -128,6 +145,18 @@ final class Tools: ObservableObject {
     private var clipTimer: Timer?
     private var lastChange = 0
     private var clipFile: URL { supportDir.appendingPathComponent("clipboard.json") }
+    private var clipImageDir: URL { supportDir.appendingPathComponent("copias") }
+    private let maxImageBytes = 12_000_000
+
+    func imageFile(_ e: ClipEntry) -> URL { clipImageDir.appendingPathComponent("\(e.id.uuidString).png") }
+
+    func thumbnail(_ e: ClipEntry) -> NSImage? {
+        let key = e.id.uuidString
+        if let i = clipImages[key] { return i }
+        guard let i = NSImage(contentsOf: imageFile(e)) else { return nil }
+        clipImages[key] = i
+        return i
+    }
     private let maxClips = 200
     private let maxClipChars = 16_000
 
@@ -169,6 +198,21 @@ final class Tools: ObservableObject {
         let types = board.types?.map(\.rawValue) ?? []
         // Gerenciadores de senha marcam o que não deve ser guardado.
         if types.contains("org.nspasteboard.ConcealedType") || types.contains("org.nspasteboard.TransientType") { return }
+        let app = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
+        if clipboardOn, types.contains(NSPasteboard.PasteboardType.fileURL.rawValue),
+           let urls = board.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL], !urls.isEmpty {
+            remember(ClipEntry(text: urls.map(\.path).joined(separator: "\n"), app: app, kind: "files"))
+            return
+        }
+        if clipboardOn, board.string(forType: .string) == nil, let png = Self.pngData(board), png.count <= maxImageBytes, let image = NSImage(data: png) {
+            let e = ClipEntry(text: "\(Int(image.size.width))×\(Int(image.size.height))", app: app, kind: "image")
+            try? FileManager.default.createDirectory(at: clipImageDir, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+            guard (try? png.write(to: imageFile(e), options: .atomic)) != nil else { return }
+            clips.insert(e, at: 0)
+            trimClips()
+            saveClips()
+            return
+        }
         guard var text = board.string(forType: .string), !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, text.count <= maxClipChars else { return }
         if cleanLinksOn, let clean = cleanedURL(text) {
             board.clearContents()
@@ -178,19 +222,57 @@ final class Tools: ObservableObject {
             show("Tirei os rastreadores do link")
         }
         guard clipboardOn else { return }
-        if let i = clips.firstIndex(where: { $0.text == text }) {
+        remember(ClipEntry(text: text, app: app))
+    }
+
+    /// Texto e arquivos repetidos sobem para o topo em vez de duplicar.
+    private func remember(_ entry: ClipEntry) {
+        if let i = clips.firstIndex(where: { $0.text == entry.text && $0.kind == entry.kind }) {
             var e = clips.remove(at: i)
             e.date = Date()
+            e.app = entry.app ?? e.app
             clips.insert(e, at: 0)
         } else {
-            clips.insert(ClipEntry(text: text), at: 0)
+            clips.insert(entry, at: 0)
         }
         trimClips()
         saveClips()
     }
 
+    nonisolated private static func pngData(_ board: NSPasteboard) -> Data? {
+        if let d = board.data(forType: .png) { return d }
+        guard let tiff = board.data(forType: .tiff), let rep = NSBitmapImageRep(data: tiff) else { return nil }
+        return rep.representation(using: .png, properties: [:])
+    }
+
+    private func discard(_ e: ClipEntry) {
+        guard e.kind == "image" else { return }
+        try? FileManager.default.removeItem(at: imageFile(e))
+        clipImages[e.id.uuidString] = nil
+    }
+
     private func trimClips() {
-        while clips.count > maxClips, let i = clips.lastIndex(where: { !$0.pinned }) { clips.remove(at: i) }
+        while clips.count > maxClips, let i = clips.lastIndex(where: { !$0.pinned }) { discard(clips.remove(at: i)) }
+    }
+
+    /// Devolve a cópia ao jeito em que veio: texto, arquivos ou imagem.
+    func use(_ e: ClipEntry) {
+        let board = NSPasteboard.general
+        switch e.kind {
+        case "files":
+            board.clearContents()
+            board.writeObjects(e.text.split(separator: "\n").map { URL(fileURLWithPath: String($0)) as NSURL })
+            lastChange = board.changeCount
+            show("Arquivos copiados")
+        case "image":
+            guard let data = try? Data(contentsOf: imageFile(e)) else { return show("A imagem não está mais aqui") }
+            board.clearContents()
+            board.setData(data, forType: .png)
+            lastChange = board.changeCount
+            show("Imagem copiada")
+        default:
+            copy(e.text)
+        }
     }
 
     private func saveClips() {
@@ -213,11 +295,13 @@ final class Tools: ObservableObject {
     }
 
     func removeClip(_ e: ClipEntry) {
+        discard(e)
         clips.removeAll { $0.id == e.id }
         saveClips()
     }
 
     func clearClips() {
+        for e in clips where !e.pinned { discard(e) }
         clips.removeAll { !$0.pinned }
         saveClips()
     }
@@ -349,6 +433,68 @@ final class Tools: ObservableObject {
     }
 
     func screenshotToClipboard() { run("/usr/sbin/screencapture", ["-i", "-c"]) }
+    func windowToClipboard() { run("/usr/sbin/screencapture", ["-i", "-W", "-c"]) }
+
+    /// Abre a captura no Pré-Visualização, que já tem setas, texto e destaque.
+    func captureAndMark() {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("Captura \(Self.stamp()).png")
+        run("/usr/sbin/screencapture", ["-i", "-P", file.path])
+    }
+
+    private var pins: [NSPanel] = []
+
+    /// Captura uma área e deixa por cima de tudo, para consultar enquanto trabalha.
+    func captureAndPin() {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("oficina-fixa-\(UUID().uuidString).png")
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+        p.arguments = ["-i", "-x", file.path]
+        p.terminationHandler = { [weak self] _ in
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    defer { try? FileManager.default.removeItem(at: file) }
+                    guard let image = NSImage(contentsOf: file) else { return }
+                    self?.pin(image)
+                }
+            }
+        }
+        try? p.run()
+    }
+
+    func pin(_ image: NSImage) {
+        let screen = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1200, height: 800)
+        var size = image.size
+        let scale = min(1, screen.width * 0.5 / max(size.width, 1), screen.height * 0.6 / max(size.height, 1))
+        size = NSSize(width: size.width * scale, height: size.height * scale)
+        let panel = NSPanel(contentRect: NSRect(x: screen.midX - size.width / 2, y: screen.midY - size.height / 2, width: size.width, height: size.height),
+                            styleMask: [.borderless, .nonactivatingPanel, .resizable], backing: .buffered, defer: false)
+        panel.level = .floating
+        panel.isMovableByWindowBackground = true
+        panel.hasShadow = true
+        panel.backgroundColor = .clear
+        panel.isReleasedWhenClosed = false
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        panel.contentAspectRatio = size
+        let view = PinnedShotView(image: image) { [weak self, weak panel] in
+            guard let panel else { return }
+            panel.close()
+            self?.pins.removeAll { $0 === panel }
+        } copy: { [weak self] in
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.writeObjects([image])
+            self?.lastChange = NSPasteboard.general.changeCount
+            self?.show("Captura copiada")
+        }
+        panel.contentView = view
+        panel.orderFrontRegardless()
+        pins.append(panel)
+    }
+
+    private static func stamp() -> String {
+        let f = DateFormatter()
+        f.dateFormat = "yyyy-MM-dd HH.mm.ss"
+        return f.string(from: Date())
+    }
 
     /// Seleciona uma área da tela e lê o texto ou QR code, sem sair do Mac.
     func recognizeScreen() {
@@ -391,6 +537,35 @@ final class Tools: ObservableObject {
     func plainClipboard() {
         guard let text = NSPasteboard.general.string(forType: .string) else { return }
         copy(text, say: "Agora é só colar sem formatação")
+    }
+
+    /// ⌃⌥⇧V: cola só o texto no app da frente e devolve a cópia original logo depois.
+    func pastePlain() {
+        let board = NSPasteboard.general
+        guard let text = board.string(forType: .string) else { return show("Não há texto copiado") }
+        let options = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
+        guard AXIsProcessTrustedWithOptions(options) else { return show("Permita a Acessibilidade em Ajustes do Sistema") }
+        let saved: [NSPasteboardItem] = (board.pasteboardItems ?? []).map { item in
+            let c = NSPasteboardItem()
+            for t in item.types { if let d = item.data(forType: t) { c.setData(d, forType: t) } }
+            return c
+        }
+        board.clearContents()
+        board.setString(text, forType: .string)
+        let changed = board.changeCount
+        lastChange = changed
+        let source = CGEventSource(stateID: .combinedSessionState)
+        for down in [true, false] {
+            let e = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(kVK_ANSI_V), keyDown: down)
+            e?.flags = .maskCommand
+            e?.post(tap: .cghidEventTap)
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
+            guard board.changeCount == changed, !saved.isEmpty else { return }
+            board.clearContents()
+            board.writeObjects(saved)
+            self?.lastChange = board.changeCount
+        }
     }
 
     func restoreOnLaunch() {
@@ -791,7 +966,13 @@ struct MenuBarPanel: View {
             Rectangle().fill(Bench.line).frame(height: 1)
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 3), spacing: 13) {
                 ActionTile(title: "Ler Texto", icon: "text.viewfinder", tint: tint) { act(tools.recognizeScreen) }
-                ActionTile(title: "Capturar", icon: "camera.viewfinder", tint: tint) { act(tools.screenshotToClipboard) }
+                ActionTile(title: "Capturar", icon: "camera.viewfinder", tint: tint, hint: loc("Área para a cópia. Botão direito: janela, anotar ou fixar na tela.")) { act(tools.screenshotToClipboard) }
+                    .contextMenu {
+                        Button(loc("Área para a Cópia")) { act(tools.screenshotToClipboard) }
+                        Button(loc("Janela para a Cópia")) { act(tools.windowToClipboard) }
+                        Button(loc("Área e Anotar")) { act(tools.captureAndMark) }
+                        Button(loc("Área e Fixar na Tela")) { act(tools.captureAndPin) }
+                    }
                 ActionTile(title: "Conta-gotas", icon: "eyedropper", tint: tint, hint: loc("Copia em %@. Botão direito troca o formato.", tools.colorFormat.rawValue)) { act(tools.pickColor) }
                     .contextMenu {
                         ForEach(ColorFormat.allCases, id: \.self) { f in
@@ -801,7 +982,7 @@ struct MenuBarPanel: View {
                         }
                     }
                 ActionTile(title: "Limpar Link", icon: "link", tint: tint) { tools.cleanClipboardURL() }
-                ActionTile(title: "Sem Formatação", icon: "textformat", tint: tint) { tools.plainClipboard() }
+                ActionTile(title: "Sem Formatação", icon: "textformat", tint: tint, hint: loc("Tira a formatação do que está copiado. Em qualquer app, ⌃⌥⇧V já cola sem formatação.")) { tools.plainClipboard() }
                 ActionTile(title: "Modo Escuro", icon: "circle.lefthalf.filled", tint: tint) { tools.toggleDarkMode() }
                 ActionTile(title: tools.desktopHidden ? "Mostrar Mesa" : "Ocultar Mesa", icon: "menubar.dock.rectangle", tint: tint) { tools.toggleDesktopIcons() }
                 ActionTile(title: "Apagar Tela", icon: "moon", tint: tint) { act(tools.screenOff) }
@@ -839,7 +1020,7 @@ struct MenuBarPanel: View {
     @ViewBuilder private var clipboard: some View {
         if !tools.clipboardOn {
             VStack(alignment: .leading, spacing: 14) {
-                Text(loc("Guarda textos copiados só neste Mac e ignora o que gerenciadores de senha marcam."))
+                Text(loc("Guarda textos, imagens e arquivos copiados só neste Mac e ignora o que gerenciadores de senha marcam."))
                     .font(.system(size: 14)).foregroundStyle(.secondary)
                 Button(loc("Ligar histórico")) { tools.clipboardOn = true }.buttonStyle(SolidStyle())
             }
@@ -862,9 +1043,34 @@ struct MenuBarPanel: View {
         }
     }
 
+    private func fileNames(_ e: ClipEntry) -> String {
+        e.text.split(separator: "\n").map { (String($0) as NSString).lastPathComponent }.joined(separator: ", ")
+    }
+
     private func clipRow(_ e: ClipEntry) -> some View {
         HoverRow(keepTrailing: e.pinned) {
-            Text(e.text).lineLimit(2).font(.system(size: 13)).frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 5)
+            if let icon = appIcon(e.app) {
+                Image(nsImage: icon).resizable().frame(width: 16, height: 16).accessibilityHidden(true)
+            }
+            switch e.kind {
+            case "image":
+                HStack(spacing: 8) {
+                    if let t = tools.thumbnail(e) {
+                        Image(nsImage: t).resizable().aspectRatio(contentMode: .fit).frame(maxWidth: 120, maxHeight: 48, alignment: .leading)
+                            .clipShape(RoundedRectangle(cornerRadius: 4))
+                    }
+                    Text(loc("Imagem %@", e.text)).font(.system(size: 12)).foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 5)
+            case "files":
+                HStack(spacing: 6) {
+                    Image(systemName: e.text.contains("\n") ? "doc.on.doc" : "doc").foregroundStyle(.secondary).accessibilityHidden(true)
+                    Text(fileNames(e)).lineLimit(2).font(.system(size: 13))
+                }
+                .frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 5)
+            default:
+                Text(e.text).lineLimit(2).font(.system(size: 13)).frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 5)
+            }
         } trailing: {
             Button {
                 tools.togglePin(e)
@@ -875,7 +1081,7 @@ struct MenuBarPanel: View {
             .help(loc(e.pinned ? "Desafixar" : "Fixar"))
             .accessibilityLabel(loc(e.pinned ? "Desafixar" : "Fixar"))
         }
-        .onTapGesture { tools.copy(e.text) }
+        .onTapGesture { tools.use(e) }
         .contextMenu {
             Button(loc(e.pinned ? "Desafixar" : "Fixar")) { tools.togglePin(e) }
             Button(loc("Apagar"), role: .destructive) { tools.removeClip(e) }
@@ -995,4 +1201,39 @@ private struct RowSwitch: ToggleStyle {
             Toggle("", isOn: configuration.$isOn).labelsHidden().toggleStyle(BenchSwitch(tint: tint))
         }
     }
+}
+
+/// Captura fixada por cima das janelas: arrasta para mover, duplo clique fecha.
+final class PinnedShotView: NSImageView {
+    private let onClose: () -> Void
+    private let onCopy: () -> Void
+
+    init(image: NSImage, close: @escaping () -> Void, copy: @escaping () -> Void) {
+        onClose = close
+        onCopy = copy
+        super.init(frame: .zero)
+        self.image = image
+        imageScaling = .scaleProportionallyUpOrDown
+        wantsLayer = true
+        layer?.cornerRadius = 6
+        layer?.masksToBounds = true
+        layer?.borderWidth = 1
+        layer?.borderColor = NSColor.white.withAlphaComponent(0.25).cgColor
+        toolTip = loc("Arraste para mover. Duplo clique fecha.")
+        let m = NSMenu()
+        m.addItem(withTitle: loc("Copiar"), action: #selector(copyShot), keyEquivalent: "").target = self
+        m.addItem(withTitle: loc("Fechar"), action: #selector(closeShot), keyEquivalent: "").target = self
+        menu = m
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    override var mouseDownCanMoveWindow: Bool { true }
+
+    override func mouseDown(with event: NSEvent) {
+        if event.clickCount >= 2 { onClose() } else { window?.performDrag(with: event) }
+    }
+
+    @objc private func copyShot() { onCopy() }
+    @objc private func closeShot() { onClose() }
 }

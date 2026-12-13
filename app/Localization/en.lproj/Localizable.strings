@@ -297,7 +297,7 @@
 "Apagar Tela" = "Screen Off";
 "Ejetar Discos" = "Eject Disks";
 "Escreva o que quiser guardar aqui." = "Write whatever you want to keep here.";
-"Guarda textos copiados só neste Mac e ignora o que gerenciadores de senha marcam." = "Keeps copied text only on this Mac and ignores what password managers mark.";
+"Guarda textos, imagens e arquivos copiados só neste Mac e ignora o que gerenciadores de senha marcam." = "Keeps copied text, images and files only on this Mac and ignores what password managers mark.";
 "Ligar histórico" = "Turn On History";
 "Nada copiado ainda" = "Nothing copied yet";
 "Nada encontrado" = "Nothing found";
@@ -316,3 +316,16 @@
 "Protegido do Encerrar Vários" = "Protected from Quit Several";
 "Proteger do Encerrar Vários" = "Protect from Quit Several";
 "Tirar a Proteção" = "Remove Protection";
+"Imagem %@" = "Image %@";
+"Arquivos copiados" = "Files copied";
+"Imagem copiada" = "Image copied";
+"A imagem não está mais aqui" = "The image is no longer here";
+"Não há texto copiado" = "There is no copied text";
+"Captura copiada" = "Capture copied";
+"Área para a cópia. Botão direito: janela, anotar ou fixar na tela." = "Area to the clipboard. Right-click: window, mark up or pin on screen.";
+"Área para a Cópia" = "Area to Clipboard";
+"Janela para a Cópia" = "Window to Clipboard";
+"Área e Anotar" = "Area and Mark Up";
+"Área e Fixar na Tela" = "Area and Pin on Screen";
+"Tira a formatação do que está copiado. Em qualquer app, ⌃⌥⇧V já cola sem formatação." = "Strips formatting from the clipboard. In any app, ⌃⌥⇧V pastes without formatting.";
+"Arraste para mover. Duplo clique fecha." = "Drag to move. Double-click closes.";
