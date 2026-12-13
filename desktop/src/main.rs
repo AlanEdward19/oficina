@@ -13,6 +13,7 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 mod dock;
+mod peek;
 mod system;
 
 use std::{
@@ -25,7 +26,7 @@ use std::{
 };
 use tao::{
     dpi::{LogicalPosition, LogicalSize, PhysicalPosition},
-    event::{Event, StartCause, WindowEvent},
+    event::{ElementState, Event, MouseButton, StartCause, WindowEvent},
     event_loop::{ControlFlow, EventLoopBuilder},
     window::{Window, WindowBuilder},
 };
@@ -289,6 +290,20 @@ fn monitor_area(m: &tao::monitor::MonitorHandle) -> (f64, f64, f64, f64) {
     let origin = m.position();
     let panel = if cfg!(windows) { 0.0 } else { 48.0 * m.scale_factor() };
     (origin.x as f64, origin.y as f64, size.width as f64, size.height as f64 - panel)
+}
+
+/// O HWND de uma janela nossa (0 fora do Windows).
+fn hwnd_of(win: &Window) -> isize {
+    #[cfg(windows)]
+    {
+        use tao::platform::windows::WindowExtWindows;
+        win.hwnd()
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = win;
+        0
+    }
 }
 
 /// Mostra ou esconde a barra de tarefas do Windows (todas, em todo monitor):
@@ -567,6 +582,30 @@ fn main() {
         })
         .collect();
 
+    // A prévia das janelas, uma só para todas as Docks (só o Windows desenha
+    // as miniaturas; nos outros sistemas ela nunca aparece).
+    let peek_win = {
+        let mut b = WindowBuilder::new()
+            .with_title("")
+            .with_decorations(false)
+            .with_resizable(false)
+            .with_always_on_top(true)
+            .with_focused(false)
+            .with_visible(false)
+            .with_inner_size(LogicalSize::new(240.0, 160.0));
+        #[cfg(windows)]
+        {
+            use tao::platform::windows::WindowBuilderExtWindows;
+            b = b.with_skip_taskbar(true);
+        }
+        b.build(&event_loop).expect("prévia das janelas")
+    };
+    let peek_hwnd = hwnd_of(&peek_win);
+    peek::prepare(peek_hwnd);
+    let mut peek = peek::Peek::default();
+    let mut peek_hide: Option<Instant> = None;
+    let mut peek_at = (0.0, 0.0);
+
     // O sistema medido a cada segundo e meio, fora do laço de eventos: janelas
     // abertas, processador, memória, bateria, Lixeira e Downloads novos.
     let downloads_seen = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(dock_data.downloads_seen));
@@ -659,9 +698,14 @@ fn main() {
         // Com auto-ocultar, olha o mouse a cada 120 ms; sem ele, só confere a
         // área dos monitores a cada 3 s (resolução ou barra de tarefas mudaram).
         let watching = dock_data.visible && dock_data.autohide && docks.iter().any(|d| d.shown);
-        *flow = ControlFlow::WaitUntil(Instant::now() + if watching { Duration::from_millis(120) } else { Duration::from_secs(3) });
+        let next = Instant::now() + if watching { Duration::from_millis(120) } else { Duration::from_secs(3) };
+        *flow = ControlFlow::WaitUntil(peek_hide.map_or(next, |t| t.min(next)));
         match event {
             Event::NewEvents(StartCause::ResumeTimeReached { .. }) => {
+                if peek_hide.is_some_and(|t| Instant::now() >= t) {
+                    peek_hide = None;
+                    peek.hide(peek_hwnd);
+                }
                 for d in &mut docks {
                     let area = monitor_area(&d.monitor);
                     if area != d.area {
@@ -675,7 +719,7 @@ fn main() {
                     for d in &mut docks {
                         let picker = d.popped;
                         if let Some((at_edge, over)) = dock_pointer(&d.win, &d.monitor, edge_of(&dock_data.look)) {
-                            if over {
+                            if over || peek.shown {
                                 d.seen = now;
                             }
                             // Escondida e o mouse ou encostou embaixo ou já está sobre a área
@@ -726,6 +770,29 @@ fn main() {
                     TrayIconBuilder::new().with_menu(Box::new(m)).with_tooltip("Faísca").with_icon(tray_icon_image()).build().ok()
                 });
             }
+            Event::WindowEvent { window_id, event, .. } if window_id == peek_win.id() => match event {
+                // Clique traz a janela; botão do meio fecha, como na barra de tarefas.
+                WindowEvent::CursorMoved { position, .. } => {
+                    peek_hide = None;
+                    peek_at = (position.x, position.y);
+                    peek.hover(peek::hit(&peek.rects, position.x, position.y));
+                }
+                WindowEvent::CursorLeft { .. } => {
+                    peek.hover(None);
+                    peek_hide = Some(Instant::now() + Duration::from_millis(250));
+                }
+                WindowEvent::MouseInput { state: ElementState::Released, button, .. } => {
+                    if let Some(h) = peek.window_at(peek_at.0, peek_at.1) {
+                        match button {
+                            MouseButton::Left => system::focus(&[h], false),
+                            MouseButton::Middle => system::close(&[h]),
+                            _ => {}
+                        }
+                        peek.hide(peek_hwnd);
+                    }
+                }
+                _ => {}
+            },
             Event::WindowEvent { window_id, event: WindowEvent::ScaleFactorChanged { .. }, .. } => {
                 // Resolução ou escala mudaram: volta a Dock daquele monitor para o centro.
                 if let Some(d) = docks.iter_mut().find(|d| d.win.id() == window_id) {
@@ -766,7 +833,35 @@ fn main() {
                         }
                         changed = true;
                     }
+                    "peek" => {
+                        // O ícone sob o mouse, em px CSS da janela da Dock; vazio = saiu.
+                        let req = serde_json::from_str::<serde_json::Value>(arg).ok();
+                        let at = req.as_ref().and_then(|v| Some((v.get("path")?.as_str()?.to_string(), v["x"].as_f64()?, v["y"].as_f64()?, v["w"].as_f64()?, v["h"].as_f64()?)));
+                        match (at, docks.get(i)) {
+                            (Some((path, x, y, w, h)), Some(d)) if !d.popped => {
+                                let hwnds: Vec<isize> = app_windows(&path, &sample, &mut targets).iter().filter(|w| !system::minimized(w.hwnd)).map(|w| w.hwnd).collect();
+                                match d.win.inner_position() {
+                                    Ok(pos) if !hwnds.is_empty() => {
+                                        let s = d.monitor.scale_factor();
+                                        let anchor = (pos.x as f64 + x * s, pos.y as f64 + y * s, w * s, h * s);
+                                        let side = match edge_of(&dock_data.look) {
+                                            Edge::Bottom => 0,
+                                            Edge::Left => 1,
+                                            Edge::Right => 2,
+                                        };
+                                        let (mp, ms) = (d.monitor.position(), d.monitor.size());
+                                        peek.show(peek_hwnd, &hwnds, s, anchor, side, (mp.x as f64, mp.y as f64, ms.width as f64, ms.height as f64));
+                                        peek_hide = None;
+                                    }
+                                    _ => peek.hide(peek_hwnd),
+                                }
+                            }
+                            _ if peek.shown => peek_hide = Some(Instant::now() + Duration::from_millis(300)),
+                            _ => {}
+                        }
+                    }
                     "open" => {
+                        peek.hide(peek_hwnd);
                         let wins = app_windows(arg, &sample, &mut targets);
                         if wins.is_empty() {
                             dock::launch(arg)
@@ -856,6 +951,9 @@ fn main() {
                         let _ = pet_view.evaluate_script(&format!("Oficina.say({})", serde_json::json!(arg)));
                     }
                     "pop" => {
+                        if arg == "1" {
+                            peek.hide(peek_hwnd);
+                        }
                         if let Some(d) = docks.get_mut(i) {
                             d.popped = arg == "1";
                             d.seen = Instant::now();

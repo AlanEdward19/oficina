@@ -46,7 +46,7 @@ CI runs the first three on every pull request. The end-to-end script uses a fake
 | Call detection | `app/Sources/Oficina/Call.swift` (`CallWatcher.known`) |
 | One Faísca across devices | `core/src/presence.rs`, `core/src/body.rs`, `app/Sources/Oficina/Devices.swift`; speaker in `devices/caixa/` |
 | Windows and Linux | `core/src/platform.rs`; desktop app in `desktop/`; its screens in `core/ui/`; package with `scripts/build-windows.sh` |
-| Dock on Windows and Linux (themes, widgets, settings) | `core/ui/dock.html`; open windows, CPU, battery, Trash and Downloads in `desktop/src/system.rs`; environments and app icons in `desktop/src/dock.rs` |
+| Dock on Windows and Linux (themes, widgets, settings) | `core/ui/dock.html`; open windows, CPU, battery, Trash and Downloads in `desktop/src/system.rs`; environments and app icons in `desktop/src/dock.rs`; window previews in `desktop/src/peek.rs` |
 | Calendar (opt-in) | `app/Sources/Oficina/Agenda.swift`; reminders in `core/src/mind/mod.rs` |
 | Listening and transcription | `app/Sources/Oficina/Listen.swift`; meetings in `core/src/meeting.rs` and `app/Sources/Oficina/Meetings.swift` |
 | Hardware workshop | `core/src/hardware/` (`sim.rs` for simulations, `oficina_cad.py` for the CAD helper) and `app/Sources/Oficina/Hardware.swift` |

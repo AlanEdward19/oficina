@@ -695,7 +695,7 @@ function rest() {
 }
 function showTip(el) {
   const t = $("tip");
-  if (!el || !el.dataset.tip || S.pop || S.drag != null) { t.classList.remove("on"); return; }
+  if (!el || !el.dataset.tip || S.pop || S.drag != null || S.peeking === el) { t.classList.remove("on"); return; }
   t.textContent = el.dataset.tip;
   const r = el.getBoundingClientRect();
   const w = t.offsetWidth, sd = side();
@@ -748,6 +748,8 @@ function click(el, e) {
   if (mk) { ipc("key:" + mk.dataset.k); return; }
   if (k === "app" || k === "open") {
     const running = el.classList.contains("run");
+    clearTimeout(S.peekT);
+    S.peeking = null;
     if (!running) launchFx(el);
     ipc((e.shiftKey ? "new:" : "open:") + el.dataset.path);
   } else if (k === "add") openPicker();
@@ -1252,8 +1254,22 @@ function restX(clientX) {
   const r = row.getBoundingClientRect();
   return side() ? S.my - r.top : clientX - r.left;
 }
-dockEl.addEventListener("mouseleave", () => { cancelAnimationFrame(frame); rest(); S.hover = null; $("tip").classList.remove("on"); });
-dockEl.addEventListener("mouseover", e => { const it = e.target.closest(".it"); if (it !== S.hover) { S.hover = it; showTip(it); } });
+dockEl.addEventListener("mouseleave", () => { cancelAnimationFrame(frame); rest(); S.hover = null; $("tip").classList.remove("on"); peekSoon(null); });
+dockEl.addEventListener("mouseover", e => { const it = e.target.closest(".it"); if (it !== S.hover) { S.hover = it; showTip(it); peekSoon(it); } });
+/// Parado sobre um app aberto, o app mostra a prévia das janelas dele (o
+/// Windows desenha as miniaturas numa janela própria, perto do ícone).
+function peekSoon(it) {
+  clearTimeout(S.peekT);
+  const open = it && (it.dataset.kind === "app" || it.dataset.kind === "open") && it.classList.contains("run");
+  if (!open) { if (S.peeking) { S.peeking = null; ipc("peek:"); } return; }
+  S.peekT = setTimeout(() => {
+    if (S.hover !== it || S.pop || S.drag != null) return;
+    const r = it.getBoundingClientRect();
+    S.peeking = it;
+    $("tip").classList.remove("on");
+    ipc("peek:" + JSON.stringify({ path: it.dataset.path, x: Math.round(r.left), y: Math.round(r.top), w: Math.round(r.width), h: Math.round(r.height) }));
+  }, S.peeking ? 120 : 650);
+}
 dockEl.addEventListener("contextmenu", e => { if (!e.target.closest(".it")) { e.preventDefault(); showPop(menu(barMenu())); } });
 $("row").addEventListener("wheel", e => {
   const st = e.target.closest("[data-stack]");

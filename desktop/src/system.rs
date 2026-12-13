@@ -497,9 +497,12 @@ impl Follow {
 }
 
 #[cfg(windows)]
-use win::{minimized, show};
+pub use win::minimized;
+#[cfg(windows)]
+use win::show;
+/// A janela está minimizada (fora do Windows, nunca).
 #[cfg(not(windows))]
-fn minimized(_: isize) -> bool {
+pub fn minimized(_: isize) -> bool {
     false
 }
 #[cfg(not(windows))]
