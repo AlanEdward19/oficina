@@ -209,6 +209,8 @@ enum UserEvent {
     DockStack(usize, String),
     /// PRs do GitHub, em JSON, para o widget de todas as Docks.
     DockGithub(String),
+    /// A agenda baixada (ou o motivo de não ter vindo), para todas as Docks.
+    DockAgenda(String),
     /// O que está tocando (JSON já conferido), para o widget de mídia.
     Media(String),
     /// Medida nova do sistema: janelas abertas, processador, bateria…
@@ -880,6 +882,11 @@ fn main() {
                 }
                 _ => {}
             },
+            Event::UserEvent(UserEvent::DockAgenda(json)) => {
+                for d in &docks {
+                    let _ = d.view.evaluate_script(&format!("Dock.agenda({json})"));
+                }
+            }
             Event::UserEvent(UserEvent::Media(json)) => {
                 for d in &docks {
                     let _ = d.view.evaluate_script(&format!("Dock.media({json})"));
@@ -908,6 +915,12 @@ fn main() {
                             system::press("tray");
                             tray_until = Some(Instant::now() + Duration::from_secs(10));
                         }
+                    }
+                    "agenda" => {
+                        let (url, p) = (arg.to_string(), proxy.clone());
+                        std::thread::spawn(move || {
+                            let _ = p.send_event(UserEvent::DockAgenda(system::agenda(&url).to_string()));
+                        });
                     }
                     "peek" => {
                         // O ícone sob o mouse, em px CSS da janela da Dock; vazio = saiu.

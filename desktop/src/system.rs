@@ -672,6 +672,44 @@ pub fn parse_prs(json: &str) -> Vec<Pr> {
         .unwrap_or_default()
 }
 
+/// Endereço iCal aceitável: https (ou webcal, que é https), sem espaços nem
+/// caracteres de controle. Devolve já como https.
+pub fn ics_url(url: &str) -> Option<String> {
+    let url = url.trim();
+    let rest = url.strip_prefix("https://").or_else(|| url.strip_prefix("webcal://"))?;
+    if rest.is_empty() || url.len() > 2000 || url.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        return None;
+    }
+    Some(format!("https://{rest}"))
+}
+
+/// Baixa a agenda (.ics) do endereço secreto que a pessoa colou, com o curl
+/// que vem no Windows 10+. O texto vai para a página da Dock, que lê os eventos.
+pub fn agenda(url: &str) -> serde_json::Value {
+    let Some(url) = ics_url(url) else {
+        return serde_json::json!({"ok": false, "reason": "Cole o endereço iCal (começa com https:// ou webcal://)."});
+    };
+    let mut cmd = std::process::Command::new("curl");
+    cmd.args(["-sSL", "--fail", "--max-time", "20", "--max-filesize", "5000000", "--proto", "=https", "--url", &url]);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000);
+    }
+    match cmd.output() {
+        Err(_) => serde_json::json!({"ok": false, "reason": "Não achei o curl neste computador."}),
+        Ok(o) if !o.status.success() => serde_json::json!({"ok": false, "reason": "Não consegui baixar a agenda. Confira o endereço."}),
+        Ok(o) => {
+            let text = String::from_utf8_lossy(&o.stdout).to_string();
+            if text.contains("BEGIN:VCALENDAR") {
+                serde_json::json!({"ok": true, "ics": text})
+            } else {
+                serde_json::json!({"ok": false, "reason": "Esse endereço não é de uma agenda iCal."})
+            }
+        }
+    }
+}
+
 /// Copia texto curto (uma cor) quando a página não consegue.
 pub fn copy(text: &str) {
     use std::io::Write;
@@ -732,6 +770,16 @@ mod tests {
     #[test]
     fn nome_do_app_pelo_arquivo() {
         assert_eq!(app_name("/usr/bin/firefox"), "Firefox");
+    }
+
+    #[test]
+    fn endereco_da_agenda() {
+        assert_eq!(ics_url("webcal://calendar.example.com/a.ics").as_deref(), Some("https://calendar.example.com/a.ics"));
+        assert_eq!(ics_url(" https://x.example/b.ics ").as_deref(), Some("https://x.example/b.ics"));
+        assert!(ics_url("http://x.example/b.ics").is_none());
+        assert!(ics_url("file:///etc/passwd").is_none());
+        assert!(ics_url("https://x.example/a b").is_none());
+        assert!(ics_url("https://").is_none());
     }
 
     #[test]

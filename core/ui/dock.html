@@ -337,6 +337,13 @@
   .crow { display: flex; align-items: center; gap: 12px; padding: 7px 0; border-bottom: 1px solid var(--line); font-size: 12px; }
   .cdot { width: 18px; height: 18px; border-radius: 5px; flex-shrink: 0; box-shadow: inset 0 0 0 1px rgba(0,0,0,.15); }
   .prt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; margin-right: 10px; }
+  .cal .day { position: absolute; left: 0; right: 0; top: 52%; text-align: center; font-size: calc(var(--s) * .2); font-weight: 650; line-height: 1; }
+  .agenda .task { align-items: baseline; }
+  .agenda .task .tt small { display: block; color: var(--faint); font-size: 12px; margin-top: 1px; }
+  .agenda .task.now .when { color: #ff9f0a; }
+  .agenda h3:first-of-type { margin-top: 8px; }
+  .agenda .task .when { width: 96px; }
+  .agenda .task { padding: 6px 0; }
   .task .when { color: var(--tint); font-size: 12px; font-weight: 600; width: 112px; flex-shrink: 0; white-space: nowrap; }
   .qrow { display: flex; align-items: center; gap: 14px; margin-top: 12px; font-size: 13px; }
   .qrow button { color: var(--faint); white-space: nowrap; }
@@ -384,7 +391,7 @@ const WIDGETS = [
   ["bateria", "Bateria", ""], ["foco", "Foco", ""], ["nota", "Nota", ""],
   ["agua", "Água", ""], ["tarefas", "Tarefas", ""], ["cor", "Conta-gotas", ""], ["github", "GitHub", ""],
   ["lembretes", "Lembretes", ""], ["conversor", "Conversor", ""], ["bandeja", "Bandeja do Windows", ""], ["clipboard", "Área de transferência", ""], ["emoji", "Emojis", ""],
-  ["downloads", "Downloads", ""], ["lixeira", "Lixeira", ""],
+  ["agenda", "Agenda", ""], ["downloads", "Downloads", ""], ["lixeira", "Lixeira", ""],
 ];
 const ENV_COLORS = ["#0a84ff", "#ff375f", "#ff9f0a", "#30d158", "#bf5af2", "#8e8e93"];
 const DEFAULT_LOOK = { theme: "vidro", position: "baixo", size: 50, effect: "ampliar", launch: "pular", indicator: "ponto", plates: false,
@@ -468,6 +475,7 @@ function analogSvg(d) {
 
 const fmtTime = d => d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
 const WD = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
+const MONTHS = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
 const MO = ["JAN", "FEV", "MAR", "ABR", "MAI", "JUN", "JUL", "AGO", "SET", "OUT", "NOV", "DEZ"];
 
 function widget(id) {
@@ -556,6 +564,16 @@ function widget(id) {
       const next = r[0];
       return { cls: "todo", tip: next ? `Próximo lembrete: ${whenText(next.at)} · ${next.t}` : "Lembretes: clique para criar um", badge: r.length,
         html: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>${next && next.at - Date.now() < 3600000 ? `<circle cx="18" cy="6" r="2.6" fill="#ff9f0a" stroke="none"/>` : ""}</svg>` };
+    }
+    case "agenda": {
+      const a = S.agenda, now = Date.now();
+      const ev = a && a.ok ? a.events.find(e => e.end > now) : null;
+      const today = a && a.ok ? a.events.filter(e => e.end > now && new Date(e.start).toDateString() === new Date().toDateString()).length : 0;
+      const tip = !look().ics ? "Agenda: clique para conectar" : !a ? "Agenda: carregando…" : !a.ok ? "Agenda: " + a.reason
+        : ev ? `${ev.start <= now ? "Agora" : evWhen(ev)} · ${ev.t}` : "Agenda livre nos próximos 7 dias";
+      const soon = ev && !ev.allDay && ev.start - now < 15 * 60000;
+      return { cls: "cal", tip, badge: today,
+        html: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15.5" rx="2.6"/><path d="M3.5 9.5h17M8 3v4M16 3v4"/></svg><span class="day num"${soon ? ' style="color:#ff9f0a"' : ""}>${new Date().getDate()}</span>` };
     }
     case "conversor":
       return { cls: "todo", tip: "Conversor: medidas, peso, temperatura, dados e fusos",
@@ -855,6 +873,7 @@ function widgetClick(id, el) {
     case "ajustes": return ipc("key:quick");
     case "lembretes": return showPop(remindersPanel(), el);
     case "conversor": return showPop(converterPanel(), el);
+    case "agenda": if (look().ics && !S.agenda) loadAgenda(); return showPop(agendaPanel(), el);
     case "clipboard": return ipc("key:clipboard");
     case "bandeja": return ipc("tray");
     case "emoji": return ipc("key:emoji");
@@ -1245,6 +1264,205 @@ function tickReminders() {
   if (el) launchFx(el);
 }
 
+// MARK: Agenda: o endereço iCal secreto da agenda (Google, Outlook, iCloud).
+// O Rust baixa o arquivo; aqui só se lê. O endereço fica só neste computador.
+
+function loadAgenda() {
+  if (!look().ics || !allWidgets().includes("agenda")) return;
+  ipc("agenda:" + look().ics);
+}
+/// Linhas do .ics, já desdobradas, como { name, params, value }.
+function icsLines(text) {
+  return text.replace(/\r?\n[ \t]/g, "").split(/\r?\n/).map(line => {
+    let q = false, i = 0;
+    for (; i < line.length; i++) { if (line[i] === '"') q = !q; else if (line[i] === ":" && !q) break; }
+    const [name, ...ps] = line.slice(0, i).split(";");
+    const params = {};
+    for (const p of ps) { const k = p.indexOf("="); if (k > 0) params[p.slice(0, k).toUpperCase()] = p.slice(k + 1).replace(/^"|"$/g, ""); }
+    return { name: name.toUpperCase(), params, value: line.slice(i + 1) };
+  });
+}
+const icsText = v => v.replace(/\\n/gi, " ").replace(/\\([,;\\])/g, "$1").trim();
+// O Outlook manda fusos com nome do Windows.
+const WIN_TZ = { "E. South America Standard Time": "America/Sao_Paulo", "SA Eastern Standard Time": "America/Fortaleza", "Central Brazilian Standard Time": "America/Cuiaba",
+  "SA Western Standard Time": "America/Manaus", "Tocantins Standard Time": "America/Araguaina", "Bahia Standard Time": "America/Bahia", "Pacific Standard Time": "America/Los_Angeles",
+  "Mountain Standard Time": "America/Denver", "Central Standard Time": "America/Chicago", "Eastern Standard Time": "America/New_York", "GMT Standard Time": "Europe/London",
+  "W. Europe Standard Time": "Europe/Berlin", "Romance Standard Time": "Europe/Paris", "Argentina Standard Time": "America/Argentina/Buenos_Aires", "Tokyo Standard Time": "Asia/Tokyo",
+  "UTC": "UTC", "Coordinated Universal Time": "UTC" };
+/// Diferença do fuso para o UTC, em ms, no instante t. Fuso desconhecido: null.
+function tzOffset(t, tz) {
+  try {
+    const f = new Intl.DateTimeFormat("en-US", { timeZone: tz, hourCycle: "h23", year: "numeric", month: "numeric", day: "numeric", hour: "numeric", minute: "numeric", second: "numeric" });
+    const p = Object.fromEntries(f.formatToParts(new Date(t)).map(x => [x.type, +x.value]));
+    return Date.UTC(p.year, p.month - 1, p.day, p.hour % 24, p.minute, p.second) - Math.floor(t / 1000) * 1000;
+  } catch { return null; }
+}
+/// Hora de relógio num fuso ("Z", nome IANA/Windows, ou "" = deste computador) para instante.
+function wallToEpoch(y, mo, d, h, mi, s, zone) {
+  if (zone === "Z") return Date.UTC(y, mo - 1, d, h, mi, s);
+  const tz = zone && (WIN_TZ[zone] || zone);
+  const guess = Date.UTC(y, mo - 1, d, h, mi, s);
+  const o1 = tz ? tzOffset(guess, tz) : null;
+  if (o1 === null) return new Date(y, mo - 1, d, h, mi, s).getTime();
+  const o2 = tzOffset(guess - o1, tz);
+  return guess - o2;
+}
+/// "20261214T140000Z" / "20261214" com params → { wall, zone, allDay }.
+function icsDate(value, params) {
+  const m = /^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})(Z)?)?$/.exec(value.trim());
+  if (!m) return null;
+  const allDay = !m[4] || params.VALUE === "DATE";
+  const wall = [+m[1], +m[2], +m[3], +(m[4] || 0), +(m[5] || 0), +(m[6] || 0)];
+  const zone = allDay ? "" : m[7] ? "Z" : params.TZID || "";
+  return { wall, zone, allDay, t: wallToEpoch(...wall, zone) };
+}
+function icsDuration(v) {
+  const m = /^([+-])?P(?:(\d+)W)?(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/.exec(v.trim());
+  if (!m) return 0;
+  return (m[1] === "-" ? -1 : 1) * ((+m[2] || 0) * 6048e5 + (+m[3] || 0) * 864e5 + (+m[4] || 0) * 36e5 + (+m[5] || 0) * 6e4 + (+m[6] || 0) * 1e3);
+}
+const DAYS = ["SU", "MO", "TU", "WE", "TH", "FR", "SA"];
+/// Dias [y, mo, d] de um mês que batem com BYDAY ("MO", "2TU", "-1FR") ou BYMONTHDAY.
+function monthDays(y, mo, r, d0) {
+  const last = new Date(Date.UTC(y, mo, 0)).getUTCDate();
+  let out = [];
+  if (r.BYMONTHDAY) out = r.BYMONTHDAY.split(",").map(Number).map(n => n < 0 ? last + n + 1 : n);
+  else if (r.BYDAY) for (const b of r.BYDAY.split(",")) {
+    const m = /^([+-]?\d+)?([A-Z]{2})$/.exec(b);
+    if (!m) continue;
+    const wd = DAYS.indexOf(m[2]);
+    const all = [];
+    for (let d = 1; d <= last; d++) if (new Date(Date.UTC(y, mo - 1, d)).getUTCDay() === wd) all.push(d);
+    if (!m[1]) out.push(...all); else { const n = +m[1]; const d = n > 0 ? all[n - 1] : all[all.length + n]; if (d) out.push(d); }
+  }
+  else out = [d0];
+  return out.filter(d => d >= 1 && d <= last).sort((a, b) => a - b).map(d => [y, mo, d]);
+}
+/// Começos de cada repetição entre o início do evento e `to`.
+function icsRepeat(ev, r, to) {
+  const [y0, mo0, d0, h, mi, s] = ev.wall;
+  const interval = Math.max(1, +r.INTERVAL || 1), count = r.COUNT ? +r.COUNT : Infinity;
+  const until = r.UNTIL ? (icsDate(r.UNTIL, {}) || { t: Infinity }).t : Infinity;
+  const day = (y, mo, d, k) => { const x = new Date(Date.UTC(y, mo - 1, d + k)); return [x.getUTCFullYear(), x.getUTCMonth() + 1, x.getUTCDate()]; };
+  const out = [];
+  let n = 0;
+  for (let p = 0; p < 20000; p++) {
+    let days;
+    if (r.FREQ === "DAILY") days = [day(y0, mo0, d0, p * interval)];
+    else if (r.FREQ === "WEEKLY") {
+      const dow = (new Date(Date.UTC(y0, mo0 - 1, d0)).getUTCDay() + 6) % 7;
+      const want = r.BYDAY ? r.BYDAY.split(",").map(b => (DAYS.indexOf(b.slice(-2)) + 6) % 7).sort((a, b) => a - b) : [dow];
+      days = want.map(w => day(y0, mo0, d0, p * 7 * interval - dow + w));
+    } else if (r.FREQ === "MONTHLY") {
+      const k = mo0 - 1 + p * interval;
+      days = monthDays(y0 + Math.floor(k / 12), k % 12 + 1, r, d0);
+    } else if (r.FREQ === "YEARLY") {
+      const months = r.BYMONTH ? r.BYMONTH.split(",").map(Number) : [mo0];
+      days = months.flatMap(m => monthDays(y0 + p * interval, m, r.BYDAY || r.BYMONTHDAY ? r : {}, d0));
+    } else break;
+    for (const [y, mo, d] of days) {
+      const t = wallToEpoch(y, mo, d, h, mi, s, ev.zone);
+      if (t < ev.start) continue;
+      if (t > until || n >= count || t >= to) return out;
+      n++;
+      out.push(t);
+    }
+  }
+  return out;
+}
+/// Eventos do .ics que acontecem entre `from` e `to`, em ordem.
+function icsEvents(text, from, to) {
+  const raw = [];
+  let cur = null;
+  for (const l of icsLines(text)) {
+    if (l.name === "BEGIN" && l.value === "VEVENT") cur = { ex: [] };
+    else if (l.name === "END" && l.value === "VEVENT") { if (cur) raw.push(cur); cur = null; }
+    else if (cur) {
+      if (l.name === "SUMMARY") cur.t = icsText(l.value);
+      else if (l.name === "LOCATION") cur.where = icsText(l.value);
+      else if (l.name === "UID") cur.uid = l.value;
+      else if (l.name === "STATUS") cur.status = l.value.toUpperCase();
+      else if (l.name === "DTSTART") cur.dtstart = icsDate(l.value, l.params);
+      else if (l.name === "DTEND") cur.dtend = icsDate(l.value, l.params);
+      else if (l.name === "DURATION") cur.dur = icsDuration(l.value);
+      else if (l.name === "RRULE") cur.rrule = Object.fromEntries(l.value.split(";").map(p => p.split("=")).map(([k, v]) => [k.toUpperCase(), (v || "").toUpperCase()]));
+      else if (l.name === "EXDATE") for (const v of l.value.split(",")) { const d = icsDate(v, l.params); if (d) cur.ex.push(d.t); }
+      else if (l.name === "RECURRENCE-ID") cur.rid = icsDate(l.value, l.params);
+    }
+  }
+  // Ocorrências mudadas (RECURRENCE-ID) tiram a original da série.
+  const moved = new Set(raw.filter(e => e.rid && e.uid).map(e => e.uid + "@" + e.rid.t));
+  const out = [];
+  for (const e of raw) {
+    if (!e.dtstart || e.status === "CANCELLED") continue;
+    const s = e.dtstart, start = s.t;
+    const dur = e.dtend ? Math.max(0, e.dtend.t - start) : e.dur !== undefined ? e.dur : s.allDay ? 864e5 : 0;
+    const ev = { wall: s.wall, zone: s.zone, start };
+    const starts = e.rrule && !e.rid ? icsRepeat(ev, e.rrule, to) : [start];
+    for (const t of starts) {
+      if (e.ex.includes(t) || (e.rrule && !e.rid && moved.has(e.uid + "@" + t))) continue;
+      const end = t + (dur || (s.allDay ? 864e5 : 0));
+      if (t < to && (end > from || (dur === 0 && t >= from))) out.push({ t: e.t || "(sem título)", where: e.where || "", start: t, end: end || t, allDay: s.allDay });
+    }
+  }
+  return out.sort((a, b) => a.start - b.start || b.allDay - a.allDay);
+}
+function evWhen(e) {
+  const d = new Date(e.start), now = new Date();
+  const mins = Math.round((e.start - now) / 60000);
+  if (!e.allDay && mins < 60) return mins <= 0 ? "agora" : `em ${mins} min`;
+  const day = d.toDateString() === now.toDateString() ? "hoje" : d.toDateString() === new Date(now.getTime() + 864e5).toDateString() ? "amanhã" : `${WD[d.getDay()]}, ${d.getDate()}`;
+  return e.allDay ? day : `${day} às ${fmtTime(d)}`;
+}
+function agendaPanel() {
+  const a = S.agenda, ics = look().ics;
+  const el = () => document.querySelector('[data-w="agenda"]');
+  if (!ics || S.agendaEdit) {
+    const save = () => {
+      const v = ($("icsurl").value || "").trim();
+      if (!/^(https|webcal):\/\/\S+$/i.test(v)) { $("icsurl").focus(); return; }
+      S.agendaEdit = false; S.agenda = null; setLook({ ics: v }); loadAgenda(); showPop(agendaPanel(), el());
+    };
+    setTimeout(() => $("icsurl") && $("icsurl").focus(), 30);
+    return `<div class="panel agenda" style="width:420px"><h2>Agenda</h2>
+      <div class="muted">Cole o endereço secreto iCal da sua agenda. Ele fica só neste computador.</div>
+      <h3>Onde achar</h3>
+      <div class="muted" style="line-height:1.55">Google Agenda: Configurações › sua agenda › Endereço secreto no formato iCal.<br>Outlook: Configurações › Calendário › Calendários compartilhados › Publicar › ICS.</div>
+      <input type="text" id="icsurl" style="margin-top:12px" placeholder="https://… ou webcal://…" value="${esc(ics || "")}" data-ev="keydown" data-h="${on(e => { if (e.key === "Enter") save(); })}">
+      <div class="qrow"><button data-h="${on(save)}">Conectar</button>${ics ? `<button data-h="${on(() => { S.agendaEdit = false; showPop(agendaPanel(), el()); })}">Voltar</button>` : ""}</div></div>`;
+  }
+  const foot = `<div class="qrow"><button data-h="${on(() => { S.agenda = null; loadAgenda(); showPop(agendaPanel(), el()); })}">Atualizar</button><button data-h="${on(() => { S.agendaEdit = true; showPop(agendaPanel(), el()); })}">Trocar endereço</button><button data-h="${on(() => { S.agenda = null; setLook({ ics: null }); showPop(agendaPanel(), el()); })}">Desconectar</button></div>`;
+  if (!a) return `<div class="panel agenda" style="width:420px"><h2>Agenda</h2><p class="muted">Carregando…</p>${foot}</div>`;
+  if (!a.ok) return `<div class="panel agenda" style="width:420px"><h2>Agenda</h2><p class="muted">${esc(a.reason)}</p>${foot}</div>`;
+  const now = Date.now(), groups = [];
+  for (const e of a.events.filter(e => e.end > now).slice(0, 8)) {
+    const d = new Date(Math.max(e.start, now)), k = d.toDateString();
+    const name = k === new Date().toDateString() ? "Hoje" : k === new Date(now + 864e5).toDateString() ? "Amanhã" : `${WD[d.getDay()]}, ${d.getDate()} de ${MONTHS[d.getMonth()]}`;
+    if (!groups.length || groups[groups.length - 1][0] !== name) groups.push([name, []]);
+    groups[groups.length - 1][1].push(e);
+  }
+  const row = e => `<div class="task${!e.allDay && e.start <= now ? " now" : ""}"><span class="when num">${e.allDay ? "Dia todo" : !e.allDay && e.start <= now ? "Agora" : fmtTime(new Date(e.start)) + (e.end > e.start ? "–" + fmtTime(new Date(e.end)) : "")}</span><span class="tt">${esc(e.t)}${e.where ? `<small>${esc(e.where)}</small>` : ""}</span></div>`;
+  return `<div class="panel agenda" style="width:420px"><h2>Agenda</h2>
+    ${groups.map(([n, list]) => `<h3>${n}</h3><div class="list tasks">${list.map(row).join("")}</div>`).join("") || `<p class="muted" style="margin:10px 0">Nada nos próximos 7 dias.</p>`}${foot}</div>`;
+}
+/// A Faísca avisa 5 minutos antes de cada compromisso com hora.
+function tickAgenda() {
+  const a = S.agenda;
+  if (!a || !a.ok) return;
+  S.agendaSaid = S.agendaSaid || new Set();
+  const now = Date.now();
+  for (const e of a.events) {
+    const key = e.start + e.t;
+    if (!e.allDay && e.start > now && e.start - now <= 5 * 60000 && !S.agendaSaid.has(key)) {
+      S.agendaSaid.add(key);
+      ipc("say:Daqui a pouco: " + e.t);
+      const el = document.querySelector('[data-w="agenda"]');
+      if (el) launchFx(el);
+    }
+  }
+  refreshWidgets();
+}
+
 // MARK: Conversor, sem internet.
 
 const UNITS = {
@@ -1420,6 +1638,11 @@ window.Dock = {
     S.media = m && m.title ? { title: String(m.title), artist: String(m.artist || ""), playing: !!m.playing, art } : null;
     refreshWidgets();
   },
+  agenda(r) {
+    S.agenda = r && r.ok ? { ok: true, events: icsEvents(String(r.ics), Date.now(), Date.now() + 7 * 864e5).slice(0, 60) } : { ok: false, reason: String((r && r.reason) || "Não consegui ler a agenda.") };
+    refreshWidgets();
+    if (S.pop && $("pop").querySelector(".agenda")) showPop(agendaPanel(), document.querySelector('[data-w="agenda"]'));
+  },
   github(g) { S.github = g; refreshWidgets(); if ($("pop").querySelector(".panel h2") && $("pop").querySelector(".panel h2").textContent === "GitHub") showPop(githubPanel(), document.querySelector('[data-w="github"]')); },
   stack(list) { if (S.pop) showPop(stackPanel(list), document.querySelector('[data-w="downloads"]')); },
   appear() { const d = $("dock"); d.style.animation = "none"; void d.offsetWidth; d.style.animation = (side() === "left" ? "rise-l" : side() === "right" ? "rise-r" : onTop() ? "rise-t" : "rise") + " .26s cubic-bezier(.2,.9,.3,1)"; },
@@ -1497,12 +1720,15 @@ const minute = () => { refreshWidgets(); setTimeout(minute, 60000 - Date.now() %
 setTimeout(minute, 60000 - Date.now() % 60000 + 30);
 setInterval(tickFocus, 1000);
 setInterval(tickReminders, 5000);
+setInterval(tickAgenda, 30000);
+setInterval(loadAgenda, 15 * 60000);
 setInterval(loadWeather, 20 * 60000);
 setInterval(loadUsage, 60000);
 setInterval(loadMind, 15000);
 setInterval(loadGithub, 5 * 60000);
 render();
 ipc("ready");
+loadAgenda();
 setTimeout(() => { loadWeather(); loadUsage(); loadMind(); loadGithub(); }, 400);
 }
 </script>

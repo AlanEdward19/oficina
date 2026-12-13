@@ -194,7 +194,7 @@ A Dock do Mac (`app/Sources/Oficina/Dock.swift`) tem a própria lista de pendên
 | Lembretes | ✅ em 10 min, 30 min, 1 h ou num horário; a Faísca avisa na hora |
 | Conversor | ✅ distância, peso, volume, dados, temperatura e fusos, sem internet; clique copia |
 | Área de transferência e emojis | ✅ abrem o histórico (Win+V) e os emojis (Win+.) do próprio Windows: a Oficina não guarda o que você copia |
-| Agenda | ⬜ |
+| Agenda | ✅ endereço iCal secreto (Google, Outlook, iCloud): próximos 7 dias com repetições e fusos; a Faísca avisa 5 min antes |
 
 ### O que só a Oficina tem
 - A Dock é a casa de uma assistente: a Faísca mora no fim da barra, dorme, muda de humor e chama você quando tem uma iniciativa.
