@@ -664,13 +664,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         p.contentViewController = NSHostingController(rootView: MenuBarPanel(tools: tools, tint: colorFromHex(core.settings.body_color), openCleaner: { [weak self] in self?.openCleaner() }, close: { [weak self] in self?.popover?.performClose(nil) }))
         popover = p
         NSApp.activate(ignoringOtherApps: true)
-        if !statusItemVisible(button), let petView = pet?.view, petView.window?.isVisible == true {
-            // Ícone escondido atrás do notch ou numa barra cheia: o painel sai da Faísca.
-            p.show(relativeTo: petView.bounds, of: petView, preferredEdge: .maxY)
-        } else {
+        if statusItemVisible(button) {
             p.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         }
+        // Ícone escondido atrás do notch ou numa barra cheia: o painel abre no canto
+        // de cima, embaixo da barra, em vez de sair da tela.
+        let shown = p.contentViewController?.view.window
+        let onScreen = shown.map { w in w.isVisible && NSScreen.screens.contains { $0.frame.contains(w.frame) } } ?? false
+        if !onScreen {
+            let anchor = topRightAnchor()
+            p.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .minY)
+        }
         p.contentViewController?.view.window?.makeKey()
+    }
+
+    private var popoverAnchor: NSWindow?
+
+    private func topRightAnchor() -> NSView {
+        let v = (NSScreen.main ?? NSScreen.screens[0]).visibleFrame
+        let w = popoverAnchor ?? {
+            let w = NSWindow(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: false)
+            w.isOpaque = false
+            w.backgroundColor = .clear
+            w.ignoresMouseEvents = true
+            w.level = .statusBar
+            w.isReleasedWhenClosed = false
+            popoverAnchor = w
+            return w
+        }()
+        w.setFrame(NSRect(x: v.maxX - 190, y: v.maxY - 2, width: 2, height: 2), display: false)
+        w.orderFrontRegardless()
+        return w.contentView!
     }
 
     /// O macOS esconde ícones da barra que não cabem, inclusive atrás do notch.
@@ -682,7 +706,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         return !(f.midX > left.maxX && f.midX < right.minX)
     }
 
-    func popoverDidClose(_ notification: Notification) { popover = nil }
+    func popoverDidClose(_ notification: Notification) {
+        popover = nil
+        popoverAnchor?.orderOut(nil)
+    }
 
     /// O menu da Faísca (botão direito nela ou no ícone da barra): ela no topo,
     /// depois o que fazer agora, onde ela está, a Oficina e os ajustes.
