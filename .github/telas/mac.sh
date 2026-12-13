@@ -100,9 +100,11 @@ mkdir -p /tmp/rel
 printf '{"tag_name":"b99","html_url":"https://github.com/AlanEdward19/oficina/releases/tag/b99","assets":[{"name":"Oficina-macOS.zip","browser_download_url":"https://github.com/AlanEdward19/oficina/releases/download/b99/Oficina-macOS.zip"}]}' > /tmp/rel/latest
 (cd /tmp/rel && python3 -m http.server 8765 --bind 127.0.0.1 >/dev/null 2>&1) & srv=$!
 export OFICINA_RELEASES_URL=http://127.0.0.1:8765/latest
-start 45
+start 5
 unset OFICINA_RELEASES_URL
-/tmp/mouse $((W / 2)) 200; sleep 1
+/tmp/mouse $((W / 2)) 200
+for _ in $(seq 60); do grep -q "build nova" "$out/oficina-erros.txt" && break; sleep 1; done
+sleep 1.5
 screencapture -x "$out/atualizar.png"
 grep -h "Foco" "$out/oficina-erros.txt" >> "$out/relatorio.txt" 2>/dev/null
 grep -h "build nova" "$out/oficina-erros.txt" "$out/oficina-saida.txt" >> "$out/relatorio.txt" 2>/dev/null || echo "aviso de build nova: não apareceu" >> "$out/relatorio.txt"

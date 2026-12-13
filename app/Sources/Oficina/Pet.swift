@@ -302,7 +302,7 @@ final class PetFigure {
 
     /// Pensamento em voz alta, preso acima dela: anda junto quando ela anda.
     /// `left` e `right` limitam o balão à tela, em coordenadas dela.
-    func say(_ text: String, left: CGFloat, right: CGFloat) {
+    func say(_ text: String, left: CGFloat, right: CGFloat, hold: Double = 5) {
         thought?.removeFromSuperlayer()
         let font = NSFont.systemFont(ofSize: 12, weight: .medium)
         let attr = NSAttributedString(string: text, attributes: [.font: font, .foregroundColor: NSColor.white])
@@ -334,7 +334,7 @@ final class PetFigure {
         fade.duration = 0.2
         box.add(fade, forKey: "in")
         box.opacity = 1
-        DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self, weak box] in
+        DispatchQueue.main.asyncAfter(deadline: .now() + hold) { [weak self, weak box] in
             guard let box, self?.thought === box else { return }
             CATransaction.begin()
             CATransaction.setAnimationDuration(0.3)
@@ -954,7 +954,7 @@ final class PetController {
         guard !away, !hiddenAtHome, wake || !busy(), !resting else { return }
         guard force || Date().timeIntervalSince(lastSaid) > 90 else { return }
         lastSaid = Date()
-        figure.say(text, left: screen.minX - origin.x, right: screen.maxX - origin.x)
+        figure.say(text, left: screen.minX - origin.x, right: screen.maxX - origin.x, hold: wake ? 12 : 5)
     }
 
     private(set) var home = false
