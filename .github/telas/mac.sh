@@ -138,9 +138,11 @@ for tab in sistema acoes clipboard notas apps; do
     printf 'https://exemplo.com/p?utm_source=news&id=7&fbclid=abc' | pbcopy; sleep 3
     echo "link copiado com rastreador virou: $(pbpaste)" >> "$out/relatorio.txt"
   fi
+  kill -0 $pid 2>/dev/null || echo "A Oficina fechou sozinha na aba $tab" >> "$out/relatorio.txt"
   screencapture -x "$out/barra-$tab.png"
   stop
 done
+for f in ~/Library/Logs/DiagnosticReports/Oficina*; do [ -f "$f" ] && cp "$f" "$out/"; done
 defaults delete $id cleanLinksOn; defaults delete $id colorFormat; defaults delete $id quitKeep; defaults delete $id clipboardOn; defaults delete $id rascunhos; defaults delete $id rascunhoPrevia
 
 # Medida: tema padrão, todos os widgets, parada.
