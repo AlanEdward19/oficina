@@ -112,6 +112,44 @@ stop
 kill $srv 2>/dev/null
 defaults delete $id dockFollowFocus
 
+# Painel da barra: IP e total da sessão na rede, links limpos ao copiar,
+# conta-gotas em HSL e a Calculadora protegida do "Encerrar Vários".
+"$app/Contents/MacOS/Oficina" --testar-ferramentas >> "$out/relatorio.txt" 2>&1 || echo "autoteste das ferramentas FALHOU" >> "$out/relatorio.txt"
+defaults write $id cleanLinksOn -bool true
+defaults write $id colorFormat -string HSL
+defaults write $id quitKeep -string com.apple.calculator
+defaults write $id clipboardOn -bool true
+screencapture -x -R 0,0,520,300 /tmp/amostra.png
+# Histórico com texto, arquivo e imagem; o app da frente vira o ícone de origem.
+start 6
+open -a TextEdit; sleep 1
+printf 'Reunião às 15h com o time de design' | pbcopy; sleep 2
+osascript -e 'set the clipboard to POSIX file "/tmp/exemplo.txt"'; sleep 2
+osascript -e 'set the clipboard to (read (POSIX file "/tmp/amostra.png") as «class PNGf»)'; sleep 3
+stop
+defaults write $id rascunhos -string '[{"id":"6F1D0C2A-3B4E-4C5D-8E9F-0A1B2C3D4E5F","text":"# Lançamento\n\nPlano da **sexta**, às 15h.\n\n- [x] Prints aprovados\n- [ ] Publicar a build\n- Avisar o time no `#geral`"},{"id":"7A2E1D3B-4C5F-4D6E-9F0A-1B2C3D4E5F60","text":"Ideias soltas"}]'
+defaults write $id rascunhoPrevia -bool true
+for tab in sistema acoes clipboard notas apps; do
+  extra=""; [ $tab = apps ] && extra="--fixar=/tmp/amostra.png"
+  OFICINA_DOCK_FIXA=1 "$app/Contents/MacOS/Oficina" --abrir-barra=$tab $extra >> "$out/oficina-saida.txt" 2>> "$out/oficina-erros.txt" &
+  pid=$!
+  sleep 10
+  if [ $tab = acoes ]; then
+    printf 'https://exemplo.com/p?utm_source=news&id=7&fbclid=abc' | pbcopy; sleep 3
+    echo "link copiado com rastreador virou: $(pbpaste)" >> "$out/relatorio.txt"
+  fi
+  kill -0 $pid 2>/dev/null || echo "A Oficina fechou sozinha na aba $tab" >> "$out/relatorio.txt"
+  screencapture -x "$out/barra-$tab.png"
+  if [ $tab = clipboard ]; then
+    ps -o pcpu=,rss= -p $pid | sed 's/^/aba Cópias, CPU e memória: /' >> "$out/relatorio.txt"
+    sample $pid 3 -file "$out/amostra-copias.txt" >/dev/null 2>&1
+  fi
+  stop
+done
+grep -h "Oficina: painel" "$out/oficina-erros.txt" | tail -2 >> "$out/relatorio.txt"
+for f in ~/Library/Logs/DiagnosticReports/Oficina*; do [ -f "$f" ] && cp "$f" "$out/"; done
+defaults delete $id cleanLinksOn; defaults delete $id colorFormat; defaults delete $id quitKeep; defaults delete $id clipboardOn; defaults delete $id rascunhos; defaults delete $id rascunhoPrevia
+
 # Medida: tema padrão, todos os widgets, parada.
 defaults write $id dockTheme -string vidro
 start 25

@@ -20,10 +20,10 @@ clean.oprimo.dev em 09/11/2026; dock.oprimo.dev (Mac 0.15.1, Windows 0.9.0-beta)
 ### O que o Mac está fazendo
 | Recurso | Estado |
 |---|---|
-| Monitor do sistema | 🟡 CPU, memória, disco, bateria. Falta GPU, temperaturas, saúde da bateria, apps gastões |
+| Monitor do sistema | 🟡 CPU, memória, disco, GPU, bateria com saúde e ciclos, os 3 apps que mais gastam. Falta temperaturas |
 | Controle de ventoinhas | ⬜ precisa de helper com privilégio |
 | Leituras na barra de menus | ⬜ |
-| Rede | 🟡 tráfego ao vivo. Falta totais da sessão, IP local, teste de velocidade |
+| Rede | 🟡 tráfego ao vivo, total da sessão, IP local (clique copia). Falta teste de velocidade |
 | Alertas | ⬜ |
 
 ### Janelas e Dock
@@ -61,12 +61,12 @@ clean.oprimo.dev em 09/11/2026; dock.oprimo.dev (Mac 0.15.1, Windows 0.9.0-beta)
 ### Área de transferência, arquivos e links
 | Recurso | Estado |
 |---|---|
-| Histórico | 🟡 texto, busca, fixar. Falta imagens, arquivos, ícone do app |
+| Histórico | ✅ texto, imagens e arquivos, com o ícone do app de origem, busca e fixar |
 | Limpar automaticamente | ⬜ |
-| Colar sem formatação | 🟡 converte o que está copiado. Falta o atalho de colar |
+| Colar sem formatação | ✅ botão e atalho ⌃⌥⇧V, que cola só o texto e devolve a cópia original |
 | Shelf de arquivos | ⬜ |
 | Atalhos do Finder | ⬜ |
-| Limpar URL | 🟡 manual. Falta automático |
+| Limpar URL | ✅ manual ou automático ao copiar |
 | Instalador de imagem de disco | ⬜ |
 
 ### Ferramentas do dia a dia
@@ -77,20 +77,20 @@ clean.oprimo.dev em 09/11/2026; dock.oprimo.dev (Mac 0.15.1, Windows 0.9.0-beta)
 | Barra de comandos | ⬜ |
 | Painel rápido | ⬜ |
 | Ações rápidas | ✅ modo escuro, ícones da mesa, ejetar, apagar a tela; Lixeira fica na Limpeza |
-| Sair de apps | 🟡 um, todos, todos menos o da frente. Falta lista de exceções |
+| Sair de apps | ✅ um, todos, todos menos o da frente, com apps protegidos (cadeado) |
 | Menu radial | ⬜ |
-| Rascunho | 🟡 uma nota. Falta abas, Markdown, exportar |
+| Rascunho | ✅ notas em abas, prévia de Markdown (títulos, listas, tarefas, negrito, links) e exportar em .md |
 | Modo de limpeza do teclado | ⬜ |
 
 ### Capturar e criar
 | Recurso | Estado |
 |---|---|
 | Seletor de captura | ⬜ |
-| Captura de tela | 🟡 área para a área de transferência. Falta anotar, janela, rolagem, fixar |
+| Captura de tela | 🟡 área ou janela para a cópia, anotar no Pré-Visualização, fixar na tela. Falta rolagem |
 | Gravação de tela | ⬜ |
 | Prévia da câmera | ⬜ |
 | Texto da tela e QR code | ✅ |
-| Conta-gotas | 🟡 HEX. Falta RGB, HSL, SwiftUI |
+| Conta-gotas | ✅ HEX, RGB, HSL e SwiftUI (botão direito troca) |
 | Ferramentas de mídia | ⬜ |
 
 ### Gestão de apps
@@ -106,7 +106,7 @@ clean.oprimo.dev em 09/11/2026; dock.oprimo.dev (Mac 0.15.1, Windows 0.9.0-beta)
 ### Energia e tela
 | Recurso | Estado |
 |---|---|
-| Manter acordado | 🟡 por tempo. Falta tampa fechada e condições |
+| Manter acordado | 🟡 por tempo, para sozinho ao sair da tomada ou quando um app fecha. Falta tampa fechada |
 | Telas e brilho | ⬜ |
 | Brilho extra | ⬜ |
 | Bluetooth ao dormir | ⬜ |

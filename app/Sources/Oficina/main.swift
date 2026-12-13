@@ -133,6 +133,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             if let tab = arg.split(separator: "=").dropFirst().first { tools.tab = String(tab) }
             DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.showBarPanel() }
         }
+        if let arg = CommandLine.arguments.first(where: { $0.hasPrefix("--fixar=") }), let image = NSImage(contentsOfFile: String(arg.dropFirst(8))) {
+            // Só para teste visual: fixa uma imagem na tela como a captura fixada.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.tools.pin(image) }
+        }
         if CommandLine.arguments.contains("--abrir-personalizar") {
             // Só para teste visual: espera os ajustes chegarem do core.
             DispatchQueue.main.asyncAfter(deadline: .now() + 2) { [weak self] in self?.openPersonalize() }
@@ -657,14 +661,77 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         p.behavior = .transient
         p.delegate = self
         p.hasFullSizeContent = true
-        p.contentViewController = NSHostingController(rootView: MenuBarPanel(tools: tools, tint: colorFromHex(core.settings.body_color), openCleaner: { [weak self] in self?.openCleaner() }, close: { [weak self] in self?.popover?.performClose(nil) }))
+        let host = NSHostingController(rootView: MenuBarPanel(tools: tools, tint: colorFromHex(core.settings.body_color), openCleaner: { [weak self] in self?.openCleaner() }, close: { [weak self] in self?.popover?.performClose(nil) }))
+        // O painel tem tamanho fixo: sem isso, uma lista longa podia esticar o balão para fora da tela.
+        host.sizingOptions = []
+        // 340×482 de painel mais a margem do balão (13 de cada lado no macOS 15); corrigida depois de abrir.
+        host.preferredContentSize = NSSize(width: 366, height: 508)
+        p.contentViewController = host
         popover = p
         NSApp.activate(ignoringOtherApps: true)
-        p.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+        if statusItemVisible(button) {
+            p.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+        }
+        // Ícone escondido atrás do notch ou numa barra cheia: o painel abre no canto
+        // de cima, embaixo da barra, em vez de sair da tela.
+        let shown = p.contentViewController?.view.window
+        let onScreen = shown.map { w in w.isVisible && NSScreen.screens.contains { $0.frame.contains(w.frame) } } ?? false
+        if !onScreen {
+            let anchor = topRightAnchor()
+            p.show(relativeTo: anchor.bounds, of: anchor, preferredEdge: .minY)
+        }
+        DispatchQueue.main.async { [weak p] in
+            guard let p, let view = p.contentViewController?.view else { return }
+            // A borda do balão come parte da área: cresce o que faltou para caber o painel inteiro.
+            let inset = view.safeAreaInsets
+            let size = NSSize(width: 340 + inset.left + inset.right, height: 482 + inset.top + inset.bottom)
+            if p.contentViewController?.preferredContentSize != size { p.contentViewController?.preferredContentSize = size }
+            NSLog("Oficina: painel %@, margens %.0f %.0f %.0f %.0f", NSStringFromSize(view.bounds.size), inset.top, inset.left, inset.bottom, inset.right)
+            if !onScreen { Self.keepOnScreen(view.window) }
+        }
         p.contentViewController?.view.window?.makeKey()
     }
 
-    func popoverDidClose(_ notification: Notification) { popover = nil }
+    private static func keepOnScreen(_ w: NSWindow?) {
+        guard let w, let v = (w.screen ?? NSScreen.main)?.visibleFrame else { return }
+        var f = w.frame
+        f.origin.x = min(max(f.minX, v.minX + 8), v.maxX - f.width - 8)
+        f.origin.y = min(max(f.minY, v.minY + 8), v.maxY - f.height)
+        if f != w.frame { w.setFrame(f, display: true) }
+    }
+
+    private var popoverAnchor: NSWindow?
+
+    private func topRightAnchor() -> NSView {
+        let v = (NSScreen.main ?? NSScreen.screens[0]).visibleFrame
+        let w = popoverAnchor ?? {
+            let w = NSWindow(contentRect: .zero, styleMask: .borderless, backing: .buffered, defer: false)
+            w.isOpaque = false
+            w.backgroundColor = .clear
+            w.ignoresMouseEvents = true
+            w.level = .statusBar
+            w.isReleasedWhenClosed = false
+            popoverAnchor = w
+            return w
+        }()
+        w.setFrame(NSRect(x: v.maxX - 190, y: v.maxY - 2, width: 2, height: 2), display: false)
+        w.orderFrontRegardless()
+        return w.contentView!
+    }
+
+    /// O macOS esconde ícones da barra que não cabem, inclusive atrás do notch.
+    private func statusItemVisible(_ button: NSStatusBarButton) -> Bool {
+        guard let w = button.window, w.occlusionState.contains(.visible) else { return false }
+        let f = w.frame
+        guard let screen = NSScreen.screens.first(where: { $0.frame.contains(NSPoint(x: f.midX, y: f.midY)) }) else { return false }
+        guard let left = screen.auxiliaryTopLeftArea, let right = screen.auxiliaryTopRightArea else { return true }
+        return !(f.midX > left.maxX && f.midX < right.minX)
+    }
+
+    func popoverDidClose(_ notification: Notification) {
+        popover = nil
+        popoverAnchor?.orderOut(nil)
+    }
 
     /// O menu da Faísca (botão direito nela ou no ícone da barra): ela no topo,
     /// depois o que fazer agora, onde ela está, a Oficina e os ajustes.
@@ -809,7 +876,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             let id = Int(key.id)
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
-                    if id == 1 { d.togglePanel() } else if let s = Snap(rawValue: UInt32(id)) { d.tools.snap(s) } else if id == 9 { d.openClipboard() } else if id >= 11 { d.dock.store.switchTo(id - 11) }
+                    if id == 1 { d.togglePanel() } else if let s = Snap(rawValue: UInt32(id)) { d.tools.snap(s) } else if id == 9 { d.openClipboard() } else if id == 10 { d.tools.pastePlain() } else if id >= 11 { d.dock.store.switchTo(id - 11) }
                 }
             }
             return noErr
@@ -819,6 +886,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
                             EventHotKeyID(signature: signature, id: 1), GetApplicationEventTarget(), 0, &hotKey)
         RegisterEventHotKey(UInt32(kVK_ANSI_V), UInt32(controlKey | optionKey),
                             EventHotKeyID(signature: signature, id: 9), GetApplicationEventTarget(), 0, &clipKey)
+        // ⌃⌥⇧V cola sem formatação em qualquer app.
+        var plainKey: EventHotKeyRef?
+        RegisterEventHotKey(UInt32(kVK_ANSI_V), UInt32(controlKey | optionKey | shiftKey),
+                            EventHotKeyID(signature: signature, id: 10), GetApplicationEventTarget(), 0, &plainKey)
         // ⌃⌥1…9 trocam de ambiente da Dock.
         let digits = [kVK_ANSI_1, kVK_ANSI_2, kVK_ANSI_3, kVK_ANSI_4, kVK_ANSI_5, kVK_ANSI_6, kVK_ANSI_7, kVK_ANSI_8, kVK_ANSI_9]
         for (i, code) in digits.enumerated() {
@@ -830,6 +901,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 }
 
 MainActor.assumeIsolated {
+    if CommandLine.arguments.contains("--testar-ferramentas") { exit(toolsSelfTest() ? 0 : 1) }
     let app = NSApplication.shared
     let delegate = AppDelegate()
     app.delegate = delegate
