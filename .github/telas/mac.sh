@@ -11,8 +11,16 @@ open -a TextEdit; open -a Calculator; sleep 3
 # Cidade fixa para o clima (São Paulo), sem pedir localização.
 city=$(printf '{"name":"São Paulo","lat":-23.55,"lon":-46.63}' | xxd -p | tr -d '\n')
 defaults write $id dockCity -data "$city"
-defaults write $id dockWidgets -array claude relogio clima agenda sistema bateria foco agua downloads lixeira
+defaults write $id dockWidgets -array claude relogio clima agenda sistema foco agua downloads lixeira
 defaults write $id dockWater -int 3
+# Estações de exemplo com poucos apps, como num Mac de uso normal.
+mkdir -p "$HOME/Library/Application Support/Oficina"
+cat > "$HOME/Library/Application Support/Oficina/dock.json" <<'JSON'
+{"environments":[
+ {"id":"t","name":"Trabalho","symbol":"briefcase.fill","preset":"Trabalho","apps":["com.apple.finder","com.apple.Safari","com.apple.mail","com.apple.Terminal","com.apple.Notes","com.apple.iCal","com.apple.TextEdit"]},
+ {"id":"p","name":"Pessoal","symbol":"house.fill","preset":"Pessoal","apps":["com.apple.finder","com.apple.Music","com.apple.Photos","com.apple.MobileSMS"]}],
+ "active":0}
+JSON
 defaults write $id dockWaterDay -string "$(date +%Y-%-m-%-d)"
 echo "Dock do macOS some sozinha: $(defaults read com.apple.dock autohide 2>&1), atraso: $(defaults read com.apple.dock autohide-delay 2>&1)" >> "$out/relatorio.txt"
 
