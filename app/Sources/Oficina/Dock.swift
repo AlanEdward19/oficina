@@ -780,6 +780,7 @@ final class DockController {
         }
     }
     private let peek = DockPeek()
+    private var dropZone: DockDropZone?
     private var focusTimer: Timer?
     private lazy var focusFollow = DockFocusFollow(store: store)
     private var focusAt: Date?
@@ -831,6 +832,7 @@ final class DockController {
         edge.contentView = edgeView
 
         relay.receive = { [weak self] f in self?.frames = f }
+        dropZone = DockDropZone(prefs: store.prefs) { [weak self] in self?.enabled ?? false }
         DockIconPacks.shared.select(store.prefs.iconPack)
         store.packIcon = { id, name in DockIconPacks.shared.icon(id: id, name: name) }
         store.look = SystemDock.look()

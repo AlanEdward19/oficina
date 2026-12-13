@@ -236,8 +236,8 @@ Feita em SwiftUI (`Dock.swift` e `DockWidgets.swift`), sem página web, para gas
 | Temporizador, contagem, rede, captura, favoritos, coleção, Codex, OpenCode, cronômetro, relógio mundial, progresso do tempo, contribuições no GitHub | ✅ os mesmos do Windows; os painéis viram menus |
 | Foco pelo teclado | ✅ ⌃⌥D leva o foco para a Dock: as setas andam pelos apps, Return ou Espaço abrem, Esc volta ao app de antes |
 | Atalhos | ✅ widget que lista os Atalhos do macOS e roda o escolhido, pelo `shortcuts` do sistema |
-| Bandeja ao arrastar arquivos (Drop Zone) | ⬜ |
-| Cópias automáticas dos ambientes, exportar e importar | ⬜ |
+| Bandeja ao arrastar arquivos (Drop Zone) | ✅ ao arrastar arquivos de qualquer app, uma bandeja de vidro aparece no canto de baixo à esquerda; soltou, vão para a Prateleira. Desliga no botão direito da Dock |
+| Cópias automáticas dos ambientes, exportar e importar | ✅ uma cópia ao abrir e outra ao sair (só quando mudou), as 20 mais novas; botão direito › Cópias dos ambientes restaura, exporta e importa. Antes de trocar, a atual vira cópia |
 | Mascote com espécies (gato, cachorro, dragão…) que reage ao processador | ⬜ a Faísca reage ao computador, mas é uma só |
 | Neve que acumula na tela e bonecos de neve (Xtreme Xmas) | ⬜ |
 | Histórico da área de transferência cifrado no disco | ⬜ |

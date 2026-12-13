@@ -55,6 +55,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         let home = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/Oficina")
         try? FileManager.default.createDirectory(at: home, withIntermediateDirectories: true)
         let dockStore = DockStore(home: home)
+        // Cópia dos ambientes e widgets ao abrir (só se mudou desde a última).
+        DockBackup.save()
         dockStore.openChat = { [weak self] in self?.openChat() }
         dockStore.say = { [weak self] text in self?.pet.say(text, force: true) }
         dockStore.openClipboard = { [weak self] in self?.openClipboard() }
@@ -173,6 +175,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     }
 
     func applicationWillTerminate(_ note: Notification) {
+        DockBackup.save()
         // A Dock do macOS volta enquanto a Oficina estiver fechada.
         SystemDock.restore(keepChoice: true)
         core.stop()

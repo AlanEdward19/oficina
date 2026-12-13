@@ -276,6 +276,8 @@ final class DockPrefs: ObservableObject {
     @Published var followFocus: Bool { didSet { defaults.set(followFocus, forKey: "dockFollowFocus") } }
     /// Miniaturas das janelas ao parar o mouse num app aberto (pede Gravação de Tela).
     @Published var previews: Bool { didSet { defaults.set(previews, forKey: "dockPreviews") } }
+    /// Bandeja ao arrastar arquivos (vão para a Prateleira).
+    @Published var dropZone: Bool { didSet { defaults.set(dropZone, forKey: "dockDropZone") } }
     /// Widgets empilhados num lugar só (a roda do mouse troca o da vez).
     @Published var stacks: [[DockWidget]] { didSet { defaults.set(stacks.map { $0.map(\.rawValue) }, forKey: "dockStacks") } }
     @Published var timerEnd: Date? { didSet { defaults.set(timerEnd, forKey: "dockTimerEnd") } }
@@ -306,6 +308,7 @@ final class DockPrefs: ObservableObject {
         seasonal = defaults.bool(forKey: "dockSeasonal")
         followFocus = defaults.bool(forKey: "dockFollowFocus")
         previews = defaults.bool(forKey: "dockPreviews")
+        dropZone = defaults.object(forKey: "dockDropZone") as? Bool ?? true
         stacks = ((defaults.array(forKey: "dockStacks") as? [[String]]) ?? []).map { $0.compactMap(DockWidget.init(rawValue:)) }.filter { $0.count > 1 }
         timerEnd = (defaults.object(forKey: "dockTimerEnd") as? Date).flatMap { $0 > Date() ? $0 : nil }
         timerMinutes = defaults.object(forKey: "dockTimerMinutes") as? Int ?? 5
@@ -1493,6 +1496,19 @@ struct DockWidgetsRow: View {
             if prefs.previews { DockPeek.ask() }
         } label: {
             if prefs.previews { Label(tr("Prévia das janelas"), systemImage: "checkmark") } else { Text(tr("Prévia das janelas")) }
+        }
+        Menu(tr("Cópias dos ambientes")) {
+            let copies = DockBackup.all()
+            if copies.isEmpty { Text(tr("Nenhuma cópia ainda")) }
+            ForEach(copies.prefix(12), id: \.self) { url in
+                Button(DockBackup.title(url)) { DockBackup.restore(url) }
+            }
+            Divider()
+            Button(tr("Exportar…")) { DockBackup.export() }
+            Button(tr("Importar…")) { DockBackup.importFile() }
+        }
+        Button { prefs.dropZone.toggle() } label: {
+            if prefs.dropZone { Label(tr("Bandeja ao arrastar arquivos"), systemImage: "checkmark") } else { Text(tr("Bandeja ao arrastar arquivos")) }
         }
         Menu(tr("Pacote de ícones")) {
             Button { setPack(nil) } label: {

@@ -88,6 +88,7 @@ func colorText(_ red: Double, _ green: Double, _ blue: Double, _ format: ColorFo
 }
 
 /// Autoteste das contas puras daqui, rodado no CI com `--testar-ferramentas`.
+@MainActor
 func toolsSelfTest() -> Bool {
     let cases: [(String, String)] = [
         (colorText(1, 0.5, 0, .hex), "#FF8000"),
@@ -102,11 +103,20 @@ func toolsSelfTest() -> Bool {
         (cleanedURL("https://exemplo.com/a?id=7") ?? "nil", "nil"),
         (parseHungry(" %CPU COMM\n 87.5 Google Chrome He\n 12,0 WindowServer\n  0.4 ps\n  0.1 launchd\n").map { "\($0.name)=\($0.cpu)" }.joined(separator: ";"),
          "Google Chrome He=87.5;WindowServer=12.0;launchd=0.1"),
+        (dockWatchText(754.5), "12:34,5"),
+        (dockWatchText(3723), "1:02:03"),
+        (DockContrib.parse(Data(#"{"data":{"viewer":{"contributionsCollection":{"contributionCalendar":{"totalContributions":7,"weeks":[{"contributionDays":[{"contributionCount":0},{"contributionCount":3}]},{"contributionDays":[{"contributionCount":4}]}]}}}}}"#.utf8)).map { "\($0.total) \($0.days) \($0.streak)" } ?? "nil", "7 [0, 3, 4] 2"),
+        (dockTokens(2_340_000), "2,3 M"),
+        (dockUSD(1.84), "$1,84"),
     ]
     var ok = true
     for (got, want) in cases {
         print(got == want ? "ok      \(got)" : "FALHOU  \(got) (esperado \(want))")
         ok = ok && got == want
+    }
+    for (name, passed) in DockBackup.selfTest() {
+        print(passed ? "ok      \(name)" : "FALHOU  \(name)")
+        ok = ok && passed
     }
     return ok
 }
