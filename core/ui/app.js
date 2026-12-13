@@ -263,6 +263,8 @@ window.Oficina = {
 
   /// O app chama isto para trazer comandos que o pet recebeu.
   receive(_) {},
+  /// A Dock pede para ela falar (o foco acabou, por exemplo).
+  say(text) { if ($("faisca")) Pet.say(text); },
   focus() { $("input") && $("input").focus(); },
 };
 

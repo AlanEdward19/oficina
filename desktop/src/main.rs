@@ -13,6 +13,7 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 mod dock;
+mod system;
 
 use std::{
     fs,
@@ -202,6 +203,10 @@ enum UserEvent {
     DockIcon(String, String),
     /// Lista de apps instalados, em JSON, para o "+" da Dock de um monitor.
     DockApps(usize, String),
+    /// Arquivos recentes de Downloads, em JSON, para a pilha da Dock de um monitor.
+    DockStack(usize, String),
+    /// Medida nova do sistema: janelas abertas, processador, bateria…
+    Live(Box<system::Sample>),
     /// Um atalho global foi apertado.
     Hotkey(u32),
     Menu(tray_icon::menu::MenuId),
@@ -358,11 +363,50 @@ fn dock_pointer(win: &Window, monitor: &tao::monitor::MonitorHandle) -> Option<(
 fn dock_state(d: &dock::Dock) -> String {
     let apps = d.current().map(|e| e.apps.clone()).unwrap_or_default();
     serde_json::json!({
-        "envs": d.envs.iter().map(|e| e.name.clone()).collect::<Vec<_>>(),
+        "envs": d.envs.iter().map(|e| serde_json::json!({"name": e.name, "color": e.color})).collect::<Vec<_>>(),
         "active": d.active,
         "apps": apps,
+        "look": d.look,
     })
     .to_string()
+}
+
+/// O que está aberto, do jeito que a página desenha: o pontinho dos apps
+/// fixados (1 aberto, 2 na frente) e os abertos que não estão fixados.
+fn dock_live(d: &dock::Dock, sample: &system::Sample, targets: &mut std::collections::HashMap<String, Option<String>>) -> serde_json::Value {
+    let pinned = d.current().map(|e| e.apps.clone()).unwrap_or_default();
+    let mut run = serde_json::Map::new();
+    let mut taken = std::collections::HashSet::new();
+    for a in &pinned {
+        let t = targets.entry(a.path.clone()).or_insert_with(|| dock::target(&a.path)).clone();
+        let Some(t) = t else { continue };
+        let wins: Vec<_> = sample.wins.iter().filter(|w| w.exe == t).collect();
+        if !wins.is_empty() {
+            run.insert(a.path.to_lowercase(), serde_json::json!(if wins.iter().any(|w| w.front) { 2 } else { 1 }));
+            taken.insert(t);
+        }
+    }
+    let mut open: Vec<serde_json::Value> = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    for w in &sample.wins {
+        if taken.contains(&w.exe) || !seen.insert(w.exe.clone()) {
+            continue;
+        }
+        let front = sample.wins.iter().any(|x| x.exe == w.exe && x.front);
+        let name = sample.names.get(&w.exe).cloned().unwrap_or_else(|| system::app_name(&w.path));
+        open.push(serde_json::json!({"name": name, "path": w.path, "front": front}));
+    }
+    serde_json::json!({
+        "run": run, "open": open, "cpu": sample.cpu.map(|c| c.round()), "mem": sample.mem.map(|m| m.round()),
+        "battery": sample.battery, "trash": sample.trash, "downloads": sample.downloads,
+    })
+}
+
+/// As janelas de um app da Dock: pelo destino do atalho (fixado) ou pelo
+/// próprio executável (aberto sem estar fixado).
+fn app_windows<'a>(path: &str, sample: &'a system::Sample, targets: &mut std::collections::HashMap<String, Option<String>>) -> Vec<&'a system::Win> {
+    let t = targets.entry(path.to_string()).or_insert_with(|| dock::target(path)).clone().unwrap_or_else(|| path.to_lowercase());
+    sample.wins.iter().filter(|w| w.exe == t).collect()
 }
 
 /// Uma Dock por monitor: cada uma substitui a barra de tarefas do seu monitor,
@@ -376,6 +420,8 @@ struct DockWin {
     hidden: bool,
     seen: Instant,
     area: (f64, f64, f64, f64),
+    /// Um painel da Dock está aberto (ajustes, menu…): não some sozinha.
+    popped: bool,
 }
 
 /// Ícones de verdade, tirados em segundo plano para a Dock abrir na hora.
@@ -476,15 +522,39 @@ fn main() {
             let p = proxy.clone();
             let view: WebView = WebViewBuilder::new()
                 .with_transparent(true)
+                .with_initialization_script(&mode.script())
                 .with_url(format!("{}/ui/dock.html", mode.base()))
                 .with_ipc_handler(move |req| {
                     let _ = p.send_event(UserEvent::Dock(i, req.body().clone()));
                 })
                 .build(&win)
                 .expect("Dock");
-            DockWin { win, view, monitor, size: (600.0, 150.0), shown: false, hidden: false, seen: Instant::now(), area }
+            DockWin { win, view, monitor, size: (600.0, 150.0), shown: false, hidden: false, seen: Instant::now(), area, popped: false }
         })
         .collect();
+
+    // O sistema medido a cada segundo e meio, fora do laço de eventos: janelas
+    // abertas, processador, memória, bateria, Lixeira e Downloads novos.
+    let downloads_seen = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(dock_data.downloads_seen));
+    {
+        let p = proxy.clone();
+        let seen = downloads_seen.clone();
+        std::thread::spawn(move || {
+            let mut sampler = system::Sampler::default();
+            loop {
+                let s = sampler.sample(seen.load(std::sync::atomic::Ordering::Relaxed));
+                if p.send_event(UserEvent::Live(Box::new(s))).is_err() {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(1500));
+            }
+        });
+    }
+    let mut sample = system::Sample::default();
+    let mut targets: std::collections::HashMap<String, Option<String>> = std::collections::HashMap::new();
+    let mut last_live = String::new();
+    let mut icons_asked: std::collections::HashSet<String> = std::collections::HashSet::new();
+    let mut follow = system::Follow::default();
 
     let status = MenuItem::new(mode.label(), false, None);
     let show_dock = CheckMenuItem::new("Mostrar Dock", true, dock_data.visible, None);
@@ -569,7 +639,7 @@ fn main() {
                     let now = Instant::now();
                     let peeking = dock_peek_until.is_some_and(|t| now < t);
                     for d in &mut docks {
-                        let picker = d.size.1 > 200.0;
+                        let picker = d.popped;
                         if let Some((at_edge, over)) = dock_pointer(&d.win, &d.monitor) {
                             if over {
                                 d.seen = now;
@@ -662,15 +732,116 @@ fn main() {
                         }
                         changed = true;
                     }
-                    "open" => dock::launch(arg),
+                    "open" => {
+                        let wins = app_windows(arg, &sample, &mut targets);
+                        if wins.is_empty() {
+                            dock::launch(arg)
+                        } else {
+                            system::focus(&wins.iter().map(|w| w.hwnd).collect::<Vec<_>>(), wins.iter().any(|w| w.front))
+                        }
+                    }
+                    "new" => system::launch_new(arg),
+                    "close" => system::close(&app_windows(arg, &sample, &mut targets).iter().map(|w| w.hwnd).collect::<Vec<_>>()),
+                    "reveal" => {
+                        let t = targets.entry(arg.to_string()).or_insert_with(|| dock::target(arg)).clone();
+                        let real = t.and_then(|_| dock::target(arg)).filter(|p| std::path::Path::new(p).exists());
+                        system::reveal(real.as_deref().unwrap_or(arg));
+                    }
+                    "pin" => {
+                        if let Ok(app) = serde_json::from_str::<dock::App>(arg) {
+                            dock_data.add(app);
+                            changed = true;
+                        }
+                    }
+                    "move" => {
+                        let mut it = arg.split(',').filter_map(|v| v.parse::<usize>().ok());
+                        if let (Some(a), Some(b)) = (it.next(), it.next()) {
+                            dock_data.move_app(a, b);
+                            changed = true;
+                        }
+                    }
+                    "send" => {
+                        if let Some((to, path)) = arg.split_once(':') {
+                            dock_data.send(to.parse().unwrap_or(usize::MAX), path);
+                            changed = true;
+                        }
+                    }
+                    "env" => {
+                        let mut parts = arg.splitn(3, ':');
+                        let (op, a, b) = (parts.next().unwrap_or(""), parts.next().unwrap_or(""), parts.next().unwrap_or(""));
+                        match op {
+                            "add" => dock_data.add_env(a),
+                            "rename" => dock_data.rename_env(a.parse().unwrap_or(usize::MAX), b),
+                            "delete" => dock_data.delete_env(a.parse().unwrap_or(usize::MAX)),
+                            "color" => dock_data.color_env(a.parse().unwrap_or(usize::MAX), b),
+                            _ => {}
+                        }
+                        changed = true;
+                    }
+                    "look" => {
+                        let look = serde_json::from_str::<serde_json::Value>(arg).ok().filter(|v| dock::valid_look(v) && *v != dock_data.look);
+                        if let Some(v) = look {
+                            dock_data.look = v;
+                            dock_data.save(&data_dir());
+                            // As Docks dos outros monitores acompanham.
+                            let state = dock_state(&dock_data);
+                            for (_, d) in docks.iter().enumerate().filter(|(j, _)| *j != i) {
+                                let _ = d.view.evaluate_script(&format!("Dock.render({state})"));
+                            }
+                        }
+                    }
+                    "stack" => {
+                        dock_data.downloads_seen = system::now();
+                        downloads_seen.store(dock_data.downloads_seen, std::sync::atomic::Ordering::Relaxed);
+                        dock_data.save(&data_dir());
+                        let list = system::downloads_dir().map(|d| system::recent(&d, 16)).unwrap_or_default();
+                        let files: Vec<dock::App> = list.iter().filter(|e| !e.dir).map(|e| dock::App { name: e.name.clone(), path: e.path.clone() }).collect();
+                        let _ = proxy.send_event(UserEvent::DockStack(i, serde_json::to_string(&list).unwrap_or_default()));
+                        load_icons(files.into_iter().filter(|a| !dock_icons.contains_key(&a.path)).collect(), proxy.clone());
+                    }
+                    "file" => system::open_path(arg),
+                    "folder" => {
+                        if let Some(d) = system::downloads_dir() {
+                            system::open_path(&d.to_string_lossy());
+                        }
+                    }
+                    "trash" => {
+                        if arg == "empty" { system::empty_trash() } else { system::open_trash() }
+                    }
+                    "system" => system::open_path(if cfg!(windows) { "taskmgr.exe" } else { "gnome-system-monitor" }),
+                    "calendar" => system::press("calendar"),
+                    "power" if cfg!(windows) => system::open_path("ms-settings:batterysaver"),
+                    "say" => {
+                        let _ = pet_view.evaluate_script(&format!("Oficina.say({})", serde_json::json!(arg)));
+                    }
+                    "pop" => {
+                        if let Some(d) = docks.get_mut(i) {
+                            d.popped = arg == "1";
+                            d.seen = Instant::now();
+                        }
+                    }
+                    "autohide" => {
+                        autohide.set_checked(!autohide.is_checked());
+                        let _ = proxy.send_event(UserEvent::Menu(autohide.id().clone()));
+                    }
                     "remove" => {
                         dock_data.remove(arg);
                         changed = true;
                     }
                     "switch" => {
+                        let from = dock_data.active;
                         dock_data.switch(arg.parse().unwrap_or(0));
+                        if dock_data.look.get("follow").and_then(|v| v.as_bool()).unwrap_or(false) {
+                            let mut exes = |e: usize| -> Vec<String> {
+                                let apps = dock_data.envs.get(e).map(|e| e.apps.clone()).unwrap_or_default();
+                                apps.iter().filter_map(|a| targets.entry(a.path.clone()).or_insert_with(|| dock::target(&a.path)).clone()).collect()
+                            };
+                            let (leaving, entering) = (exes(from), exes(dock_data.active));
+                            follow.switch(from, dock_data.active, &leaving, &entering, &sample.wins);
+                        }
                         changed = true;
                     }
+                    "key" => system::press(arg),
                     "add" => {
                         if let Ok(app) = serde_json::from_str::<dock::App>(arg) {
                             dock_data.add(app);
@@ -712,6 +883,8 @@ fn main() {
                 }
                 if changed {
                     dock_data.save(&data_dir());
+                    last_live.clear();
+                    let _ = proxy.send_event(UserEvent::Live(Box::new(sample.clone())));
                     let apps = render_all(&docks, &dock_data, &dock_icons);
                     // Ícones já tirados vão do cache; só os novos passam pelo Shell.
                     load_icons(apps.into_iter().filter(|a| !dock_icons.contains_key(&a.path)).collect(), proxy.clone());
@@ -723,6 +896,29 @@ fn main() {
                     let _ = d.view.evaluate_script(&format!("Dock.icon({}, {})", serde_json::json!(path), serde_json::json!(url)));
                 }
                 dock_icons.insert(path, url);
+            }
+            Event::UserEvent(UserEvent::Live(s)) => {
+                sample = *s;
+                let live = dock_live(&dock_data, &sample, &mut targets).to_string();
+                if live != last_live {
+                    for d in &docks {
+                        let _ = d.view.evaluate_script(&format!("Dock.live({live})"));
+                    }
+                    last_live = live;
+                }
+                // Ícone dos abertos que não estão fixados, uma vez cada.
+                let new: Vec<dock::App> = sample
+                    .wins
+                    .iter()
+                    .filter(|w| !dock_icons.contains_key(&w.path) && icons_asked.insert(w.path.clone()))
+                    .map(|w| dock::App { name: String::new(), path: w.path.clone() })
+                    .collect();
+                load_icons(new, proxy.clone());
+            }
+            Event::UserEvent(UserEvent::DockStack(i, list)) => {
+                if let Some(d) = docks.get(i) {
+                    let _ = d.view.evaluate_script(&format!("Dock.stack({list})"));
+                }
             }
             Event::UserEvent(UserEvent::DockApps(i, list)) => {
                 if let Some(d) = docks.get(i) {

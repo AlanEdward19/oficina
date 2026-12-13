@@ -1,7 +1,8 @@
-# Paridade com Vorssaint e CleanUai
+# Paridade com Vorssaint, CleanUai e PrimoDock
 
-Lista de tudo o que os dois fazem e onde a Oficina está. Código escrito do zero: o Vorssaint é GPL-3 e o
-CleanUai é fechado, então usamos ideias, não código. Base: Vorssaint 3.4.3 e clean.oprimo.dev em 09/11/2026.
+Lista de tudo o que eles fazem e onde a Oficina está. Código escrito do zero: o Vorssaint é GPL-3 e o
+CleanUai e o PrimoDock são fechados, então usamos ideias, não código. Base: Vorssaint 3.4.3 e
+clean.oprimo.dev em 09/11/2026; dock.oprimo.dev (Mac 0.15.1, Windows 0.9.0-beta) em 13/12/2026.
 
 ✅ feito · 🟡 parcial (o que falta está na linha) · ⬜ não começou
 
@@ -133,3 +134,61 @@ CleanUai é fechado, então usamos ideias, não código. Base: Vorssaint 3.4.3 e
 | Discos externos | ⬜ |
 | Varredura agendada | ⬜ |
 | Agente na barra de menus | ⬜ |
+
+## PrimoDock
+
+Comparação da Dock da Faísca no **Windows** (`core/ui/dock.html` e `desktop/`) com o PrimoDock para Windows.
+A Dock do Mac (`app/Sources/Oficina/Dock.swift`) tem a própria lista de pendências.
+
+### Barra e apps
+| Recurso | Estado |
+|---|---|
+| Ambientes com apps próprios, troca por Ctrl+Alt+1–9, roda do mouse e clique | ✅ cores por ambiente, renomear, apagar, mandar app para outro |
+| Janelas acompanham o ambiente | ✅ opcional, em Ajustes › Ambientes |
+| Apps abertos depois de um separador | ✅ com nome do executável e ícone |
+| Indicador de app aberto | ✅ ponto ou linha; mais forte no app da frente |
+| Clique traz a janela; clique no da frente minimiza | ✅ |
+| Shift+clique e botão do meio abrem janela nova | ✅ |
+| Ampliação como no Mac (vizinhos abrem espaço) | ✅ ampliar, crescer ou nada; widgets ampliam junto |
+| Animação ao abrir | ✅ pular, pulsar ou nada |
+| Arrastar para reordenar, arrastar para fora para tirar | ✅ |
+| Menu do app (mostrar na pasta, manter, tirar, fechar janelas) | ✅ |
+| Ícones nítidos | ✅ ícone grande do Windows (até 128 px) e opção de placas |
+| Tamanho da barra | ✅ 36 a 80 px |
+| Auto-ocultar | ✅ não some com um painel aberto. Falta escolher o atraso |
+| Uma Dock por monitor | ✅ |
+| Botão Iniciar | ✅ widget Iniciar |
+| Bandeja (rede, som, bateria) | 🟡 widget Ajustes rápidos abre os do Windows e mostra a bateria. Falta os ícones da bandeja dentro da Dock |
+| Prévia das janelas ao passar o mouse | ⬜ |
+| Dock à esquerda, à direita ou em cima | ⬜ |
+| Pacotes de ícones e IconStudio | ⬜ |
+| Tema por ambiente | ⬜ |
+
+### Temas
+| Recurso | Estado |
+|---|---|
+| Temas | ✅ Vidro (claro e escuro), Grafite, Faísca (brilho que segue o mouse), Flutuante (com reflexo), Neon, Papel, Canarinho |
+| Temas de época | 🟡 Natal com neve caindo, neve na barra e pisca-pisca. Falta Halloween |
+| Ajustar cores, borda e cantos de cada tema | ⬜ |
+
+### Widgets
+| Recurso | Estado |
+|---|---|
+| Relógio digital e analógico, data | ✅ clique abre a central do Windows (agenda e notificações) |
+| Clima com previsão de 5 dias | ✅ Open-Meteo, cidade escolhida, sem pedir localização |
+| Uso do Claude | ✅ sessão e semana no anel, tokens do dia e da semana, projeto do dia |
+| Sistema (processador e memória) | ✅ clique abre o Gerenciador de Tarefas |
+| Bateria | ✅ |
+| Foco / Pomodoro | ✅ 5 a 60 min, pausa de 5 depois; **a Faísca avisa** no fim |
+| Nota | ✅ |
+| Downloads em pilha, com contagem de novos | ✅ |
+| Lixeira cheia/vazia, esvaziar com a confirmação do Windows | ✅ |
+| Mídia | 🟡 tocar, pausar e pular em qualquer player. Falta capa e nome da música |
+| Pet que reage ao computador | ✅ melhor: é a Faísca de verdade, com humor, pensamentos e iniciativas; clique para conversar |
+| Pilha de widgets (rolar para trocar) | ⬜ |
+| Agenda, lembretes, água, conversor, conta-gotas, área de transferência, GitHub | ⬜ |
+
+### O que só a Oficina tem
+- A Dock é a casa de uma assistente: a Faísca mora no fim da barra, dorme, muda de humor e chama você quando tem uma iniciativa.
+- Uma Faísca só em todos os computadores (Mac, Windows, Linux) e na caixa de som.
+- Código aberto (MIT), sem licença, sem conta e sem telemetria.

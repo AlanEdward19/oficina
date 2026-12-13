@@ -1,41 +1,226 @@
 <!doctype html>
-<html lang="pt-BR"><head><meta charset="utf-8"><title>Dock</title>
+<html lang="pt-BR" data-theme="vidro"><head><meta charset="utf-8"><title>Dock</title>
 <style>
-  :root { --tint: #ff9e29; --glass: rgba(246,246,246,.78); --ink: #111; --line: rgba(0,0,0,.12); --faint: rgba(0,0,0,.4); color-scheme: light dark; }
-  @media (prefers-color-scheme: dark) { :root { --glass: rgba(30,30,30,.78); --ink: #f2f2f2; --line: rgba(255,255,255,.14); --faint: rgba(255,255,255,.45); } }
-  html, body { margin: 0; height: 100%; background: transparent; font: 13px "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; color: var(--ink); overflow: hidden; user-select: none; }
+  /* A Dock da Faísca no Windows e no Linux. A barra é um tema; os painéis que
+     abrem dela seguem a Bancada: uma superfície, hierarquia por tipo e fio fino. */
+  :root {
+    --tint: #ff9e29; --s: 48px; color-scheme: light dark;
+    --ink: #111; --faint: rgba(0,0,0,.45); --line: rgba(0,0,0,.1); --raised: rgba(250,250,250,.92);
+    --bar: rgba(246,246,248,.62); --edge: rgba(255,255,255,.55); --edge2: rgba(0,0,0,.08); --shadow: 0 12px 40px rgba(0,0,0,.28);
+    --radius: calc(var(--s) * .42); --tile: rgba(255,255,255,.72); --tile-ink: #111; --tile-faint: rgba(0,0,0,.5); --dot: rgba(0,0,0,.7);
+    --pad: calc(var(--s) * .17);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --ink: #f2f2f2; --faint: rgba(255,255,255,.5); --line: rgba(255,255,255,.12); --raised: rgba(32,32,34,.94);
+      --bar: rgba(28,28,30,.55); --edge: rgba(255,255,255,.16); --edge2: rgba(0,0,0,.4); --tile: rgba(255,255,255,.1); --tile-ink: #f4f4f4; --tile-faint: rgba(255,255,255,.55); --dot: rgba(255,255,255,.85); }
+  }
+  [data-theme="grafite"] { --bar: rgba(16,16,20,.74); --edge: rgba(255,255,255,.22); --edge2: rgba(0,0,0,.6); --tile: rgba(255,255,255,.08); --tile-ink: #f4f4f4; --tile-faint: rgba(255,255,255,.55); --dot: #fff; --ink: #f2f2f2; --faint: rgba(255,255,255,.5); }
+  [data-theme="neon"] { --bar: rgba(6,4,14,.86); --edge: #ff2bd6; --edge2: #ff2bd6; --shadow: 0 0 22px rgba(0,240,255,.45), 0 0 2px #ff2bd6, 0 12px 40px rgba(0,0,0,.4); --tile: rgba(0,240,255,.08); --tile-ink: #e9fdff; --tile-faint: rgba(160,250,255,.7); --dot: #00f0ff; --radius: calc(var(--s) * .5); }
+  [data-theme="papel"] { --bar: rgba(251,250,247,.97); --edge: rgba(0,0,0,.06); --edge2: rgba(0,0,0,.1); --shadow: 0 6px 18px rgba(0,0,0,.14); --radius: 10px; --tile: #f1efe9; --tile-ink: #222; --tile-faint: rgba(0,0,0,.5); --dot: #222; }
+  [data-theme="canarinho"] { --bar: linear-gradient(90deg, rgba(255,214,10,.92), rgba(28,160,72,.92)); --edge: #1d4ed8; --edge2: #1d4ed8; --tile: rgba(255,255,255,.28); --tile-ink: #0b2a12; --tile-faint: rgba(0,40,10,.65); --dot: #1d4ed8; }
+  [data-theme="flutuante"] { --bar: transparent; --edge: transparent; --edge2: transparent; --shadow: none; --tile: rgba(20,20,24,.5); --tile-ink: #fff; --tile-faint: rgba(255,255,255,.65); --dot: #fff; }
+  [data-theme="faisca"] { --bar: rgba(14,12,10,.78); --edge: color-mix(in srgb, var(--tint) 40%, transparent); --edge2: rgba(0,0,0,.6); --tile: color-mix(in srgb, var(--tint) 12%, rgba(255,255,255,.06)); --tile-ink: #fff6ea; --tile-faint: rgba(255,240,220,.6); --dot: var(--tint); }
+  [data-theme="natal"] { --bar: linear-gradient(180deg, rgba(22,84,56,.94), rgba(10,52,34,.94)); --edge: #e2bb4a; --edge2: #8a6a12; --tile: rgba(255,255,255,.1); --tile-ink: #fffaf0; --tile-faint: rgba(255,240,200,.7); --dot: #ffd76a; }
+
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; user-select: none;
+    font: 13px "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; color: var(--ink); -webkit-font-smoothing: antialiased; }
   body { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; }
-  #bar { display: flex; align-items: flex-end; gap: 6px; padding: 8px 12px; margin-bottom: 6px; flex-shrink: 0; background: var(--glass);
-    backdrop-filter: blur(24px); border: 1px solid var(--line); border-radius: 20px; box-shadow: 0 10px 30px rgba(0,0,0,.25); }
-  .envs { display: flex; flex-direction: column; gap: 2px; padding-right: 10px; margin-right: 4px; border-right: 1px solid var(--line); align-self: center; }
-  .env { border: 0; background: none; color: var(--faint); font: inherit; font-size: 11px; cursor: pointer; text-align: left; padding: 1px 4px; border-left: 2px solid transparent; }
-  .env.on { color: var(--ink); font-weight: 600; border-left-color: var(--tint); }
-  .env:hover { color: var(--tint); }
-  .app { width: 48px; height: 48px; border-radius: 12px; display: grid; place-items: center; cursor: pointer; position: relative;
-    transform-origin: 50% 100%; transition: transform .12s ease-out; will-change: transform; }
-  #bar.magnify .app { transition: transform .05s linear; }
-  .app img { width: 40px; height: 40px; image-rendering: auto; }
-  .app .letter { width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; background: var(--line); font-weight: 700; font-size: 18px; }
-  .app .tip { position: absolute; bottom: 64px; white-space: nowrap; background: var(--glass); border: 1px solid var(--line); padding: 3px 8px; border-radius: 6px; font-size: 12px; opacity: 0; pointer-events: none; transition: opacity .12s; }
-  .app:hover .tip { opacity: 1; }
-  .sep { width: 1px; align-self: stretch; background: var(--line); margin: 4px 4px; }
-  .add { color: var(--faint); font-size: 24px; font-weight: 300; }
-  .add:hover { color: var(--tint); }
-  #home svg { width: 40px; height: 44px; }
-  #bar.appear { animation: rise .22s cubic-bezier(.2,.9,.3,1); }
-  @keyframes rise { from { transform: translateY(40px); opacity: 0; } }
-  #picker { display: none; width: 420px; max-height: 300px; margin-bottom: 8px; background: var(--glass); backdrop-filter: blur(24px); border: 1px solid var(--line);
-    border-radius: 14px; box-shadow: 0 10px 30px rgba(0,0,0,.25); padding: 10px; flex-direction: column; }
-  #picker.on { display: flex; }
-  #picker input { border: 0; border-bottom: 1px solid var(--line); background: transparent; color: var(--ink); font: inherit; font-size: 14px; padding: 6px 2px; outline: none; margin-bottom: 6px; }
-  #picker input:focus { border-bottom-color: var(--tint); }
-  #list { overflow-y: auto; }
-  .row { padding: 6px 8px; border-radius: 6px; cursor: pointer; }
-  .row:hover { background: var(--line); color: var(--tint); }
+  #stage { display: flex; flex-direction: column; align-items: center; flex-shrink: 0; }
+  #room { flex-shrink: 0; }
+  #dock { position: relative; margin-bottom: 6px; flex-shrink: 0; --l: 0px; --r: 0px; }
+  [data-theme="flutuante"] #dock { margin-bottom: calc(var(--s) * .45); }
+  #bg { position: absolute; top: 0; bottom: 0; left: calc(0px - var(--l)); right: calc(0px - var(--r)); border-radius: var(--radius); background: var(--bar);
+    backdrop-filter: blur(28px) saturate(1.7); box-shadow: var(--shadow), inset 0 1px 0 var(--edge), inset 0 0 0 1px var(--edge2); }
+  [data-theme="neon"] #bg, [data-theme="canarinho"] #bg, [data-theme="natal"] #bg { box-shadow: var(--shadow), inset 0 0 0 1.5px var(--edge); }
+  #bg::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity .3s; }
+  [data-theme="faisca"] #bg::after { opacity: var(--glow, 0); background: radial-gradient(circle calc(var(--s) * 2.6) at var(--mx, 50%) 110%, color-mix(in srgb, var(--tint) 55%, transparent), transparent 70%); }
+  [data-theme="faisca"] #bg { box-shadow: var(--shadow), inset 0 1px 0 color-mix(in srgb, var(--tint) 55%, transparent), inset 0 0 0 1px var(--edge); }
+  #fx { position: absolute; left: calc(0px - var(--l)); right: calc(0px - var(--r)); top: 0; height: 0; pointer-events: none; }
+  #row { position: relative; display: flex; align-items: flex-end; gap: calc(var(--s) * .12); padding: var(--pad) calc(var(--pad) * 1.1); }
+
+  /* Itens: o de fora amplia, o de dentro pula. */
+  .it { position: relative; flex-shrink: 0; width: var(--s); height: var(--s); transform-origin: 50% 100%; cursor: default; }
+  #dock.easing .it { transition: transform .22s cubic-bezier(.2,.8,.3,1); }
+  .it.wide { width: calc(var(--s) * 2 + var(--s) * .12); }
+  .face { width: 100%; height: 100%; display: grid; place-items: center; position: relative; }
+  .face img { width: 86%; height: 86%; object-fit: contain; pointer-events: none; filter: drop-shadow(0 1px 1.5px rgba(0,0,0,.25)); }
+  .plates .app .face { background: #fff; border-radius: 23%; box-shadow: 0 1px 2px rgba(0,0,0,.2), inset 0 0 0 .5px rgba(0,0,0,.08); }
+  .plates .app .face img { width: 64%; height: 64%; filter: none; }
+  .letter { width: 84%; height: 84%; border-radius: 23%; display: grid; place-items: center; color: #fff; font-weight: 700; font-size: calc(var(--s) * .4);
+    box-shadow: inset 0 1px 0 rgba(255,255,255,.3), 0 1px 2px rgba(0,0,0,.25); }
+  [data-theme="flutuante"] .it:not(.envs) .face { -webkit-box-reflect: below 2px linear-gradient(transparent 55%, rgba(255,255,255,.28)); }
+  .ind { position: absolute; left: 50%; bottom: calc(var(--pad) * -.78); width: 4px; height: 4px; margin-left: -2px; border-radius: 2px; background: var(--dot); opacity: 0; transition: opacity .2s, width .2s, margin .2s; }
+  .run .ind { opacity: .55; }
+  .run.front .ind { opacity: 1; }
+  .line .run .ind { width: 14px; margin-left: -7px; height: 3px; }
+  .line .run.front .ind { width: 22px; margin-left: -11px; }
+  .badge { position: absolute; top: -3px; right: -3px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: #ff3b30; color: #fff; font-size: 11px; font-weight: 700; display: grid; place-items: center; box-shadow: 0 1px 3px rgba(0,0,0,.3); }
+
+  .bounce .face { animation: bounce .62s cubic-bezier(.3,.6,.4,1) 2; }
+  @keyframes bounce { 0%, 100% { transform: translateY(0); } 40% { transform: translateY(calc(var(--s) * -.55)); } 70% { transform: translateY(0); } 82% { transform: translateY(calc(var(--s) * -.08)); } }
+  .pulse .face { animation: pulse .5s ease-in-out 3; }
+  @keyframes pulse { 50% { transform: scale(.82); opacity: .7; } }
+  .poof { animation: poof .3s ease-in forwards; }
+  @keyframes poof { to { transform: scale(.2) translateY(-30px); opacity: 0; } }
+  .dragging { opacity: .35; }
+  .drop-before::before { content: ""; position: absolute; left: calc(var(--s) * -.1); top: 10%; bottom: 10%; width: 2px; border-radius: 1px; background: var(--tint); }
+
+  .sep { flex-shrink: 0; width: 1px; height: calc(var(--s) * .78); align-self: center; background: var(--tile-faint); opacity: .45; margin: 0 calc(var(--s) * .06); }
+  [data-theme="flutuante"] .sep { opacity: 0; }
+  .add .face { color: var(--tile-faint); font-size: calc(var(--s) * .5); font-weight: 300; border-radius: 23%; border: 1.5px dashed color-mix(in srgb, var(--tile-faint) 60%, transparent); width: 70%; height: 70%; margin: 15%; transition: color .15s, border-color .15s; }
+  .add:hover .face { color: var(--tint); border-color: var(--tint); }
+
+  /* Ambientes */
+  .envs { width: auto; height: var(--s); display: flex; flex-direction: column; justify-content: center; gap: 1px; padding-right: calc(var(--s) * .14); margin-right: calc(var(--s) * .02); }
+  .env { display: flex; align-items: center; gap: 6px; border: 0; background: none; font: inherit; font-size: 11px; color: var(--tile-faint); cursor: pointer; padding: 1px 2px; line-height: 1.25; white-space: nowrap; }
+  .env i { width: 6px; height: 6px; border-radius: 3px; background: currentColor; opacity: .5; flex-shrink: 0; }
+  .env.on { color: var(--tile-ink); font-weight: 600; }
+  .env.on i { background: var(--c, var(--tint)); opacity: 1; box-shadow: 0 0 6px var(--c, var(--tint)); }
+  .env:hover { color: var(--tile-ink); }
+  .envs.many .env:not(.on) { display: none; }
+
+  /* Widgets: são ícones também, do tamanho de um ou dois. */
+  .w .face { border-radius: 23%; background: var(--tile); color: var(--tile-ink); overflow: hidden; box-shadow: inset 0 0 0 .5px rgba(255,255,255,.12), 0 1px 2px rgba(0,0,0,.12);
+    font-size: calc(var(--s) * .26); line-height: 1.1; }
+  .wide.w .face { border-radius: calc(var(--s) * .23); }
+  .num { font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; }
+  .w .big { font-size: calc(var(--s) * .4); font-weight: 650; letter-spacing: -.02em; }
+  .w .sub { font-size: calc(var(--s) * .19); color: var(--tile-faint); }
+  .clock .face { display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 1px; }
+  .clock .big { font-size: calc(var(--s) * .46); font-weight: 600; }
+  .cal .face { display: flex; flex-direction: column; background: #fff; color: #111; }
+  .cal .mon { width: 100%; text-align: center; background: #ff3b30; color: #fff; font-size: calc(var(--s) * .17); font-weight: 700; letter-spacing: .06em; padding: 2px 0 1px; }
+  .cal .day { flex: 1; display: grid; place-items: center; font-size: calc(var(--s) * .48); font-weight: 300; letter-spacing: -.03em; }
+  .wx .face { display: flex; align-items: center; justify-content: center; gap: calc(var(--s) * .12); padding: 0 calc(var(--s) * .14); }
+  .wx svg { width: calc(var(--s) * .62); height: calc(var(--s) * .62); flex-shrink: 0; }
+  .wx .txt { display: flex; flex-direction: column; min-width: 0; }
+  .wx .sub { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ring svg, .analog svg { width: 100%; height: 100%; }
+  .ring .face { padding: 7%; }
+  .ring .lab { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; font-weight: 700; font-size: calc(var(--s) * .2); line-height: 1; letter-spacing: -.02em; }
+  .ring .lab small { display: block; font-weight: 600; font-size: calc(var(--s) * .115); color: var(--tile-faint); margin-top: 1px; text-transform: uppercase; letter-spacing: .04em; }
+  .note .face { background: #ffe680; color: #3a3000; display: block; padding: 11% 12%; font-size: calc(var(--s) * .15); line-height: 1.22; text-align: left; overflow: hidden; word-break: break-word; font-weight: 500; }
+  .note .face span.t { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+  .note .face::after { content: ""; position: absolute; right: 0; bottom: 0; border: calc(var(--s) * .09) solid transparent; border-right-color: #e9c845; border-bottom-color: #e9c845; }
+  .stack .face, .trash .face { background: none; box-shadow: none; overflow: visible; }
+  .stack svg, .trash svg { width: 92%; height: 92%; filter: drop-shadow(0 1px 2px rgba(0,0,0,.3)); }
+
+  .start .face svg { width: 52%; height: 52%; fill: var(--tint); filter: drop-shadow(0 1px 1px rgba(0,0,0,.2)); }
+  .quick .face svg { width: 66%; height: 66%; }
+  .media .face { display: flex; align-items: center; justify-content: space-evenly; padding: 0 6%; }
+  .media button { border: 0; background: none; color: var(--tile-ink); width: 30%; height: 70%; border-radius: 10px; display: grid; place-items: center; cursor: pointer; padding: 0; }
+  .media button:hover { background: color-mix(in srgb, var(--tile-ink) 12%, transparent); }
+  .media button:active { transform: scale(.9); }
+  .media svg { width: 58%; height: 58%; fill: currentColor; }
+  .media .pp svg { width: 70%; height: 70%; }
+
+  /* A casa da Faísca */
+  .home .face { overflow: visible; }
+  .home svg { width: 82%; height: 92%; overflow: visible; filter: drop-shadow(0 3px 4px rgba(0,0,0,.3)); animation: breathe 3.6s ease-in-out infinite; transform-origin: 50% 100%; }
+  .home.sleeping svg { animation-duration: 6s; }
+  .home .eye { transform-box: fill-box; transform-origin: center; animation: blink 5.5s infinite; }
+  .home.sleeping .eye { transform: scaleY(.12); animation: none; }
+  @keyframes breathe { 50% { transform: scale(1.035, .97); } }
+  @keyframes blink { 0%, 94%, 100% { transform: scaleY(1); } 97% { transform: scaleY(.1); } }
+  .home .zz { position: absolute; top: -8%; right: -2%; font-size: calc(var(--s) * .2); font-weight: 700; color: var(--tile-faint); opacity: 0; }
+  .home.sleeping .zz { animation: zz 2.4s ease-in-out infinite; }
+  @keyframes zz { 0% { opacity: 0; transform: translate(0, 4px); } 40% { opacity: 1; } 100% { opacity: 0; transform: translate(6px, -10px); } }
+
+  /* Efeitos de tema */
+  .bulb { position: absolute; top: -3px; width: 6px; height: 8px; border-radius: 3px 3px 4px 4px; animation: twinkle 2.4s ease-in-out infinite; }
+  .bulb::before { content: ""; position: absolute; left: 1px; top: -3px; width: 4px; height: 3px; background: #6b5a1e; border-radius: 1px; }
+  @keyframes twinkle { 50% { opacity: .35; filter: none; } }
+  .cap { position: absolute; left: 6px; right: 6px; top: -5px; height: 9px; border-radius: 6px 6px 3px 3px; background:
+    radial-gradient(ellipse 14px 6px at 10% 60%, #fff 60%, transparent 62%), radial-gradient(ellipse 22px 7px at 35% 55%, #fff 60%, transparent 62%),
+    radial-gradient(ellipse 18px 6px at 62% 62%, #fff 60%, transparent 62%), radial-gradient(ellipse 26px 7px at 88% 55%, #fff 60%, transparent 62%), linear-gradient(#fff, #eef4ff);
+    background-size: 100% 100%; clip-path: inset(0 0 3px 0 round 6px); opacity: .95; filter: drop-shadow(0 1px 1px rgba(0,30,60,.25)); }
+  #snow { position: fixed; left: 0; top: 0; width: 100vw; height: 100vh; pointer-events: none; }
+
+  /* Dica */
+  #tip { position: fixed; left: 0; top: 0; padding: 4px 10px; border-radius: 7px; background: var(--raised); color: var(--ink); font-size: 12px; white-space: nowrap; pointer-events: none;
+    box-shadow: 0 4px 14px rgba(0,0,0,.22), inset 0 0 0 .5px var(--line); opacity: 0; transition: opacity .12s; backdrop-filter: blur(20px); z-index: 5; }
+  #tip.on { opacity: 1; }
+
+  /* Painéis (Bancada) */
+  #pop { display: none; width: 100%; justify-content: center; margin-bottom: 8px; }
+  #pop.on { display: flex; }
+  .panel { position: relative; background: var(--raised); color: var(--ink); backdrop-filter: blur(30px) saturate(1.6); border-radius: 12px;
+    box-shadow: 0 16px 48px rgba(0,0,0,.3), inset 0 0 0 .5px var(--line); padding: 14px 16px; animation: popin .16s cubic-bezier(.2,.9,.3,1); max-height: 520px; overflow: auto; }
+  @keyframes popin { from { transform: translateY(8px) scale(.98); opacity: 0; } }
+  .panel h2 { font-size: 15px; margin: 0 0 2px; font-weight: 700; letter-spacing: -.01em; }
+  .panel h3 { font-size: 11px; margin: 14px 0 6px; font-weight: 600; color: var(--faint); text-transform: uppercase; letter-spacing: .06em; }
+  .panel .muted { color: var(--faint); font-size: 12px; }
+  .panel button { font: inherit; border: 0; background: none; color: var(--faint); cursor: pointer; padding: 0; font-weight: 500; }
+  .panel button:hover { color: var(--tint); }
+  .panel button.solid { background: var(--ink); color: var(--raised); border-radius: 7px; padding: 6px 14px; font-weight: 600; }
+  .panel button.solid:hover { opacity: .85; color: var(--raised); }
+  .panel input[type=text], .panel textarea { width: 100%; border: 0; border-bottom: 1px solid var(--line); background: transparent; color: var(--ink); font: inherit; font-size: 14px; padding: 6px 2px; outline: none; }
+  .panel input[type=text]:focus, .panel textarea:focus { border-bottom-color: var(--tint); }
+  .menu { padding: 5px; min-width: 190px; }
+  .menu .mi { display: flex; justify-content: space-between; gap: 18px; width: 100%; text-align: left; padding: 6px 10px; border-radius: 6px; color: var(--ink) !important; }
+  .menu .mi:hover { background: var(--line); }
+  .menu .mi.danger { color: #e5484d !important; }
+  .menu .mi kbd { font: inherit; color: var(--faint); font-size: 11px; }
+  .menu .mt { padding: 6px 10px 4px; font-weight: 700; font-size: 12px; }
+  .menu hr { border: 0; border-top: 1px solid var(--line); margin: 4px 6px; }
+  .tabs { display: flex; gap: 18px; border-bottom: 1px solid var(--line); margin: 10px -16px 0; padding: 0 16px; }
+  .tabs button { padding: 8px 0 9px !important; border-bottom: 2px solid transparent !important; margin-bottom: -1px; color: var(--faint); }
+  .tabs button.on { color: var(--ink); border-bottom-color: var(--tint) !important; font-weight: 600; }
+  .seg { display: flex; gap: 14px; }
+  .seg button.on { color: var(--ink); font-weight: 600; text-decoration: underline; text-decoration-color: var(--tint); text-decoration-thickness: 2px; text-underline-offset: 5px; }
+  .setrow { display: grid; grid-template-columns: 140px 1fr; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--line); gap: 12px; }
+  .setrow:last-child { border-bottom: 0; }
+  .setrow > span:first-child { font-weight: 500; }
+  input[type=range] { width: 100%; accent-color: var(--tint); }
+  .themes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 4px; }
+  .th { cursor: pointer; text-align: center; font-size: 11px; color: var(--faint); }
+  .th .mini { height: 46px; border-radius: 8px; position: relative; overflow: hidden; margin-bottom: 5px; box-shadow: inset 0 0 0 1px var(--line); }
+  .th.on { color: var(--ink); font-weight: 600; }
+  .th.on .mini { box-shadow: 0 0 0 2px var(--tint); }
+  .mini .wall { position: absolute; inset: 0; background: linear-gradient(135deg, #5b7cfa, #b06ab3 55%, #f6a35b); }
+  .mini .mbar { position: absolute; left: 14%; right: 14%; bottom: 6px; height: 16px; display: flex; gap: 3px; align-items: center; justify-content: center; }
+  .mini .mbar i { width: 9px; height: 9px; border-radius: 2.5px; background: #fff; opacity: .9; }
+  .mini .mbar i:nth-child(2) { background: #ffd60a; } .mini .mbar i:nth-child(3) { background: #34c759; } .mini .mbar i:nth-child(4) { background: #0a84ff; }
+  .chips { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px 14px; }
+  .chip { display: flex; align-items: center; gap: 8px; padding: 6px 0; cursor: pointer; border-bottom: 1px solid var(--line); }
+  .chip .box { width: 15px; height: 15px; border-radius: 4px; box-shadow: inset 0 0 0 1.5px var(--faint); display: grid; place-items: center; flex-shrink: 0; }
+  .chip.on .box { background: var(--tint); box-shadow: none; }
+  .chip.on .box::after { content: ""; width: 7px; height: 4px; border: 2px solid #fff; border-top: 0; border-right: 0; transform: rotate(-45deg) translate(1px, -1px); }
+  .chip small { color: var(--faint); margin-left: auto; font-size: 11px; }
+  .envrow { display: flex; align-items: center; gap: 10px; padding: 7px 0; border-bottom: 1px solid var(--line); }
+  .envrow input { flex: 1; font-size: 13px !important; border-bottom-color: transparent !important; padding: 2px !important; }
+  .envrow input:focus { border-bottom-color: var(--tint) !important; }
+  .swatch { width: 14px; height: 14px; border-radius: 7px; cursor: pointer; flex-shrink: 0; box-shadow: inset 0 0 0 1px rgba(0,0,0,.15); }
+  .envrow kbd { font: inherit; font-size: 11px; color: var(--faint); }
+  .foot { display: flex; justify-content: space-between; align-items: center; margin-top: 14px; }
+  .grid { display: grid; grid-template-columns: repeat(4, 84px); gap: 6px; margin-top: 10px; }
+  .file { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 4px; border-radius: 8px; cursor: pointer; text-align: center; font-size: 11px; }
+  .file:hover { background: var(--line); }
+  .file img, .file .ext { width: 40px; height: 40px; }
+  .file .ext { border-radius: 6px; background: var(--line); display: grid; place-items: center; font-weight: 700; font-size: 10px; color: var(--faint); text-transform: uppercase; }
+  .file span { width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bars .bar { margin: 10px 0 2px; }
+  .bars .track { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; margin-top: 5px; }
+  .bars .track i { display: block; height: 100%; border-radius: 3px; background: var(--tint); }
+  .bars .row2 { display: flex; justify-content: space-between; font-size: 12px; }
+  .days { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-top: 12px; text-align: center; font-size: 12px; }
+  .days svg { width: 30px; height: 30px; display: block; margin: 4px auto; }
+  .list { max-height: 260px; overflow: auto; margin-top: 6px; }
+  .rowpick { padding: 7px 8px; border-radius: 6px; cursor: pointer; display: flex; justify-content: space-between; }
+  .rowpick:hover { background: var(--line); color: var(--tint); }
+  .times { display: flex; gap: 16px; margin: 10px 0 4px; font-size: 14px; }
+  .times button.on { color: var(--ink); font-weight: 700; }
+  .countdown { font-size: 42px; font-weight: 300; letter-spacing: -.03em; margin: 6px 0 2px; }
 </style></head>
 <body>
-  <div id="picker"><input id="search" placeholder="Adicionar app a este ambiente"><div id="list"></div></div>
-  <div id="bar"></div>
+  <div id="stage">
+    <div id="pop"></div>
+    <div id="room"></div>
+    <div id="dock"><div id="bg"></div><div id="fx"></div><div id="row"></div></div>
+  </div>
+  <canvas id="snow"></canvas>
+  <div id="tip"></div>
 <script>
 "use strict";
 // O WebView2 roda o script do documento mais de uma vez nesta janela (document
@@ -43,95 +228,737 @@
 // redeclarado quebra tudo com SyntaxError antes mesmo do ipc("ready") sair.
 if (!window.__dockBooted) {
 window.__dockBooted = true;
-const ipc = m => window.ipc.postMessage(m);
-// Espaço acima da barra para os ícones ampliados e as dicas.
-const HEADROOM = 64;
-const MAX_SCALE = 1.6;
-const REACH = 140;
-const icons = {};
-let installed = [];
-const esc = s => s.replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
+
+const ipc = m => window.ipc && window.ipc.postMessage(m);
+const C = window.OFICINA || { mode: "casa", token: "" };
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+
+const THEMES = [
+  ["vidro", "Vidro"], ["grafite", "Grafite"], ["faisca", "Faísca"], ["flutuante", "Flutuante"],
+  ["neon", "Neon"], ["papel", "Papel"], ["canarinho", "Canarinho"], ["natal", "Natal"],
+];
+const WIDGETS = [
+  ["iniciar", "Iniciar", ""], ["ajustes", "Ajustes rápidos", ""], ["midia", "Mídia", "largo"],
+  ["relogio", "Relógio", "largo"], ["analogico", "Relógio analógico", ""], ["data", "Data", ""],
+  ["clima", "Clima", "largo"], ["claude", "Uso do Claude", ""], ["sistema", "Sistema", ""],
+  ["bateria", "Bateria", ""], ["foco", "Foco", ""], ["nota", "Nota", ""],
+  ["downloads", "Downloads", ""], ["lixeira", "Lixeira", ""],
+];
+const ENV_COLORS = ["#0a84ff", "#ff375f", "#ff9f0a", "#30d158", "#bf5af2", "#8e8e93"];
+const DEFAULT_LOOK = { theme: "vidro", size: 50, effect: "ampliar", launch: "pular", indicator: "ponto", plates: false,
+  widgets: ["iniciar", "clima", "relogio", "claude", "sistema", "ajustes", "downloads", "lixeira"], city: null, note: "", follow: false };
+
+const S = {
+  state: { envs: [], active: 0, apps: [], look: { ...DEFAULT_LOOK } },
+  live: { run: {}, open: [], cpu: null, mem: null, battery: null, trash: 0, downloads: 0 },
+  icons: {}, installed: [], weather: null, usage: null, mind: null,
+  focus: null, pop: null, hover: null, rest: [], mx: null, drag: null,
+};
+const look = () => S.state.look;
+
+// MARK: Desenhos
+
+const hue = s => { let h = 0; for (const c of s) h = (h * 31 + c.charCodeAt(0)) % 360; return h; };
+function wxIcon(code, day = true) {
+  const sun = `<circle cx="16" cy="16" r="6.5" fill="#ffcc33"/><g stroke="#ffcc33" stroke-width="2.2" stroke-linecap="round">${[0,45,90,135,180,225,270,315].map(a => { const r = a * Math.PI / 180; return `<line x1="${16 + Math.cos(r) * 10}" y1="${16 + Math.sin(r) * 10}" x2="${16 + Math.cos(r) * 13}" y2="${16 + Math.sin(r) * 13}"/>`; }).join("")}</g>`;
+  const moon = `<path d="M20 6a10 10 0 1 0 8 15A8 8 0 0 1 20 6z" fill="#e8e3c8"/>`;
+  const cloud = (y = 0, c = "#fff") => `<path d="M10 ${26 + y}h14a6 6 0 0 0 0-12 8 8 0 0 0-15.3 2.2A5 5 0 0 0 10 ${26 + y}z" fill="${c}" stroke="rgba(0,0,0,.12)" stroke-width=".6"/>`;
+  const drops = `<g stroke="#4aa8ff" stroke-width="2" stroke-linecap="round"><line x1="13" y1="28" x2="11.5" y2="31"/><line x1="18" y1="28" x2="16.5" y2="31"/><line x1="23" y1="28" x2="21.5" y2="31"/></g>`;
+  const flakes = `<g fill="#fff" stroke="#9cc8ff" stroke-width=".6"><circle cx="12" cy="29.5" r="1.6"/><circle cx="18" cy="30.5" r="1.6"/><circle cx="24" cy="29.5" r="1.6"/></g>`;
+  const bolt = `<path d="M18 24l-4 6h3l-2 5 6-7h-3l2-4z" fill="#ffd60a"/>`;
+  let b;
+  if (code === 0) b = day ? sun : moon;
+  else if (code <= 2) b = `<g transform="translate(-4,-5) scale(.85)">${day ? sun : moon}</g>` + cloud(-2);
+  else if (code === 3) b = cloud(-3, "#e9edf2") + `<g transform="translate(-5,-6) scale(.7)">${cloud(0, "#fff")}</g>`;
+  else if (code < 50) b = cloud(-4, "#dfe3ea") + `<g stroke="#c7ccd6" stroke-width="2" stroke-linecap="round"><line x1="7" y1="27" x2="25" y2="27"/><line x1="9" y1="31" x2="23" y2="31"/></g>`;
+  else if (code < 70 || (code >= 80 && code < 83)) b = cloud(-4, "#e3e8ef") + drops;
+  else if (code < 80 || code === 85 || code === 86) b = cloud(-4) + flakes;
+  else b = cloud(-5, "#cfd5df") + bolt;
+  return `<svg viewBox="0 0 32 34">${b}</svg>`;
+}
+const WX_NAME = c => c === 0 ? "Céu limpo" : c <= 2 ? "Poucas nuvens" : c === 3 ? "Nublado" : c < 50 ? "Neblina" : c < 60 ? "Garoa" : c < 70 ? "Chuva" : c < 80 ? "Neve" : c < 83 ? "Pancadas" : c < 90 ? "Neve" : "Tempestade";
+
+function ring(parts, label, sub) {
+  // parts: [[fração 0–1, cor], ...] de fora para dentro
+  const rs = parts.length > 1 ? [16, 12] : [15.6];
+  const arcs = parts.map(([f, color], i) => {
+    const r = rs[i], c = 2 * Math.PI * r;
+    return `<circle cx="18" cy="18" r="${r}" fill="none" stroke="currentColor" stroke-opacity=".14" stroke-width="3"/>` +
+      `<circle cx="18" cy="18" r="${r}" fill="none" stroke="${color}" stroke-width="3" stroke-linecap="round" stroke-dasharray="${(clamp(f, 0, 1) * c).toFixed(2)} ${c.toFixed(2)}" transform="rotate(-90 18 18)"/>`;
+  }).join("");
+  return `<svg viewBox="0 0 36 36">${arcs}</svg><div class="lab num">${label}${sub ? `<small>${sub}</small>` : ""}</div>`;
+}
+const level = p => p >= 90 ? "#ff453a" : p >= 70 ? "#ff9f0a" : null;
+
+const faiscaSvg = mood => {
+  const mouths = { feliz: "M40 86 Q48 95 56 86", cansada: "M42 90 L54 90", carente: "M41 91 Q48 86 55 91", entediada: "M42 90 L54 89" };
+  return `<svg viewBox="0 0 96 104"><path d="M48 14 C66 38 86 56 86 74 C86 92 69 102 48 102 C27 102 10 92 10 74 C10 56 30 38 48 14 Z" fill="var(--tint)"/>
+    <path d="M48 14 C58 28 68 38 74 48 C62 40 52 36 40 38 C42 30 45 22 48 14 Z" fill="#fff" opacity=".28"/>
+    <ellipse class="eye" cx="37" cy="70" rx="5" ry="8" fill="#1a1a1a"/><ellipse class="eye" cx="59" cy="70" rx="5" ry="8" fill="#1a1a1a"/>
+    <circle cx="39" cy="66.5" r="1.8" fill="#fff"/><circle cx="61" cy="66.5" r="1.8" fill="#fff"/>
+    <path d="${mouths[mood] || "M41 86 Q48 92 55 86"}" stroke="#1a1a1a" stroke-width="3" fill="none" stroke-linecap="round"/></svg>`;
+};
+const folderSvg = n => `<svg viewBox="0 0 48 48"><path d="M5 12a3 3 0 0 1 3-3h10l4 4h18a3 3 0 0 1 3 3v22a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3z" fill="#3b8ef0"/>
+  <path d="M5 18a3 3 0 0 1 3-3h32a3 3 0 0 1 3 3v20a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3z" fill="#5aa7ff"/>
+  <path d="M24 21v11m-5-4.5 5 5 5-5" stroke="#fff" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  <rect x="17" y="35" width="14" height="2.4" rx="1.2" fill="#fff"/></svg>`;
+const trashSvg = full => `<svg viewBox="0 0 48 48"><defs><linearGradient id="tg" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#f4f6f8"/><stop offset="1" stop-color="#c9ced6"/></linearGradient></defs>
+  ${full ? `<path d="M14 13c2-5 6-2 8-6 3 3 6 0 9 3 2-1 4 1 4 3z" fill="#fff" stroke="#b8bec8"/><path d="M17 12l4-6 5 5" fill="#e8f0ff" stroke="#9fb2cf" stroke-width=".8"/>` : ""}
+  <path d="M11 13h26l-2.4 28a3 3 0 0 1-3 2.7H16.4a3 3 0 0 1-3-2.7z" fill="url(#tg)" stroke="#9aa2ae" stroke-width="1"/>
+  <ellipse cx="24" cy="13" rx="13" ry="2.6" fill="#e4e8ed" stroke="#9aa2ae" stroke-width="1"/>
+  <g stroke="#a7aeb9" stroke-width="1.4" stroke-linecap="round"><line x1="18.5" y1="19" x2="19.4" y2="38"/><line x1="24" y1="19" x2="24" y2="38"/><line x1="29.5" y1="19" x2="28.6" y2="38"/></g></svg>`;
+function analogSvg(d) {
+  const h = (d.getHours() % 12 + d.getMinutes() / 60) * 30, m = d.getMinutes() * 6;
+  const ticks = Array.from({ length: 12 }, (_, i) => { const a = i * 30 * Math.PI / 180; const r1 = i % 3 ? 14.5 : 13; return `<line x1="${18 + Math.sin(a) * r1}" y1="${18 - Math.cos(a) * r1}" x2="${18 + Math.sin(a) * 16}" y2="${18 - Math.cos(a) * 16}" stroke="currentColor" stroke-opacity="${i % 3 ? .35 : .8}" stroke-width="${i % 3 ? .8 : 1.4}"/>`; }).join("");
+  return `<svg viewBox="0 0 36 36">${ticks}<line x1="18" y1="18" x2="18" y2="9.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" transform="rotate(${h} 18 18)"/>
+    <line x1="18" y1="18" x2="18" y2="5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" transform="rotate(${m} 18 18)"/>
+    <line x1="18" y1="21" x2="18" y2="4.5" stroke="var(--tint)" stroke-width=".8" stroke-linecap="round" style="transform-origin:18px 18px;animation:sec 60s steps(60) infinite;animation-delay:-${d.getSeconds()}s"/>
+    <circle cx="18" cy="18" r="1.4" fill="var(--tint)"/></svg>`;
+}
+
+// MARK: Desenhar a barra
+
+const fmtTime = d => d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+const WD = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
+const MO = ["JAN", "FEV", "MAR", "ABR", "MAI", "JUN", "JUL", "AGO", "SET", "OUT", "NOV", "DEZ"];
+
+function widget(id) {
+  const d = new Date();
+  const L = S.live;
+  switch (id) {
+    case "relogio":
+      return { cls: "clock wide", tip: d.toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" }), html: `<div class="big num">${fmtTime(d)}</div><div class="sub">${WD[d.getDay()]}, ${d.getDate()} ${MO[d.getMonth()].toLowerCase()}</div>` };
+    case "analogico":
+      return { cls: "analog", tip: fmtTime(d), html: analogSvg(d) };
+    case "data":
+      return { cls: "cal", tip: d.toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" }), html: `<div class="mon">${MO[d.getMonth()]}</div><div class="day num">${d.getDate()}</div>` };
+    case "clima": {
+      const w = S.weather;
+      if (!w) return { cls: "wx wide", tip: look().city ? "Carregando o clima…" : "Escolha sua cidade", html: `${wxIcon(2)}<div class="txt"><span class="big num">--°</span><span class="sub">${look().city ? esc(look().city.name) : "Escolha a cidade"}</span></div>` };
+      return { cls: "wx wide", tip: `${WX_NAME(w.code)} em ${w.city}`, html: `${wxIcon(w.code, w.day)}<div class="txt"><span class="big num">${Math.round(w.temp)}°</span><span class="sub">${esc(w.city)} · ${Math.round(w.max)}° ${Math.round(w.min)}°</span></div>` };
+    }
+    case "claude": {
+      const u = S.usage;
+      const ses = u && u.limits.find(l => l.kind === "session");
+      const wk = u && u.limits.find(l => l.kind === "weekly");
+      if (!ses && !wk) {
+        const t = u ? u.local.today : 0;
+        return { cls: "ring", tip: "Claude hoje", html: ring([[0, "#d97757"]], u ? compact(t) : "–", "hoje") };
+      }
+      const p = ses ? ses.percent : 0;
+      return { cls: "ring", tip: `Claude: sessão ${Math.round(p)}%` + (wk ? ` · semana ${Math.round(wk.percent)}%` : ""), html: ring([[p / 100, level(p) || "#d97757"], ...(wk ? [[wk.percent / 100, "#e8b38f"]] : [])], Math.round(p) + "%", "5h") };
+    }
+    case "sistema": {
+      const c = L.cpu ?? 0, m = L.mem ?? 0;
+      return { cls: "ring", tip: `Processador ${Math.round(c)}% · Memória ${Math.round(m)}%`, html: ring([[c / 100, level(c) || "#30d158"], [m / 100, level(m) || "#0a84ff"]], Math.round(c) + "%", "cpu") };
+    }
+    case "bateria": {
+      const b = L.battery;
+      if (!b) return null;
+      const color = b.charging ? "#30d158" : b.percent <= 20 ? "#ff453a" : "#30d158";
+      return { cls: "ring", tip: `Bateria ${b.percent}%${b.charging ? " · carregando" : ""}`, html: ring([[b.percent / 100, color]], b.percent + "%", b.charging ? "carga" : "bat") };
+    }
+    case "foco": {
+      const f = S.focus;
+      if (!f) return { cls: "ring", tip: "Foco: clique para começar 25 min", html: ring([[0, "#ff453a"]], "25", "foco") };
+      const left = Math.max(0, f.end - Date.now());
+      const mins = Math.ceil(left / 60000);
+      return { cls: "ring", tip: `Foco: faltam ${mins} min`, html: ring([[1 - left / f.total, f.pause ? "#30d158" : "#ff453a"]], mins + "", f.pause ? "pausa" : "min") };
+    }
+    case "nota": {
+      const t = look().note || "";
+      return { cls: "note", tip: t ? "Nota" : "Nota: clique para escrever", html: t ? `<span class="t">${esc(t.slice(0, 80))}</span>` : `<span class="t" style="opacity:.55">Escreva…</span>` };
+    }
+    case "downloads":
+      return { cls: "stack", tip: "Downloads", html: folderSvg(), badge: L.downloads || 0 };
+    case "iniciar":
+      return { cls: "start", tip: "Iniciar", html: `<svg viewBox="0 0 24 24"><rect x="3.5" y="3.5" width="7.5" height="7.5" rx="2.2"/><rect x="13" y="3.5" width="7.5" height="7.5" rx="2.2"/><rect x="3.5" y="13" width="7.5" height="7.5" rx="2.2"/><rect x="13" y="13" width="7.5" height="7.5" rx="3.75"/></svg>` };
+    case "ajustes": {
+      const b = L.battery;
+      const batt = b ? `<rect x="8.2" y="16.6" width="7" height="3.8" rx="1.1" fill="none" stroke="currentColor" stroke-width=".9"/><rect x="9.1" y="17.5" width="${(5.2 * b.percent / 100).toFixed(2)}" height="2" rx=".5" fill="${b.charging ? "#30d158" : "currentColor"}"/><rect x="15.5" y="17.8" width=".8" height="1.4" rx=".3" fill="currentColor"/>` : "";
+      return { cls: "quick", tip: "Wi-Fi, som e bateria", html: `<svg viewBox="0 0 24 24"><g transform="translate(0 ${b ? 0 : 2.5})"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M2.2 9.6a6.4 6.4 0 0 1 9 0"/><path d="M4.1 11.7a3.7 3.7 0 0 1 5.2 0"/><path d="M19.4 8.8a3.4 3.4 0 0 1 0 5"/></g><circle cx="6.7" cy="13.7" r="1.15" fill="currentColor"/>
+        <path d="M13.2 9.7h1.8l2.6-2.3v8.4l-2.6-2.3h-1.8z" fill="currentColor"/></g>${batt}</svg>` };
+    }
+    case "midia":
+      return { cls: "media wide", tip: "Música: tocar, pausar e pular", html: `<button data-k="prev" aria-label="Anterior"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg></button><button data-k="play" class="pp" aria-label="Tocar ou pausar"><svg viewBox="0 0 24 24"><path d="M4 4l10 8-10 8zM15 5h2.5v14H15zM19.5 5H22v14h-2.5z"/></svg></button><button data-k="next" aria-label="Próxima"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg></button>` };
+    case "lixeira":
+      return { cls: "trash", tip: L.trash ? `Lixeira · ${L.trash} ${L.trash === 1 ? "item" : "itens"}` : "Lixeira", html: trashSvg(L.trash > 0) };
+  }
+  return null;
+}
+const compact = n => n >= 1e6 ? (n / 1e6).toFixed(1).replace(".", ",") + "M" : n >= 1e3 ? Math.round(n / 1e3) + "k" : String(n);
+
+function appFace(a) {
+  const url = S.icons[a.path];
+  if (url) return `<img src="${url}" alt="">`;
+  const h = hue(a.name || "?");
+  return `<div class="letter" style="background:linear-gradient(160deg,hsl(${h} 70% 58%),hsl(${(h + 30) % 360} 70% 44%))">${esc((a.name || "?")[0].toUpperCase())}</div>`;
+}
+
+function render() {
+  const s = S.state, lk = look();
+  document.documentElement.dataset.theme = lk.theme;
+  document.documentElement.style.setProperty("--s", lk.size + "px");
+  const dock = $("dock");
+  dock.classList.toggle("plates", !!lk.plates);
+  dock.classList.toggle("line", lk.indicator === "linha");
+  const run = S.live.run || {};
+  const many = s.envs.length > 3;
+  const envs = s.envs.length > 1 ? `<div class="it envs fixed${many ? " many" : ""}" data-kind="envs">${s.envs.map((e, i) =>
+    `<button class="env${i === s.active ? " on" : ""}" style="--c:${e.color || ENV_COLORS[i % ENV_COLORS.length]}" data-env="${i}"><i></i>${esc(e.name)}</button>`).join("")}</div>` : "";
+  const apps = s.apps.map((a, i) => {
+    const r = run[a.path.toLowerCase()];
+    return `<div class="it app${r ? " run" : ""}${r === 2 ? " front" : ""}" data-kind="app" data-i="${i}" data-path="${esc(a.path)}" data-tip="${esc(a.name)}" draggable="true"><div class="face">${appFace(a)}</div><div class="ind"></div></div>`;
+  }).join("");
+  const open = (S.live.open || []).map(a => `<div class="it app run${a.front ? " front" : ""}" data-kind="open" data-path="${esc(a.path)}" data-tip="${esc(a.name)}"><div class="face">${appFace(a)}</div><div class="ind"></div></div>`).join("");
+  const wtile = (id, w) => `<div class="it w ${w.cls}" data-kind="w" data-w="${id}" data-tip="${esc(w.tip)}"><div class="face">${w.html}</div>${w.badge ? `<div class="badge">${w.badge > 99 ? "99+" : w.badge}</div>` : ""}</div>`;
+  const start = lk.widgets.includes("iniciar") ? wtile("iniciar", widget("iniciar")) : "";
+  const ws = lk.widgets.filter(id => id !== "iniciar").map(id => [id, widget(id)]).filter(([, w]) => w).map(([id, w]) => wtile(id, w)).join("");
+  const m = S.mind;
+  const home = `<div class="it home${m && m.sleeping ? " sleeping" : ""}" data-kind="home" data-tip="${esc(m && m.thought ? m.thought.text : "Faísca")}"><div class="face">${faiscaSvg(m && m.mood)}<span class="zz">z</span></div>${m && m.initiative ? `<div class="badge">1</div>` : ""}</div>`;
+  $("row").innerHTML = start + envs + apps + `<div class="it add" data-kind="add" data-tip="Adicionar app"><div class="face">+</div></div>` +
+    (open ? `<div class="sep"></div>${open}` : "") + (ws ? `<div class="sep"></div>${ws}` : "") + `<div class="sep"></div>${home}`;
+  effects();
+  wireRow();
+  measureRest();
+  if (S.mx != null) magnify(S.mx);
+  measure();
+}
+
+function wireRow() {
+  for (const el of $("row").querySelectorAll(".it")) {
+    el.onclick = e => click(el, e);
+    el.oncontextmenu = e => { e.preventDefault(); context(el); };
+    el.onauxclick = e => { if (e.button === 1 && (el.dataset.kind === "app" || el.dataset.kind === "open")) ipc("new:" + el.dataset.path); };
+  }
+  for (const b of $("row").querySelectorAll(".env")) b.onclick = e => { e.stopPropagation(); ipc("switch:" + b.dataset.env); };
+  // Arrastar para reordenar; soltar fora da Dock tira o app dela.
+  for (const el of $("row").querySelectorAll(".app[draggable]")) {
+    el.ondragstart = e => { S.drag = +el.dataset.i; el.classList.add("dragging"); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", el.dataset.path); rest(); };
+    el.ondragend = e => {
+      el.classList.remove("dragging");
+      clearDrop();
+      if (e.dataTransfer.dropEffect === "none" && e.clientY < 0) { el.classList.add("poof"); setTimeout(() => ipc("remove:" + el.dataset.path), 280); }
+      S.drag = null;
+    };
+    el.ondragover = e => { if (S.drag == null) return; e.preventDefault(); clearDrop(); el.classList.add("drop-before"); };
+    el.ondrop = e => { e.preventDefault(); const to = +el.dataset.i; if (S.drag != null && to !== S.drag) ipc(`move:${S.drag},${to > S.drag ? to - 1 : to}`); clearDrop(); };
+  }
+  const add = $("row").querySelector(".add");
+  add.ondragover = e => { if (S.drag == null) return; e.preventDefault(); clearDrop(); add.classList.add("drop-before"); };
+  add.ondrop = e => { e.preventDefault(); if (S.drag != null) ipc(`move:${S.drag},${S.state.apps.length - 1}`); clearDrop(); };
+}
+const clearDrop = () => { for (const x of document.querySelectorAll(".drop-before")) x.classList.remove("drop-before"); };
+
+/// Só o miolo de um widget muda (relógio, anéis): sem refazer a barra.
+function refreshWidgets() {
+  for (const el of $("row").querySelectorAll(".w")) {
+    const w = widget(el.dataset.w);
+    if (!w) { render(); return; }
+    const face = el.querySelector(".face");
+    if (face.innerHTML !== w.html) face.innerHTML = w.html;
+    el.dataset.tip = w.tip;
+    const b = el.querySelector(".badge");
+    if ((w.badge || 0) !== (b ? +b.textContent.replace("+", "") : 0)) { render(); return; }
+  }
+  if (S.hover) showTip(S.hover);
+}
+
+// MARK: Ampliação como na Dock do Mac: o ícone cresce e os vizinhos abrem espaço.
+
+const MAX = () => look().effect === "ampliar" ? 1.65 : look().effect === "crescer" ? 1.22 : 1;
+const REACH = () => look().size * 2.6;
+function measureRest() {
+  S.rest = [...$("row").children].map(el => ({ el, c: el.offsetLeft + el.offsetWidth / 2, w: el.offsetWidth,
+    k: el.classList.contains("it") && !el.classList.contains("fixed") && !el.classList.contains("dragging") ? (el.classList.contains("wide") ? .35 : 1) : 0 }));
+}
+function magnify(x) {
+  S.mx = x;
+  const dock = $("dock");
+  if (S.pop || S.drag != null) return;
+  const max = MAX(), reach = REACH(), eff = look().effect;
+  const row = $("row");
+  const left = row.firstElementChild ? row.firstElementChild.offsetLeft : 0;
+  const width = row.scrollWidth;
+  let total = 0;
+  const scales = S.rest.map(r => {
+    let s = 1;
+    if (r.k && max > 1) {
+      if (eff === "crescer") s = Math.abs(x - r.c) <= r.w / 2 + 3 ? max : 1;
+      else { const t = Math.abs(x - r.c) / reach; s = t < 1 ? 1 + (max - 1) * r.k * (Math.cos(Math.PI * t) + 1) / 2 : 1; }
+    }
+    const e = eff === "crescer" ? 0 : r.w * (s - 1);
+    total += e;
+    return [s, e];
+  });
+  const f = clamp((x - left) / Math.max(1, width - 2 * left), 0, 1);
+  let before = 0;
+  S.rest.forEach((r, i) => {
+    const [s, e] = scales[i];
+    const shift = before + e / 2 - total * f;
+    before += e;
+    r.el.style.transform = Math.abs(shift) > .05 || s > 1.001 ? `translateX(${shift.toFixed(2)}px) scale(${s.toFixed(4)})` : "";
+  });
+  dock.style.setProperty("--l", (total * f).toFixed(2) + "px");
+  dock.style.setProperty("--r", (total * (1 - f)).toFixed(2) + "px");
+  dock.style.setProperty("--mx", (x / Math.max(1, width) * 100).toFixed(1) + "%");
+  dock.style.setProperty("--glow", "1");
+  if (S.hover) showTip(S.hover);
+}
+function rest() {
+  S.mx = null;
+  const dock = $("dock");
+  dock.classList.add("easing");
+  for (const r of S.rest) r.el.style.transform = "";
+  dock.style.setProperty("--l", "0px");
+  dock.style.setProperty("--r", "0px");
+  dock.style.setProperty("--glow", "0");
+  clearTimeout(S.easeT);
+  S.easeT = setTimeout(() => dock.classList.remove("easing"), 240);
+}
+function showTip(el) {
+  const t = $("tip");
+  if (!el || !el.dataset.tip || S.pop || S.drag != null) { t.classList.remove("on"); return; }
+  t.textContent = el.dataset.tip;
+  const r = el.getBoundingClientRect();
+  const w = t.offsetWidth;
+  t.style.transform = `translate(${clamp(r.left + r.width / 2 - w / 2, 4, innerWidth - w - 4)}px, ${r.top - 34}px)`;
+  t.classList.add("on");
+}
+
+/// Manda ao app o tamanho exato do que aparece: a janela vira só isso, com
+/// folga para os ícones ampliados e as dicas.
+function measure() {
+  const size = look().size;
+  const head = Math.ceil(size * (MAX() - 1) + 46);
+  const room = $("room");
+  room.style.height = (S.pop ? 6 : head) + "px";
+  const spread = Math.ceil((MAX() - 1) * (REACH() + size) * .55) + 10;
+  const dock = $("dock"), pop = $("pop");
+  const w = Math.ceil(Math.max(dock.offsetWidth + 2 * spread, S.pop ? pop.firstElementChild.offsetWidth + 24 : 0, 220));
+  const h = Math.ceil($("stage").offsetHeight + (look().theme === "flutuante" ? 0 : 0));
+  const key = w + "," + h;
+  if (key !== S.lastSize) { S.lastSize = key; ipc("size:" + key); }
+}
+
+// MARK: Cliques
+
+function launchFx(el) {
+  const kind = look().launch;
+  if (kind === "nada") return;
+  el.classList.remove("bounce", "pulse");
+  void el.offsetWidth;
+  el.classList.add(kind === "pulsar" ? "pulse" : "bounce");
+  setTimeout(() => el.classList.remove("bounce", "pulse"), 1400);
+}
+
+function click(el, e) {
+  const k = el.dataset.kind;
+  const mk = e.target.closest("[data-k]");
+  if (mk) { ipc("key:" + mk.dataset.k); return; }
+  if (k === "app" || k === "open") {
+    const running = el.classList.contains("run");
+    if (!running) launchFx(el);
+    ipc((e.shiftKey ? "new:" : "open:") + el.dataset.path);
+  } else if (k === "add") openPicker();
+  else if (k === "home") ipc("faisca");
+  else if (k === "w") widgetClick(el.dataset.w, el);
+}
+
+function widgetClick(id, el) {
+  switch (id) {
+    case "clima": return S.weather ? showPop(weatherPanel(), el) : showPop(cityPanel(), el);
+    case "claude": return showPop(claudePanel(), el);
+    case "foco": return showPop(focusPanel(), el);
+    case "nota": return showPop(notePanel(), el);
+    case "downloads": ipc("stack"); return showPop(`<div class="panel"><h2>Downloads</h2><p class="muted">Abrindo…</p></div>`, el);
+    case "lixeira": return ipc("trash:open");
+    case "sistema": return ipc("system");
+    case "relogio": case "analogico": case "data": return ipc("calendar");
+    case "bateria": return ipc("power");
+    case "iniciar": return ipc("key:start");
+    case "ajustes": return ipc("key:quick");
+  }
+}
+
+function context(el) {
+  const k = el.dataset.kind;
+  let items = [];
+  if (k === "app" || k === "open") {
+    const pinned = k === "app", running = el.classList.contains("run");
+    items = [["t", el.dataset.tip],
+      running ? ["Mostrar", () => ipc("open:" + el.dataset.path)] : ["Abrir", () => { launchFx(el); ipc("open:" + el.dataset.path); }],
+      ["Nova janela", () => ipc("new:" + el.dataset.path), "Shift+clique"],
+      ["Mostrar na pasta", () => ipc("reveal:" + el.dataset.path)], "-",
+      pinned ? ["Tirar da Dock", () => { el.classList.add("poof"); setTimeout(() => ipc("remove:" + el.dataset.path), 280); }]
+             : ["Manter na Dock", () => ipc("pin:" + JSON.stringify({ name: el.dataset.tip, path: el.dataset.path }))]];
+    if (S.state.envs.length > 1 && pinned) items.push(["Mandar para…", () => showPop(menu(S.state.envs.map((e, i) => i === S.state.active ? null : [e.name, () => ipc(`send:${i}:${el.dataset.path}`)]).filter(Boolean)), el)]);
+    if (running) items.push("-", ["Fechar janelas", () => ipc("close:" + el.dataset.path), "", "danger"]);
+  } else if (k === "w") {
+    const id = el.dataset.w;
+    const name = WIDGETS.find(w => w[0] === id)[1];
+    items = [["t", name]];
+    if (id === "clima") items.push(["Trocar cidade…", () => showPop(cityPanel(), el)]);
+    if (id === "foco") items.push(...[5, 15, 25, 45].map(m => [`Foco de ${m} min`, () => startFocus(m)]), ...(S.focus ? [["Parar", () => stopFocus()]] : []));
+    if (id === "lixeira") items.push(["Abrir", () => ipc("trash:open")], ["Esvaziar Lixeira…", () => ipc("trash:empty"), "", "danger"]);
+    if (id === "downloads") items.push(["Abrir pasta", () => ipc("folder:downloads")]);
+    if (id === "claude") items.push(["Atualizar", () => loadUsage(true)]);
+    items.push("-", ["Tirar da Dock", () => setLook({ widgets: look().widgets.filter(w => w !== id) })], ["Widgets…", () => showPop(settingsPanel("widgets"))]);
+  } else if (k === "home") {
+    items = [["t", "Faísca"], ["Conversar", () => ipc("faisca"), "Ctrl+Alt+Espaço"], ["Ajustes da Dock…", () => showPop(settingsPanel())]];
+  } else {
+    items = barMenu();
+  }
+  showPop(menu(items), el);
+}
+function barMenu() {
+  return [["t", "Dock"], ["Ajustes da Dock…", () => showPop(settingsPanel())], ["Widgets…", () => showPop(settingsPanel("widgets"))], ["Ambientes…", () => showPop(settingsPanel("ambientes"))], "-",
+    ["Ocultar automaticamente", () => ipc("autohide")]];
+}
+
+// MARK: Painéis
+
+function showPop(html, anchor) {
+  const pop = $("pop");
+  rest();
+  pop.innerHTML = html;
+  pop.classList.add("on");
+  if (!S.pop) ipc("pop:1");
+  S.pop = true;
+  $("tip").classList.remove("on");
+  const panel = pop.firstElementChild;
+  // Perto de quem abriu, sem sair da janela.
+  if (anchor) {
+    const dr = $("dock").getBoundingClientRect(), ar = anchor.getBoundingClientRect();
+    S.anchor = ar.left + ar.width / 2 - (dr.left + dr.width / 2);
+  } else S.anchor = 0;
+  panel.style.transform = "";
+  measure();
+  requestAnimationFrame(() => {
+    const room = (pop.offsetWidth - panel.offsetWidth) / 2;
+    panel.style.transform = `translateX(${clamp(S.anchor, -room, room).toFixed(0)}px)`;
+  });
+  wirePanel(panel);
+}
+function closePop() {
+  if (!S.pop) return;
+  S.pop = null;
+  ipc("pop:0");
+  $("pop").classList.remove("on");
+  $("pop").innerHTML = "";
+  measure();
+}
+
+/// Cada painel registra o que seus botões fazem aqui.
+const handlers = {};
+let hid = 0;
+const on = fn => { const id = "h" + (++hid); handlers[id] = fn; return id; };
+function wirePanel(panel) {
+  for (const b of panel.querySelectorAll("[data-h]")) {
+    const ev = b.dataset.ev || "click";
+    b.addEventListener(ev, e => handlers[b.dataset.h](e, b));
+  }
+}
+/// Menus: cada item é [nome, ação, atalho?, classe?], "-" ou ["t", título].
+function menu(items) {
+  return `<div class="panel menu">${items.map(it => it === "-" ? "<hr>" : it[0] === "t" ? `<div class="mt">${esc(it[1])}</div>` :
+    `<button class="mi${it[3] ? " " + it[3] : ""}" data-h="${on(() => { closePop(); it[1](); })}"><span>${esc(it[0])}</span>${it[2] ? `<kbd>${esc(it[2])}</kbd>` : ""}</button>`).join("")}</div>`;
+}
+
+function setLook(patch) {
+  Object.assign(S.state.look, patch);
+  ipc("look:" + JSON.stringify(S.state.look));
+  render();
+  if (patch.city !== undefined) loadWeather();
+}
+
+function settingsPanel(tab = "aparencia") {
+  const lk = look();
+  const tabs = [["aparencia", "Aparência"], ["widgets", "Widgets"], ["ambientes", "Ambientes"]];
+  const head = `<h2>Dock</h2><div class="tabs">${tabs.map(([id, n]) => `<button class="${id === tab ? "on" : ""}" data-h="${on(() => showPop(settingsPanel(id)))}">${n}</button>`).join("")}</div>`;
+  let body = "";
+  if (tab === "aparencia") {
+    const seg = (key, opts) => `<div class="seg">${opts.map(([v, n]) => `<button class="${lk[key] === v ? "on" : ""}" data-h="${on(() => { setLook({ [key]: v }); showPop(settingsPanel(tab)); })}">${n}</button>`).join("")}</div>`;
+    body = `<h3>Tema</h3><div class="themes">${THEMES.map(([id, n]) => `<div class="th${lk.theme === id ? " on" : ""}" data-h="${on(() => { setLook({ theme: id }); showPop(settingsPanel(tab)); })}"><div class="mini"><div class="wall"></div><div class="mbar" data-theme="${id}" style="${miniBar(id)}"><i></i><i></i><i></i><i></i></div></div>${n}</div>`).join("")}</div>
+      <h3>Barra</h3>
+      <div class="setrow"><span>Tamanho</span><input type="range" min="36" max="80" value="${lk.size}" data-ev="input" data-h="${on((e) => { S.state.look.size = +e.target.value; render(); clearTimeout(S.sizeT); S.sizeT = setTimeout(() => ipc("look:" + JSON.stringify(S.state.look)), 300); })}"></div>
+      <div class="setrow"><span>Ao passar o mouse</span>${seg("effect", [["ampliar", "Ampliar"], ["crescer", "Crescer"], ["nada", "Nada"]])}</div>
+      <div class="setrow"><span>Ao abrir um app</span>${seg("launch", [["pular", "Pular"], ["pulsar", "Pulsar"], ["nada", "Nada"]])}</div>
+      <div class="setrow"><span>App aberto</span>${seg("indicator", [["ponto", "Ponto"], ["linha", "Linha"]])}</div>
+      <div class="setrow"><span>Ícones em placas</span>${seg("plates", [[false, "Não"], [true, "Sim"]])}</div>`;
+  } else if (tab === "widgets") {
+    body = `<p class="muted" style="margin:12px 0 4px">Widgets são ícones vivos. Os marcados aparecem na barra, nesta ordem.</p><div class="chips">${WIDGETS.map(([id, n, wide]) => {
+      const onW = lk.widgets.includes(id);
+      return `<div class="chip${onW ? " on" : ""}" data-h="${on(() => { setLook({ widgets: onW ? lk.widgets.filter(w => w !== id) : [...lk.widgets, id] }); showPop(settingsPanel(tab)); })}"><span class="box"></span>${n}${wide ? `<small>${wide}</small>` : ""}</div>`;
+    }).join("")}</div>
+      <h3>Clima</h3><div class="setrow"><span>Cidade</span><span>${lk.city ? esc(lk.city.name) : "<span class='muted'>nenhuma</span>"} · <button data-h="${on(() => showPop(cityPanel()))}">Trocar</button></span></div>`;
+  } else {
+    body = `<p class="muted" style="margin:12px 0 4px">Cada ambiente tem seus apps. Troque com Ctrl+Alt+1 a 9 ou rolando sobre os nomes.</p>${S.state.envs.map((e, i) => {
+      const c = e.color || ENV_COLORS[i % ENV_COLORS.length];
+      return `<div class="envrow"><span class="swatch" style="background:${c}" title="Trocar cor" data-h="${on(() => { ipc(`env:color:${i}:${ENV_COLORS[(ENV_COLORS.indexOf(c) + 1) % ENV_COLORS.length]}`); })}"></span>
+        <input type="text" value="${esc(e.name)}" data-ev="change" data-h="${on(ev => ipc(`env:rename:${i}:${ev.target.value.trim() || e.name}`))}">
+        <kbd>${i < 9 ? "Ctrl+Alt+" + (i + 1) : ""}</kbd>
+        ${S.state.envs.length > 1 ? `<button data-h="${on(() => ipc("env:delete:" + i))}">Apagar</button>` : ""}</div>`;
+    }).join("")}<div style="margin-top:10px"><button data-h="${on(() => ipc("env:add:Novo ambiente"))}">+ Novo ambiente</button></div>
+      <h3>Ao trocar de ambiente</h3><div class="setrow"><span>Janelas acompanham</span><div class="seg">${[[false, "Não"], [true, "Sim"]].map(([v, n]) => `<button class="${!!lk.follow === v ? "on" : ""}" data-h="${on(() => { setLook({ follow: v }); showPop(settingsPanel(tab)); })}">${n}</button>`).join("")}</div></div>
+      <p class="muted" style="margin:4px 0 0">Com "Sim", as janelas dos apps do ambiente que você deixa descem, e voltam quando você volta.</p>`;
+  }
+  return `<div class="panel" style="width:520px">${head}${body}<div class="foot"><span class="muted">Clique com o botão direito na barra para voltar aqui.</span><button class="solid" data-h="${on(closePop)}">Pronto</button></div></div>`;
+}
+function miniBar(id) {
+  const m = {
+    vidro: "background:rgba(255,255,255,.45);border-radius:5px;backdrop-filter:blur(4px)", grafite: "background:rgba(16,16,20,.8);border-radius:5px",
+    faisca: "background:rgba(14,12,10,.85);border-radius:5px;box-shadow:inset 0 1px 0 var(--tint),0 0 8px color-mix(in srgb,var(--tint) 60%,transparent)",
+    flutuante: "", neon: "background:#07050e;border-radius:7px;box-shadow:0 0 6px #00f0ff,inset 0 0 0 1px #ff2bd6", papel: "background:#fbfaf7;border-radius:3px",
+    canarinho: "background:linear-gradient(90deg,#ffd60a,#1ca048);border-radius:5px;box-shadow:inset 0 0 0 1px #1d4ed8", natal: "background:#145238;border-radius:5px;box-shadow:inset 0 0 0 1px #e2bb4a;border-top:2px solid #fff",
+  };
+  return m[id];
+}
+
+function cityPanel() {
+  const id = on(async (e) => {
+    const q = e.target.value.trim();
+    clearTimeout(S.cityT);
+    if (q.length < 2) return;
+    S.cityT = setTimeout(async () => {
+      try {
+        const r = await fetch(`https://geocoding-api.open-meteo.com/v1/search?count=6&language=pt&name=${encodeURIComponent(q)}`);
+        const j = await r.json();
+        const list = (j.results || []).map(c => ({ name: c.name, lat: c.latitude, lon: c.longitude, where: [c.admin1, c.country].filter(Boolean).join(", ") }));
+        $("cities").innerHTML = list.map((c, i) => `<div class="rowpick" data-h="${on(() => { setLook({ city: { name: c.name, lat: c.lat, lon: c.lon } }); closePop(); })}"><span>${esc(c.name)}</span><span class="muted">${esc(c.where)}</span></div>`).join("") || `<p class="muted">Nada encontrado.</p>`;
+        wirePanel($("cities"));
+      } catch (_) { $("cities").innerHTML = `<p class="muted">Sem internet agora.</p>`; }
+    }, 250);
+  });
+  setTimeout(() => $("city") && $("city").focus(), 30);
+  return `<div class="panel" style="width:360px"><h2>Cidade do clima</h2><p class="muted" style="margin:2px 0 8px">Sem pedir sua localização: só a cidade que você escolher.</p><input type="text" id="city" placeholder="Digite a cidade" data-ev="input" data-h="${id}"><div class="list" id="cities"></div></div>`;
+}
+function weatherPanel() {
+  const w = S.weather;
+  return `<div class="panel" style="width:380px"><h2>${esc(w.city)}</h2><div class="muted">${WX_NAME(w.code)} · sensação ${Math.round(w.feels)}° · umidade ${w.humidity}%</div>
+    <div class="days">${w.days.map(d => `<div><div class="muted">${d.label}</div>${wxIcon(d.code)}<b class="num">${Math.round(d.max)}°</b> <span class="muted num">${Math.round(d.min)}°</span></div>`).join("")}</div>
+    <div class="foot"><button data-h="${on(() => showPop(cityPanel()))}">Trocar cidade</button><span class="muted">Open-Meteo</span></div></div>`;
+}
+function claudePanel() {
+  const u = S.usage;
+  if (!u) return `<div class="panel" style="width:320px"><h2>Uso do Claude</h2><p class="muted">${C.mode === "casa" ? "Ainda sem dados do Claude Code." : "O uso aparece no computador onde a Faísca mora."}</p></div>`;
+  const names = { session: "Sessão (5 h)", weekly: "Semana", weekly_scoped: "Semana · modelo" };
+  const reset = t => t ? "volta " + new Date(t).toLocaleString("pt-BR", { weekday: "short", hour: "2-digit", minute: "2-digit" }) : "";
+  const bars = u.limits.map(l => `<div class="bar"><div class="row2"><span>${names[l.kind] || l.kind}${l.scope ? " · " + esc(l.scope) : ""}</span><b class="num">${Math.round(l.percent)}%</b></div><div class="track"><i style="width:${clamp(l.percent, 0, 100)}%;${level(l.percent) ? "background:" + level(l.percent) : ""}"></i></div><div class="muted">${reset(l.resets_at)}</div></div>`).join("");
+  return `<div class="panel bars" style="width:340px"><h2>Uso do Claude</h2>${bars || `<p class="muted">${esc(u.limits_note || "Limites aparecem depois da próxima resposta do Claude Code.")}</p>`}
+    <div class="setrow" style="margin-top:8px"><span>Tokens hoje</span><b class="num">${compact(u.local.today)}</b></div><div class="setrow"><span>Na semana</span><b class="num">${compact(u.local.week)}</b></div>
+    ${u.local.projects && u.local.projects[0] ? `<div class="setrow"><span>Projeto do dia</span><span>${esc(u.local.projects[0].name)}</span></div>` : ""}</div>`;
+}
+function focusPanel() {
+  const f = S.focus;
+  if (f) {
+    const left = Math.max(0, f.end - Date.now());
+    return `<div class="panel" style="width:280px"><h2>${f.pause ? "Pausa" : "Foco"}</h2><div class="countdown num">${String(Math.floor(left / 60000)).padStart(2, "0")}:${String(Math.floor(left / 1000) % 60).padStart(2, "0")}</div>
+      <div class="muted">A Faísca avisa quando acabar.</div><div class="foot"><button data-h="${on(() => { stopFocus(); closePop(); })}">Parar</button><button class="solid" data-h="${on(closePop)}">Ok</button></div></div>`;
+  }
+  const pick = S.focusPick || 25;
+  return `<div class="panel" style="width:280px"><h2>Foco</h2><div class="muted">Um bloco sem interrupções. A Faísca fica quietinha e avisa no fim.</div>
+    <div class="times">${[5, 15, 25, 45, 60].map(m => `<button class="${m === pick ? "on" : ""}" data-h="${on(() => { S.focusPick = m; showPop(focusPanel(), document.querySelector('[data-w="foco"]')); })}">${m} min</button>`).join("")}</div>
+    <div class="foot"><span></span><button class="solid" data-h="${on(() => { startFocus(pick); closePop(); })}">Começar</button></div></div>`;
+}
+function notePanel() {
+  return `<div class="panel" style="width:320px"><h2>Nota</h2><textarea id="notetext" rows="6" style="resize:none;font-size:13px;margin-top:6px" placeholder="Escreva aqui…" data-ev="input" data-h="${on(e => { S.state.look.note = e.target.value; clearTimeout(S.noteT); S.noteT = setTimeout(() => { ipc("look:" + JSON.stringify(S.state.look)); refreshWidgets(); }, 400); })}">${esc(look().note || "")}</textarea></div>`;
+}
+function stackPanel(list) {
+  const items = list.slice(0, 16).map(f => {
+    const ext = (f.name.split(".").pop() || "").slice(0, 4);
+    const ic = S.icons[f.path] ? `<img src="${S.icons[f.path]}">` : f.dir ? folderSvg().replace("<svg", '<svg width="40" height="40"') : `<div class="ext">${esc(ext)}</div>`;
+    return `<div class="file" title="${esc(f.name)}" data-h="${on(() => { ipc("file:" + f.path); closePop(); })}">${ic}<span>${esc(f.name)}</span></div>`;
+  }).join("");
+  return `<div class="panel" style="width:382px"><h2>Downloads</h2><div class="muted">Mais recentes primeiro</div>${items ? `<div class="grid">${items}</div>` : `<p class="muted">A pasta está vazia.</p>`}
+    <div class="foot"><span></span><button data-h="${on(() => { ipc("folder:downloads"); closePop(); })}">Abrir pasta</button></div></div>`;
+}
+
+let picks = [];
+function openPicker() {
+  ipc("picker");
+  showPop(`<div class="panel" style="width:420px"><h2>Adicionar app</h2><input type="text" id="search" placeholder="Procurar entre os apps instalados" data-ev="input" data-h="${on(e => filterPicker(e.target.value))}"><div class="list" id="plist"><p class="muted">Procurando…</p></div></div>`, $("row").querySelector(".add"));
+  setTimeout(() => $("search") && $("search").focus(), 30);
+}
+function filterPicker(q) {
+  q = (q || "").toLowerCase();
+  const have = new Set(S.state.apps.map(a => a.path));
+  const list = S.installed.filter(a => a.name.toLowerCase().includes(q) && !have.has(a.path)).slice(0, 80);
+  $("plist").innerHTML = list.map(a => `<div class="rowpick" data-h="${on(() => { ipc("add:" + JSON.stringify(a)); closePop(); })}"><span>${esc(a.name)}</span></div>`).join("") || `<p class="muted">Nada com esse nome.</p>`;
+  wirePanel($("plist"));
+}
+
+// MARK: Foco
+
+function startFocus(mins, pause = false) {
+  S.focus = { end: Date.now() + mins * 60000, total: mins * 60000, pause };
+  if (!pause) ipc("focus:" + mins);
+  refreshWidgets();
+}
+function stopFocus() { S.focus = null; ipc("focus:0"); refreshWidgets(); }
+function tickFocus() {
+  if (!S.focus) return;
+  if (Date.now() >= S.focus.end) {
+    const was = S.focus.pause;
+    S.focus = null;
+    const el = document.querySelector('[data-w="foco"]');
+    if (el) launchFx(el);
+    ipc(was ? "say:A pausa acabou. Bora voltar?" : "say:Acabou o foco! Levanta um pouco, toma uma água.");
+    if (!was) startFocus(5, true);
+  }
+  refreshWidgets();
+}
+
+// MARK: Dados de fora: clima (Open-Meteo), uso do Claude e a mente dela
+
+async function loadWeather() {
+  const c = look().city;
+  if (!c) { S.weather = null; return refreshWidgets(); }
+  try {
+    const r = await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${c.lat}&longitude=${c.lon}&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,is_day&daily=weather_code,temperature_2m_max,temperature_2m_min&timezone=auto&forecast_days=5`);
+    const j = await r.json();
+    S.weather = { city: c.name, temp: j.current.temperature_2m, feels: j.current.apparent_temperature, humidity: j.current.relative_humidity_2m, code: j.current.weather_code, day: !!j.current.is_day,
+      max: j.daily.temperature_2m_max[0], min: j.daily.temperature_2m_min[0],
+      days: j.daily.time.map((t, i) => ({ label: i === 0 ? "hoje" : WD[new Date(t + "T12:00").getDay()], code: j.daily.weather_code[i], max: j.daily.temperature_2m_max[i], min: j.daily.temperature_2m_min[i] })) };
+  } catch (_) {}
+  refreshWidgets();
+}
+async function core(path) {
+  const r = await fetch(path, { headers: { Authorization: "Bearer " + C.token } });
+  if (!r.ok) throw new Error(r.status);
+  return r.json();
+}
+async function loadUsage(force) {
+  if (C.mode !== "casa" || !look().widgets.includes("claude")) return;
+  try { S.usage = force ? await (await fetch("/v1/usage/refresh", { method: "POST", headers: { Authorization: "Bearer " + C.token } })).json() : await core("/v1/usage"); refreshWidgets(); } catch (_) {}
+}
+async function loadMind() {
+  if (C.mode !== "casa") return;
+  try {
+    const m = await core("/v1/mind");
+    const before = JSON.stringify([S.mind && S.mind.mood, S.mind && S.mind.sleeping, S.mind && !!S.mind.initiative, S.mind && S.mind.thought && S.mind.thought.at]);
+    S.mind = m;
+    if (before !== JSON.stringify([m.mood, m.sleeping, !!m.initiative, m.thought && m.thought.at])) render();
+  } catch (_) {}
+}
+
+// MARK: Efeitos de tema
+
+function effects() {
+  const fx = $("fx");
+  const t = look().theme;
+  if (t === "natal") {
+    const w = $("dock").offsetWidth;
+    const colors = ["#ff3b30", "#ffd60a", "#30d158", "#0a84ff", "#ff9f0a"];
+    const n = Math.max(6, Math.floor(w / 26));
+    fx.innerHTML = `<div class="cap"></div>` + Array.from({ length: n }, (_, i) => {
+      const c = colors[i % colors.length];
+      return `<i class="bulb" style="left:${((i + .5) / n * 100).toFixed(2)}%;background:${c};box-shadow:0 0 8px 2px ${c};animation-delay:${(i * .37 % 2.4).toFixed(2)}s"></i>`;
+    }).join("");
+  } else fx.innerHTML = "";
+  snow(t === "natal");
+}
+let snowRun = null;
+function snow(onSnow) {
+  const cv = $("snow");
+  if (!onSnow) { if (snowRun) { cancelAnimationFrame(snowRun.raf); snowRun = null; } cv.getContext("2d").clearRect(0, 0, cv.width, cv.height); return; }
+  if (snowRun) return;
+  const ctx = cv.getContext("2d");
+  const flakes = [];
+  snowRun = { raf: 0 };
+  const step = () => {
+    if (cv.width !== innerWidth * devicePixelRatio || cv.height !== innerHeight * devicePixelRatio) { cv.width = innerWidth * devicePixelRatio; cv.height = innerHeight * devicePixelRatio; }
+    const d = $("dock").getBoundingClientRect();
+    while (flakes.length < Math.min(70, d.width / 8)) flakes.push({ x: d.left + Math.random() * d.width, y: Math.random() * d.top, r: .8 + Math.random() * 1.8, v: .25 + Math.random() * .5, p: Math.random() * 6 });
+    ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+    ctx.clearRect(0, 0, innerWidth, innerHeight);
+    ctx.fillStyle = "rgba(255,255,255,.9)";
+    for (const f of flakes) {
+      f.y += f.v; f.p += .02; f.x += Math.sin(f.p) * .3;
+      if (f.y > d.top + 2) { f.y = -4; f.x = d.left + Math.random() * d.width; }
+      ctx.globalAlpha = clamp(f.y / 20, 0, 1) * .9;
+      ctx.beginPath(); ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2); ctx.fill();
+    }
+    snowRun.raf = requestAnimationFrame(step);
+  };
+  step();
+}
+
+// MARK: O que o app chama
 
 window.Dock = {
   render(s) {
-    const bar = document.getElementById("bar");
-    const envs = s.envs.map((n, i) => `<button class="env${i === s.active ? " on" : ""}" onclick="ipc('switch:${i}')">${esc(n)}</button>`).join("");
-    const apps = s.apps.map(a => {
-      const face = icons[a.path] ? `<img src="${icons[a.path]}">` : `<div class="letter">${esc(a.name[0] || "?")}</div>`;
-      return `<div class="app" data-path="${esc(a.path)}" title="">${face}<span class="tip">${esc(a.name)}</span></div>`;
-    }).join("");
-    bar.innerHTML = `<div class="envs">${envs}</div>${apps}<div class="app add" onclick="Dock.open()">+</div><div class="sep"></div>
-      <div class="app" id="home" onclick="ipc('faisca')"><svg viewBox="0 0 96 104"><path d="M48 18 C66 40 84 56 84 74 C84 92 68 102 48 102 C28 102 12 92 12 74 C12 56 30 40 48 18 Z" fill="var(--tint)"/><ellipse cx="37" cy="72" rx="5" ry="8" fill="#1a1a1a"/><ellipse cx="59" cy="72" rx="5" ry="8" fill="#1a1a1a"/></svg><span class="tip">Faísca</span></div>`;
-    for (const el of bar.querySelectorAll(".app[data-path]")) {
-      el.onclick = () => ipc("open:" + el.dataset.path);
-      el.oncontextmenu = e => { e.preventDefault(); ipc("remove:" + el.dataset.path); };
-    }
-    this.measure();
+    S.state = { ...s, look: { ...DEFAULT_LOOK, ...(s.look || {}) } };
+    S.state.envs = (s.envs || []).map(e => typeof e === "string" ? { name: e } : e);
+    render();
   },
-  /// Manda ao app o tamanho exato do que aparece: a janela vira só isso.
-  measure() {
-    const bar = document.getElementById("bar");
-    const picker = document.getElementById("picker");
-    const w = Math.ceil(Math.max(bar.offsetWidth, picker.classList.contains("on") ? picker.offsetWidth : 0)) + 24;
-    const h = Math.ceil(bar.offsetHeight + 6 + HEADROOM + (picker.classList.contains("on") ? picker.offsetHeight + 8 : 0));
-    const key = w + "," + h;
-    if (key !== this.lastSize) { this.lastSize = key; ipc("size:" + key); }
-  },
-  /// Ampliação como na Dock do Mac: cresce o ícone sob o mouse e os vizinhos.
-  magnify(x) {
-    const bar = document.getElementById("bar");
-    bar.classList.add("magnify");
-    for (const el of bar.querySelectorAll(".app")) {
-      const r = el.getBoundingClientRect();
-      const d = Math.abs(x - (r.left + r.width / 2));
-      const s = 1 + (MAX_SCALE - 1) * Math.max(0, 1 - d / REACH) ** 2;
-      el.style.transform = s > 1.001 ? `translateY(${-(s - 1) * 14}px) scale(${s})` : "";
-    }
-  },
-  rest() {
-    const bar = document.getElementById("bar");
-    bar.classList.remove("magnify");
-    for (const el of bar.querySelectorAll(".app")) el.style.transform = "";
+  live(l) {
+    const before = JSON.stringify([S.live.run, S.live.open, !!S.live.battery, S.live.trash > 0, S.live.downloads]);
+    S.live = { ...S.live, ...l };
+    if (before !== JSON.stringify([S.live.run, S.live.open, !!S.live.battery, S.live.trash > 0, S.live.downloads])) render(); else refreshWidgets();
   },
   icon(path, url) {
-    icons[path] = url;
+    S.icons[path] = url;
     for (const el of document.querySelectorAll(".app[data-path]")) {
-      if (el.dataset.path === path) el.querySelector(".letter, img").outerHTML = `<img src="${url}">`;
+      if (el.dataset.path === path) el.querySelector(".face").innerHTML = `<img src="${url}" alt="">`;
     }
   },
-  appear() {
-    const bar = document.getElementById("bar");
-    bar.classList.remove("appear");
-    void bar.offsetWidth;
-    bar.classList.add("appear");
-  },
+  picker(list) { S.installed = list; if ($("plist")) filterPicker($("search").value); },
+  stack(list) { if (S.pop) showPop(stackPanel(list), document.querySelector('[data-w="downloads"]')); },
+  appear() { const d = $("dock"); d.style.animation = "none"; void d.offsetWidth; d.style.animation = "rise .26s cubic-bezier(.2,.9,.3,1)"; },
   tint(c) { document.documentElement.style.setProperty("--tint", c); },
-  open() { ipc("picker"); document.getElementById("picker").classList.add("on"); this.measure(); },
-  picker(list) {
-    installed = list;
-    document.getElementById("picker").classList.add("on");
-    const s = document.getElementById("search");
-    s.value = "";
-    s.focus();
-    this.filter("");
-  },
-  filter(q) {
-    q = q.toLowerCase();
-    document.getElementById("list").innerHTML = installed.filter(a => a.name.toLowerCase().includes(q)).slice(0, 80)
-      .map((a, i) => `<div class="row" data-i="${installed.indexOf(a)}">${esc(a.name)}</div>`).join("");
-    for (const r of document.querySelectorAll(".row")) r.onclick = () => { ipc("add:" + JSON.stringify(installed[+r.dataset.i])); this.close(); };
-  },
-  close() { document.getElementById("picker").classList.remove("on"); this.measure(); },
+  mind(m) { S.mind = m; render(); },
+  open() { openPicker(); },
+  close() { closePop(); },
+  settings(tab) { showPop(settingsPanel(tab)); },
 };
-document.getElementById("search").addEventListener("input", e => Dock.filter(e.target.value));
-const bar = document.getElementById("bar");
+
+const st = document.createElement("style");
+st.textContent = "@keyframes rise { from { transform: translateY(46px); opacity: 0; } } @keyframes sec { to { transform: rotate(360deg); } }";
+document.head.appendChild(st);
+
+const dockEl = $("dock");
 let frame = 0;
-bar.addEventListener("mousemove", e => { cancelAnimationFrame(frame); const x = e.clientX; frame = requestAnimationFrame(() => Dock.magnify(x)); });
-bar.addEventListener("mouseleave", () => { cancelAnimationFrame(frame); Dock.rest(); });
-new ResizeObserver(() => Dock.measure()).observe(bar);
-new ResizeObserver(() => Dock.measure()).observe(document.getElementById("picker"));
-document.addEventListener("keydown", e => { if (e.key === "Escape") Dock.close(); });
+dockEl.addEventListener("mousemove", e => {
+  cancelAnimationFrame(frame);
+  frame = requestAnimationFrame(() => magnify(restX(e.clientX)));
+});
+/// O x do mouse no sistema da barra em repouso (sem as transformações).
+function restX(clientX) {
+  const row = $("row");
+  const r = row.getBoundingClientRect();
+  return clientX - r.left;
+}
+dockEl.addEventListener("mouseleave", () => { cancelAnimationFrame(frame); rest(); S.hover = null; $("tip").classList.remove("on"); });
+dockEl.addEventListener("mouseover", e => { const it = e.target.closest(".it"); if (it !== S.hover) { S.hover = it; showTip(it); } });
+dockEl.addEventListener("contextmenu", e => { if (!e.target.closest(".it")) { e.preventDefault(); showPop(menu(barMenu())); } });
+$("row").addEventListener("wheel", e => {
+  if (!e.target.closest(".envs") || S.state.envs.length < 2) return;
+  e.preventDefault();
+  clearTimeout(S.wheelT);
+  if (S.wheelLock) return;
+  S.wheelLock = true;
+  S.wheelT = setTimeout(() => { S.wheelLock = false; }, 280);
+  const n = S.state.envs.length;
+  ipc("switch:" + ((S.state.active + (e.deltaY > 0 ? 1 : -1) + n) % n));
+}, { passive: false });
+document.addEventListener("keydown", e => { if (e.key === "Escape") closePop(); });
+document.addEventListener("mousedown", e => { if (S.pop && !e.target.closest(".panel") && !e.target.closest(".it")) closePop(); });
+window.addEventListener("blur", () => { closePop(); rest(); });
+new ResizeObserver(() => measure()).observe($("stage"));
+
+// Relógio no minuto certo; anéis e foco a cada segundo só se mudarem.
+const minute = () => { refreshWidgets(); setTimeout(minute, 60000 - Date.now() % 60000 + 30); };
+setTimeout(minute, 60000 - Date.now() % 60000 + 30);
+setInterval(tickFocus, 1000);
+setInterval(loadWeather, 20 * 60000);
+setInterval(loadUsage, 60000);
+setInterval(loadMind, 15000);
+render();
 ipc("ready");
+setTimeout(() => { loadWeather(); loadUsage(); loadMind(); }, 400);
 }
 </script>
 </body></html>
