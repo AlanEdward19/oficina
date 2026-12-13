@@ -547,13 +547,19 @@ fn dock_live(d: &dock::Dock, sample: &system::Sample, targets: &mut std::collect
     }
     // Processador e memória mudam a cada medida: só vão à página com o widget
     // Sistema na Dock, para a página não acordar à toa a cada segundo e meio.
-    let sys = d.look.get("widgets").and_then(|w| w.as_array()).is_none_or(|ws| {
-        ws.iter().any(|w| w.as_str() == Some("sistema") || w.as_array().is_some_and(|s| s.iter().any(|x| x.as_str() == Some("sistema"))))
-    });
+    let sys = d.look.get("widgets").and_then(|w| w.as_array()).is_none() || has_widget(&d.look, "sistema");
+    let net = sample.net.filter(|_| has_widget(&d.look, "rede")).map(|(down, up)| serde_json::json!({"down": down.round(), "up": up.round()}));
     serde_json::json!({
         "run": run, "open": open,
-        "cpu": sample.cpu.filter(|_| sys).map(|c| c.round()), "mem": sample.mem.filter(|_| sys).map(|m| m.round()),
+        "cpu": sample.cpu.filter(|_| sys).map(|c| c.round()), "mem": sample.mem.filter(|_| sys).map(|m| m.round()), "net": net,
         "battery": sample.battery, "trash": sample.trash, "downloads": sample.downloads,
+    })
+}
+
+/// O widget está na Dock (sozinho ou numa pilha).
+fn has_widget(look: &serde_json::Value, id: &str) -> bool {
+    look.get("widgets").and_then(|w| w.as_array()).is_some_and(|ws| {
+        ws.iter().any(|w| w.as_str() == Some(id) || w.as_array().is_some_and(|s| s.iter().any(|x| x.as_str() == Some(id))))
     })
 }
 
@@ -721,13 +727,16 @@ fn main() {
     // Windows, 5 s no resto): janelas abertas, processador, memória, bateria,
     // Lixeira e Downloads novos.
     let downloads_seen = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(dock_data.downloads_seen));
+    // A rede só é medida com o widget Rede na Dock.
+    let want_net = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(has_widget(&dock_data.look, "rede")));
     {
         let p = proxy.clone();
         let seen = downloads_seen.clone();
+        let net = want_net.clone();
         std::thread::spawn(move || {
             let mut sampler = system::Sampler::default();
             loop {
-                let s = sampler.sample(seen.load(std::sync::atomic::Ordering::Relaxed));
+                let s = sampler.sample(seen.load(std::sync::atomic::Ordering::Relaxed), net.load(std::sync::atomic::Ordering::Relaxed));
                 if p.send_event(UserEvent::Live(Box::new(s))).is_err() {
                     break;
                 }
@@ -1159,6 +1168,7 @@ fn main() {
                             let moved = edge_of(&v) != edge_of(&dock_data.look);
                             dock_data.look = v;
                             dock_data.save(&data_dir());
+                            want_net.store(has_widget(&dock_data.look, "rede"), std::sync::atomic::Ordering::Relaxed);
                             sync_media(&mut media_proc, &dock_data.look, &proxy);
                             sync_tray(&mut tray_svc, &dock_data.look, &proxy);
                             if moved {
@@ -1228,6 +1238,10 @@ fn main() {
                         changed = true;
                     }
                     "key" => system::press(arg),
+                    "url" => {
+                        system::open_url(arg);
+                    }
+                    "network" => system::open_network(),
                     "copy" if arg.len() <= 200 => system::copy(arg),
                     "github" => {
                         let p = proxy.clone();
@@ -1294,11 +1308,12 @@ fn main() {
                 sample = *s;
                 let mut live = dock_live(&dock_data, &sample, &mut targets);
                 if cpu_at.elapsed() >= Duration::from_secs(5) {
-                    cpu_shown = serde_json::json!([live["cpu"], live["mem"]]);
+                    cpu_shown = serde_json::json!([live["cpu"], live["mem"], live["net"]]);
                     cpu_at = Instant::now();
                 }
                 live["cpu"] = cpu_shown[0].clone();
                 live["mem"] = cpu_shown[1].clone();
+                live["net"] = cpu_shown[2].clone();
                 let live = live.to_string();
                 if live != last_live {
                     for d in &docks {
@@ -1428,6 +1443,25 @@ mod tests {
         // Sem lista salva, a página usa a padrão, que tem o Sistema.
         d.look = serde_json::Value::Null;
         assert_eq!(dock_live(&d, &sample, &mut targets)["mem"], 61.0);
+    }
+
+    #[test]
+    fn rede_so_vai_com_o_widget_rede() {
+        let sample = system::Sample { net: Some((1500.4, 220.6)), ..Default::default() };
+        let mut targets = std::collections::HashMap::new();
+        let mut d = dock::Dock { look: serde_json::json!({ "widgets": ["relogio"] }), ..Default::default() };
+        assert!(dock_live(&d, &sample, &mut targets)["net"].is_null());
+        d.look = serde_json::json!({ "widgets": ["relogio", ["rede", "agua"]] });
+        assert_eq!(dock_live(&d, &sample, &mut targets)["net"], serde_json::json!({"down": 1500.0, "up": 221.0}));
+        assert!(!has_widget(&serde_json::Value::Null, "rede"));
+    }
+
+    #[test]
+    fn favoritos_so_abrem_sites() {
+        assert!(!system::open_url("file:///etc/passwd"));
+        assert!(!system::open_url("javascript:alert(1)"));
+        assert!(!system::open_url("https://exemplo.com/a b"));
+        assert!(!system::open_url("calc.exe"));
     }
 
     #[test]

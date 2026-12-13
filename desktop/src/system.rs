@@ -1,6 +1,6 @@
 //! O que a Dock precisa saber do sistema: janelas abertas (para o pontinho
 //! embaixo do app e para trazer a janela em vez de abrir outra), processador,
-//! memória, bateria, Lixeira e Downloads. Só nomes de programas e contagens:
+//! memória, rede, bateria, Lixeira e Downloads. Só nomes de programas e contagens:
 //! nada do conteúdo das janelas.
 
 use serde::Serialize;
@@ -8,7 +8,7 @@ use std::{
     collections::HashMap,
     fs,
     path::{Path, PathBuf},
-    time::SystemTime,
+    time::{Instant, SystemTime},
 };
 
 /// Uma janela de app aberta, como a barra de tarefas mostraria.
@@ -39,6 +39,8 @@ pub struct Sample {
     pub trash: u64,
     /// Arquivos que chegaram em Downloads desde a última olhada.
     pub downloads: usize,
+    /// Bytes por segundo recebidos e enviados (só com o widget Rede na Dock).
+    pub net: Option<(f64, f64)>,
 }
 
 /// Mede de tempos em tempos. Guarda o que precisa entre uma medida e outra.
@@ -55,13 +57,15 @@ pub struct Sampler {
     /// todas as unidades): medidos a cada `SLOW` medidas, ou quando Downloads foi visto.
     slow: Option<(Option<Battery>, u64, usize, u64)>,
     count: u32,
+    net_last: Option<(u64, u64, Instant)>,
 }
 
 /// De quantas em quantas medidas (de 1,5 s) olhar Lixeira, Downloads e bateria.
 const SLOW: u32 = 6;
 
 impl Sampler {
-    pub fn sample(&mut self, downloads_seen: u64) -> Sample {
+    /// `want_net`: medir a rede (o widget Rede está na Dock).
+    pub fn sample(&mut self, downloads_seen: u64, want_net: bool) -> Sample {
         let mut wins = windows(&mut self.exes);
         if let Some(w) = wins.iter().find(|w| w.front) {
             self.last_front = w.hwnd;
@@ -90,7 +94,18 @@ impl Sampler {
             self.slow = Some((battery(), trash_count(), new_downloads(downloads_seen), downloads_seen));
         }
         let (battery, trash, downloads, _) = self.slow.clone().unwrap_or_default();
-        Sample { wins, names, cpu, mem: memory(), battery, trash, downloads }
+        let net = if want_net { net_bytes().and_then(|(rx, tx)| self.net_rate(rx, tx, Instant::now())) } else { self.net_last = None; None };
+        Sample { wins, names, cpu, mem: memory(), battery, trash, downloads, net }
+    }
+
+    /// Velocidade desde a última medida, a partir dos totais da placa.
+    fn net_rate(&mut self, rx: u64, tx: u64, now: Instant) -> Option<(f64, f64)> {
+        let r = self.net_last.and_then(|(r0, t0, at)| {
+            let dt = now.duration_since(at).as_secs_f64();
+            (dt > 0.2).then(|| (rx.saturating_sub(r0) as f64 / dt, tx.saturating_sub(t0) as f64 / dt))
+        });
+        self.net_last = Some((rx, tx, now));
+        r
     }
 }
 
@@ -137,6 +152,31 @@ pub fn parse_meminfo(text: &str) -> Option<f64> {
     let get = |k: &str| text.lines().find(|l| l.starts_with(k)).and_then(|l| l.split_whitespace().nth(1)).and_then(|v| v.parse::<f64>().ok());
     let (total, avail) = (get("MemTotal:")?, get("MemAvailable:")?);
     (total > 0.0).then(|| 100.0 * (1.0 - avail / total))
+}
+
+/// Bytes recebidos e enviados desde o boot, somando as placas (sem a de loopback).
+#[cfg(not(windows))]
+fn net_bytes() -> Option<(u64, u64)> {
+    parse_net_dev(&fs::read_to_string("/proc/net/dev").ok()?)
+}
+
+#[cfg_attr(windows, allow(dead_code))]
+pub fn parse_net_dev(text: &str) -> Option<(u64, u64)> {
+    let mut found = false;
+    let (mut rx, mut tx) = (0u64, 0u64);
+    for line in text.lines() {
+        let Some((name, rest)) = line.split_once(':') else { continue };
+        if name.trim() == "lo" {
+            continue;
+        }
+        let v: Vec<u64> = rest.split_whitespace().filter_map(|x| x.parse().ok()).collect();
+        if v.len() >= 9 {
+            rx += v[0];
+            tx += v[8];
+            found = true;
+        }
+    }
+    found.then_some((rx, tx))
 }
 
 #[cfg(not(windows))]
@@ -196,6 +236,30 @@ mod win {
             let mut m: MEMORYSTATUSEX = zeroed();
             m.dwLength = size_of::<MEMORYSTATUSEX>() as u32;
             (GlobalMemoryStatusEx(&mut m) != 0).then_some(m.dwMemoryLoad as f64)
+        }
+    }
+
+    /// Totais das placas de rede de verdade e ligadas: sem loopback e sem os
+    /// filtros do Windows, que repetem a mesma placa.
+    pub fn net_bytes() -> Option<(u64, u64)> {
+        use windows_sys::Win32::NetworkManagement::IpHelper::{FreeMibTable, GetIfTable2, MIB_IF_TABLE2};
+        // SAFETY: a API aloca a tabela e diz quantas linhas tem; ela é solta com FreeMibTable.
+        unsafe {
+            let mut t: *mut MIB_IF_TABLE2 = std::ptr::null_mut();
+            if GetIfTable2(&mut t) != 0 || t.is_null() {
+                return None;
+            }
+            let rows = std::slice::from_raw_parts((*t).Table.as_ptr(), (*t).NumEntries as usize);
+            let (mut rx, mut tx) = (0u64, 0u64);
+            for r in rows {
+                let flags = r.InterfaceAndOperStatusFlags._bitfield;
+                if flags & 1 != 0 && flags & 2 == 0 && r.OperStatus == 1 && r.Type != 24 {
+                    rx += r.InOctets;
+                    tx += r.OutOctets;
+                }
+            }
+            FreeMibTable(t as *const _);
+            Some((rx, tx))
         }
     }
 
@@ -454,7 +518,7 @@ mod win {
 }
 
 #[cfg(windows)]
-use win::{battery, cpu_times, file_description, foreground_is_mine, memory, windows};
+use win::{battery, cpu_times, file_description, foreground_is_mine, memory, net_bytes, windows};
 #[cfg(not(windows))]
 fn foreground_is_mine() -> bool {
     false
@@ -491,6 +555,8 @@ pub fn press(what: &str) {
             "clipboard" => &[WIN, 0x56],
             "emoji" => &[WIN, 0xBE],
             "tray" => &[WIN, 0x42],
+            // Recorte de tela do próprio Windows (Win+Shift+S).
+            "shot" => &[WIN, 0x10, 0x53],
             "play" => &[0xB3],
             "next" => &[0xB0],
             "prev" => &[0xB1],
@@ -498,8 +564,38 @@ pub fn press(what: &str) {
         };
         win::keys(vks);
     }
+    // Fora do Windows, a captura é a ferramenta de recorte que estiver instalada.
     #[cfg(not(windows))]
-    let _ = what;
+    if what == "shot" {
+        let tools: [(&str, &[&str]); 4] = [("gnome-screenshot", &["-i"]), ("spectacle", &["-r"]), ("flameshot", &["gui"]), ("xfce4-screenshooter", &["-r"])];
+        for (cmd, args) in tools {
+            if std::process::Command::new(cmd).args(args).spawn().is_ok() {
+                return;
+            }
+        }
+    }
+}
+
+/// Os ajustes de rede do sistema.
+pub fn open_network() {
+    #[cfg(windows)]
+    open_path("ms-settings:network-status");
+    #[cfg(not(windows))]
+    {
+        let ok = std::process::Command::new("gnome-control-center").arg("network").spawn().is_ok();
+        if !ok {
+            let _ = std::process::Command::new("nm-connection-editor").spawn();
+        }
+    }
+}
+
+/// Um site dos favoritos, no navegador: só endereços http(s) simples.
+pub fn open_url(url: &str) -> bool {
+    let ok = (url.starts_with("https://") || url.starts_with("http://")) && url.len() <= 500 && !url.chars().any(|c| c.is_whitespace() || c.is_control() || c == '"');
+    if ok {
+        open_path(url);
+    }
+    ok
 }
 
 /// Janelas que acompanham o ambiente: ao sair de um, as janelas dos apps dele
@@ -775,6 +871,23 @@ mod tests {
         let t = "MemTotal:       16000000 kB\nMemFree:  1000 kB\nMemAvailable:    4000000 kB\n";
         assert_eq!(parse_meminfo(t), Some(75.0));
         assert_eq!(parse_meminfo("MemTotal: 0 kB\nMemAvailable: 0 kB"), None);
+    }
+
+    #[test]
+    fn rede_pelo_proc_net_dev() {
+        let t = "Inter-|   Receive\n face |bytes packets errs drop fifo frame compressed multicast|bytes\n    lo: 900 9 0 0 0 0 0 0 900 9 0 0 0 0 0 0\n  eth0: 1000 10 0 0 0 0 0 0 400 4 0 0 0 0 0 0\n wlan0: 24 1 0 0 0 0 0 0 6 1 0 0 0 0 0 0\n";
+        assert_eq!(parse_net_dev(t), Some((1024, 406)));
+        assert_eq!(parse_net_dev("Inter-|\n    lo: 1 1 0 0 0 0 0 0 1 1 0 0 0 0 0 0\n"), None);
+    }
+
+    #[test]
+    fn velocidade_da_rede_entre_medidas() {
+        let mut s = Sampler::default();
+        let t0 = Instant::now();
+        assert_eq!(s.net_rate(1000, 500, t0), None);
+        assert_eq!(s.net_rate(11000, 1500, t0 + std::time::Duration::from_secs(5)), Some((2000.0, 200.0)));
+        // Contador que voltou (placa reiniciada) não vira número gigante.
+        assert_eq!(s.net_rate(10, 10, t0 + std::time::Duration::from_secs(10)), Some((0.0, 0.0)));
     }
 
     #[test]

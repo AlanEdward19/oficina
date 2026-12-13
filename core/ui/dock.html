@@ -22,6 +22,16 @@
   [data-theme="faisca"] { --bar: rgba(14,12,10,.78); --edge: color-mix(in srgb, var(--tint) 40%, transparent); --edge2: rgba(0,0,0,.6); --tile: color-mix(in srgb, var(--tint) 12%, rgba(255,255,255,.06)); --tile-ink: #fff6ea; --tile-faint: rgba(255,240,220,.6); --dot: var(--tint); }
   [data-theme="halloween"] { --bar: linear-gradient(180deg, rgba(58,20,86,.94), rgba(26,8,40,.95)); --edge: #ff8a1f; --edge2: #6b2a00; --tile: rgba(255,138,31,.12); --tile-ink: #fff3e6; --tile-faint: rgba(255,210,170,.7); --dot: #ff8a1f; }
   [data-theme="natal"] { --bar: linear-gradient(180deg, rgba(22,84,56,.94), rgba(10,52,34,.94)); --edge: #e2bb4a; --edge2: #8a6a12; --tile: rgba(255,255,255,.1); --tile-ink: #fffaf0; --tile-faint: rgba(255,240,200,.7); --dot: #ffd76a; }
+  [data-theme="meia-noite"] { --bar: radial-gradient(1.2px 1.2px at 9% 28%, #fff, transparent), radial-gradient(1px 1px at 23% 70%, rgba(255,255,255,.7), transparent), radial-gradient(1.4px 1.4px at 41% 22%, #fff, transparent), radial-gradient(1px 1px at 58% 64%, rgba(255,255,255,.6), transparent), radial-gradient(1.2px 1.2px at 74% 30%, #fff, transparent), radial-gradient(1px 1px at 90% 72%, rgba(255,255,255,.7), transparent), linear-gradient(180deg, rgba(20,24,56,.94), rgba(6,8,24,.96));
+    --edge: rgba(140,160,255,.4); --edge2: rgba(0,0,0,.6); --tile: rgba(130,150,255,.1); --tile-ink: #eef1ff; --tile-faint: rgba(200,210,255,.62); --dot: #9aaaff; }
+  [data-theme="prateleira"] { --bar: linear-gradient(180deg, rgba(255,255,255,.82) 0%, rgba(226,236,248,.7) 46%, rgba(178,198,224,.72) 50%, rgba(212,226,242,.78) 100%); --edge: rgba(255,255,255,.95); --edge2: rgba(70,95,130,.4);
+    --shadow: 0 10px 28px rgba(20,40,80,.3); --radius: 6px; --tile: rgba(255,255,255,.4); --tile-ink: #1b2533; --tile-faint: rgba(20,35,60,.6); --dot: #2d8cff; }
+  [data-theme="foguete"] { --bar: linear-gradient(180deg, rgba(34,16,12,.93), rgba(12,6,6,.96)); --edge: #ff5a1f; --edge2: #ff5a1f; --shadow: 0 0 18px rgba(255,90,31,.42), 0 12px 40px rgba(0,0,0,.4);
+    --tile: rgba(255,120,40,.1); --tile-ink: #fff1e8; --tile-faint: rgba(255,210,180,.66); --dot: #ffb020; }
+  [data-theme="noite-assombrada"] { --bar: linear-gradient(180deg, rgba(14,32,36,.94), rgba(4,12,16,.96)); --edge: #7dffb0; --edge2: #0d3b2a; --tile: rgba(125,255,176,.1); --tile-ink: #eafff3; --tile-faint: rgba(190,255,215,.66); --dot: #7dffb0; }
+  [data-theme="doces"] { --bar: linear-gradient(180deg, rgba(255,250,236,.95) 0 32%, rgba(255,186,30,.95) 32% 64%, rgba(255,114,22,.95) 64%); --edge: #fff6e0; --edge2: #a64b00; --tile: rgba(255,255,255,.42); --tile-ink: #3a1a00; --tile-faint: rgba(60,25,0,.62); --dot: #fff; }
+  [data-theme="noite-de-neve"] { --bar: linear-gradient(180deg, rgba(22,40,78,.94), rgba(8,16,40,.96)); --edge: #dfefff; --edge2: #2c4a7a; --tile: rgba(255,255,255,.1); --tile-ink: #f3f8ff; --tile-faint: rgba(220,235,255,.66); --dot: #fff; }
+  [data-theme="bengala"] { --bar: repeating-linear-gradient(135deg, rgba(255,255,255,.96) 0 12px, rgba(255,205,210,.96) 12px 24px); --edge: #d6202c; --edge2: #8a0f18; --tile: rgba(255,255,255,.8); --tile-ink: #7a0d14; --tile-faint: rgba(120,10,20,.62); --dot: #d6202c; }
 
   * { box-sizing: border-box; }
   html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; user-select: none;
@@ -37,7 +47,11 @@
   /* Sem backdrop-filter na barra: a janela é transparente e a página não vê a
      área de trabalho atrás dela, então o desfoque não aparecia e só custava
      processador a cada redesenho. */
-  [data-theme="neon"] #bg, [data-theme="canarinho"] #bg, [data-theme="natal"] #bg, [data-theme="halloween"] #bg { box-shadow: var(--shadow), inset 0 0 0 1.5px var(--edge); }
+  [data-theme="neon"] #bg, [data-theme="canarinho"] #bg, [data-theme="natal"] #bg, [data-theme="halloween"] #bg,
+  [data-theme="foguete"] #bg, [data-theme="noite-assombrada"] #bg, [data-theme="doces"] #bg, [data-theme="noite-de-neve"] #bg, [data-theme="bengala"] #bg { box-shadow: var(--shadow), inset 0 0 0 1.5px var(--edge); }
+  [data-theme="foguete"] #bg { box-shadow: var(--shadow), inset 0 -4px 8px -3px rgba(255,150,0,.8), inset 0 0 0 1.5px var(--edge); }
+  [data-theme="prateleira"] .it:not(.envs) .face { -webkit-box-reflect: below 1px linear-gradient(transparent 62%, rgba(255,255,255,.3)); }
+  html.vert[data-theme="prateleira"] .it:not(.envs) .face, html.top[data-theme="prateleira"] .it:not(.envs) .face { -webkit-box-reflect: none; }
   #bg::before { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; background: var(--bartint, transparent); opacity: .4; }
   #bg::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity .3s; }
   [data-theme="faisca"] #bg::after { opacity: var(--glow, 0); background: radial-gradient(circle calc(var(--s) * 2.6) at var(--mx, 50%) 110%, color-mix(in srgb, var(--tint) 55%, transparent), transparent 70%); }
@@ -131,6 +145,20 @@
   .start .face svg { width: 52%; height: 52%; fill: var(--tint); filter: drop-shadow(0 1px 1px rgba(0,0,0,.2)); }
   .quick .face svg { width: 66%; height: 66%; }
   .trayi .face { padding: 7%; }
+  .netw .face { display: flex; flex-direction: column; justify-content: center; align-items: stretch; gap: 2px; padding: 0 12%; font-size: calc(var(--s) * .17); font-weight: 650; }
+  .netw .face span { display: flex; justify-content: space-between; gap: 2px; white-space: nowrap; }
+  .netw .face i { font-style: normal; color: #30d158; }
+  .netw .face span + span i { color: #0a84ff; }
+  .cnt .face { display: flex; flex-direction: column; background: #fff; color: #111; }
+  .cnt .mon { width: 100%; text-align: center; background: var(--tint); color: #fff; font-size: calc(var(--s) * .15); font-weight: 700; padding: 2px 3px 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cnt .day { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: calc(var(--s) * .36); font-weight: 600; line-height: 1; }
+  .cnt .day small { font-size: calc(var(--s) * .13); font-weight: 600; color: #777; text-transform: uppercase; }
+  .coll .face { display: grid; grid-template-columns: 1fr 1fr; grid-auto-rows: 1fr; gap: 6%; padding: 13%; }
+  .coll .face > * { width: 100%; height: 100%; border-radius: 22%; overflow: hidden; display: grid; place-items: center; }
+  .coll .face img { width: 100%; height: 100%; }
+  .coll .face .letter { font-size: calc(var(--s) * .14); }
+  .apps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 10px 0 2px; }
+  .apps .file img, .apps .file .letter { width: 40px; height: 40px; }
   .tgrid { width: 100%; height: 100%; display: grid; grid-template-columns: repeat(4, 1fr); grid-auto-rows: 1fr; place-items: center; }
   .face .tgrid img { pointer-events: auto; height: auto; width: min(80%, calc(var(--s) * .36)); aspect-ratio: 1; object-fit: contain; border-radius: 4px; cursor: pointer; transition: transform .12s; }
   .face .tgrid img:hover { transform: scale(1.18); }
@@ -406,8 +434,13 @@ const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
 const THEMES = [
   ["vidro", "Vidro"], ["grafite", "Grafite"], ["faisca", "Faísca"], ["flutuante", "Flutuante"],
-  ["neon", "Neon"], ["papel", "Papel"], ["canarinho", "Canarinho"], ["natal", "Natal"], ["halloween", "Halloween"],
+  ["neon", "Neon"], ["papel", "Papel"], ["canarinho", "Canarinho"], ["meia-noite", "Meia-noite"], ["prateleira", "Prateleira"], ["foguete", "Foguete"],
+  ["natal", "Natal"], ["noite-de-neve", "Noite de neve"], ["bengala", "Bengala doce"],
+  ["halloween", "Halloween"], ["noite-assombrada", "Noite assombrada"], ["doces", "Doces"],
 ];
+/// Temas de época da mesma família ganham os mesmos enfeites (pisca-pisca e neve; abóboras, teia e morcegos).
+const FAMILY = { natal: "natal", "noite-de-neve": "natal", bengala: "natal", halloween: "halloween", "noite-assombrada": "halloween", doces: "halloween" };
+const fam = t => FAMILY[t] || t;
 const WIDGETS = [
   ["iniciar", "Iniciar", ""], ["ajustes", "Ajustes rápidos", ""], ["midia", "Mídia", "largo"],
   ["relogio", "Relógio", "largo"], ["analogico", "Relógio analógico", ""], ["data", "Data", ""],
@@ -415,7 +448,9 @@ const WIDGETS = [
   ["bateria", "Bateria", ""], ["foco", "Foco", ""], ["nota", "Nota", ""],
   ["agua", "Água", ""], ["tarefas", "Tarefas", ""], ["cor", "Conta-gotas", ""], ["github", "GitHub", ""],
   ["lembretes", "Lembretes", ""], ["conversor", "Conversor", ""], ["bandeja", "Bandeja do Windows", ""], ["clipboard", "Área de transferência", ""], ["emoji", "Emojis", ""],
-  ["agenda", "Agenda", ""], ["downloads", "Downloads", ""], ["lixeira", "Lixeira", ""],
+  ["agenda", "Agenda", ""], ["temporizador", "Temporizador", ""], ["contagem", "Contagem regressiva", ""], ["rede", "Rede", ""],
+  ["captura", "Captura de tela", ""], ["favoritos", "Favoritos", ""], ["colecao", "Coleção de apps", ""],
+  ["downloads", "Downloads", ""], ["lixeira", "Lixeira", ""],
 ];
 const ENV_COLORS = ["#0a84ff", "#ff375f", "#ff9f0a", "#30d158", "#bf5af2", "#8e8e93"];
 const DEFAULT_LOOK = { theme: "vidro", position: "baixo", size: 50, effect: "ampliar", launch: "pular", indicator: "ponto", plates: false,
@@ -431,7 +466,14 @@ const look = () => S.state.look;
 /// O tema do ambiente atual, se ele tiver um; senão o da Dock.
 const side = () => ({ esquerda: "left", direita: "right" })[look().position] || "";
 const onTop = () => look().position === "topo";
-const theme = () => (S.state.envs[S.state.active] || {}).theme || look().theme;
+const theme = () => (S.state.envs[S.state.active] || {}).theme || lookSeason() || look().theme;
+/// Com "Tema da época" ligado: Natal de 1º de dezembro a 6 de janeiro, Halloween de 24 de outubro a 1º de novembro.
+/// Quem escolheu um tema de época fica com o seu.
+function lookSeason(d = new Date()) {
+  if (!look().seasonal || FAMILY[look().theme]) return null;
+  const m = d.getMonth() + 1, day = d.getDate();
+  return m === 12 || (m === 1 && day <= 6) ? "natal" : (m === 10 && day >= 24) || (m === 11 && day === 1) ? "halloween" : null;
+}
 /// Widgets podem vir em pilhas (listas): esta é a lista plana.
 const allWidgets = () => look().widgets.flat();
 
@@ -630,11 +672,54 @@ function widget(id) {
       }
       return { cls: "media wide", tip: "Música: tocar, pausar e pular", html: `<button data-k="prev" aria-label="Anterior"><svg viewBox="0 0 24 24"><path d="M6 5h2v14H6zM20 5v14L9 12z"/></svg></button><button data-k="play" class="pp" aria-label="Tocar ou pausar"><svg viewBox="0 0 24 24"><path d="M4 4l10 8-10 8zM15 5h2.5v14H15zM19.5 5H22v14h-2.5z"/></svg></button><button data-k="next" aria-label="Próxima"><svg viewBox="0 0 24 24"><path d="M16 5h2v14h-2zM4 5v14l11-7z"/></svg></button>` };
     }
+    case "temporizador": {
+      const t = S.timer;
+      const icon = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4l2.5 1.6M9.5 3h5M12 3v3"/></svg>`;
+      if (!t) return { cls: "todo", tip: "Temporizador: clique para escolher o tempo", html: icon };
+      const left = Math.max(0, t.end - Date.now()), sec = Math.ceil(left / 1000);
+      const lab = sec >= 60 ? Math.ceil(sec / 60) + "" : sec + "";
+      return { cls: "ring", tip: `Temporizador: faltam ${sec >= 60 ? Math.ceil(sec / 60) + " min" : sec + " s"}`, html: ring([[1 - left / t.total, "#ff9f0a"]], lab, sec >= 60 ? "min" : "seg") };
+    }
+    case "contagem": {
+      const c = look().countdown;
+      if (!c) return { cls: "cnt", tip: "Contagem regressiva: clique para escolher a data", html: `<div class="mon">CONTAGEM</div><div class="day num">?<small>dias</small></div>` };
+      const n = daysTo(c.date);
+      return { cls: "cnt", tip: n > 0 ? `Faltam ${n} ${n === 1 ? "dia" : "dias"} para ${c.t}` : n === 0 ? `${c.t} é hoje!` : `${c.t} foi há ${-n} ${n === -1 ? "dia" : "dias"}`,
+        html: `<div class="mon">${esc(c.t.toUpperCase())}</div><div class="day num">${n === 0 ? "hoje" : Math.abs(n)}${n === 0 ? "" : `<small>${n > 0 ? (n === 1 ? "dia" : "dias") : "atrás"}</small>`}</div>` };
+    }
+    case "rede": {
+      const n = L.net;
+      return { cls: "netw", tip: n ? `Rede: baixando ${rate(n.down)}/s · enviando ${rate(n.up)}/s` : "Rede: medindo…",
+        html: `<span><i>↓</i>${n ? rate(n.down) : "–"}</span><span><i>↑</i>${n ? rate(n.up) : "–"}</span>` };
+    }
+    case "captura":
+      return { cls: "todo", tip: "Captura de tela: escolha a área",
+        html: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.5 1.5 0 0 1 20 5.5V8M20 16v2.5a1.5 1.5 0 0 1-1.5 1.5H16M8 20H5.5A1.5 1.5 0 0 1 4 18.5V16"/><circle cx="12" cy="12" r="3"/></svg>` };
+    case "favoritos": {
+      const b = look().bookmarks || [];
+      return { cls: "todo", tip: b.length ? `Favoritos: ${b.length} ${b.length === 1 ? "site" : "sites"}` : "Favoritos: guarde seus sites", badge: 0,
+        html: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z" fill="#ffd60a" stroke="#c99a00"/></svg>` };
+    }
+    case "colecao": {
+      const apps = collection();
+      if (!apps.length) return { cls: "todo", tip: "Coleção de apps: junte vários apps num lugar só",
+        html: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="4" y="4" width="7" height="7" rx="2"/><rect x="13" y="4" width="7" height="7" rx="2"/><rect x="4" y="13" width="7" height="7" rx="2"/><path d="M16.5 13.5v6M13.5 16.5h6" stroke-linecap="round"/></svg>` };
+      return { cls: "coll", tip: `Coleção: ${apps.map(a => a.name).join(", ")}`, html: apps.slice(0, 4).map(a => `<div>${appFace(a)}</div>`).join("") };
+    }
     case "lixeira":
       return { cls: "trash", tip: L.trash ? `Lixeira · ${L.trash} ${L.trash === 1 ? "item" : "itens"}` : "Lixeira", html: trashSvg(L.trash > 0) };
   }
   return null;
 }
+/// Bytes por segundo em texto curto: 820 B, 12k, 3,4M.
+const rate = b => b >= 1e6 ? (b / 1e6).toFixed(b >= 1e7 ? 0 : 1).replace(".", ",") + "M" : b >= 1e3 ? Math.round(b / 1e3) + "k" : Math.round(b) + " B";
+/// Dias de hoje até a data (AAAA-MM-DD); negativo se já passou.
+function daysTo(date) {
+  const [y, m, d] = date.split("-").map(Number), t = new Date(), today = new Date(t.getFullYear(), t.getMonth(), t.getDate());
+  return Math.round((new Date(y, m - 1, d) - today) / 86400000);
+}
+/// Os apps da coleção: caminhos guardados, com o nome que o app tem.
+const collection = () => (look().collection || []).map(c => typeof c === "string" ? { name: c.split(/[\\/]/).pop().replace(/\.[^.]*$/, ""), path: c } : c).filter(c => c && c.path);
 /// A água do dia: zera quando o dia muda.
 function water() {
   const today = new Date().toDateString();
@@ -939,6 +1024,12 @@ function widgetClick(id, el) {
     case "clipboard": return ipc("key:clipboard");
     case "bandeja": return ipc("tray");
     case "emoji": return ipc("key:emoji");
+    case "temporizador": return showPop(timerPanel(), el);
+    case "contagem": return showPop(countdownPanel(), el);
+    case "rede": return ipc("network");
+    case "captura": return ipc("key:shot");
+    case "favoritos": return showPop(bookmarksPanel(), el);
+    case "colecao": if (!S.installed.length) ipc("picker"); return showPop(collectionPanel(), el);
   }
 }
 
@@ -972,6 +1063,8 @@ function context(el) {
     }
     if (id === "cor") items.push(["Cores recentes…", () => showPop(colorsPanel(), el)]);
     if (id === "github") items.push(["Atualizar", () => loadGithub()]);
+    if (id === "temporizador") items.push(...[1, 3, 5, 10].map(m => [`${m} min`, () => startTimer(m)]), ...(S.timer ? [["Parar", () => { S.timer = null; refreshWidgets(); }]] : []));
+    if (id === "colecao") items.push(["Escolher apps…", () => { if (!S.installed.length) ipc("picker"); showPop(collectionEdit(), el); }]);
     if (el.dataset.stack) items.push(["Desfazer a pilha", () => setLook({ widgets: look().widgets.flatMap(w => Array.isArray(w) && w.join("+") === el.dataset.stack ? w : [w]) })]);
     items.push("-", ["Tirar da Dock", () => removeWidget(id)], ["Widgets…", () => showPop(settingsPanel("widgets"))]);
   } else if (k === "home") {
@@ -1052,6 +1145,7 @@ function settingsPanel(tab = "aparencia") {
     if (S.packs === undefined) { S.packs = null; ipc("packs"); }
     const seg = (key, opts, cur = lk[key]) => `<div class="seg">${opts.map(([v, n]) => `<button class="${cur === v ? "on" : ""}" data-h="${on(() => { setLook({ [key]: v }); showPop(settingsPanel(tab)); })}">${n}</button>`).join("")}</div>`;
     body = `<h3>Tema</h3><div class="themes">${THEMES.map(([id, n]) => `<div class="th${lk.theme === id ? " on" : ""}" data-h="${on(() => { setLook({ theme: id }); showPop(settingsPanel(tab)); })}"><div class="mini"><div class="wall"></div><div class="mbar" data-theme="${id}" style="${miniBar(id)}"><i></i><i></i><i></i><i></i></div></div>${n}</div>`).join("")}</div>
+      <div class="setrow"><span>Tema da época</span>${seg("seasonal", [[false, "Não"], [true, "Sim"]], !!lk.seasonal)}</div>
       <h3>Barra</h3>
       <div class="setrow"><span>Tamanho</span><input type="range" min="36" max="80" value="${lk.size}" data-ev="input" data-h="${on((e) => { S.state.look.size = +e.target.value; render(); clearTimeout(S.sizeT); S.sizeT = setTimeout(() => ipc("look:" + JSON.stringify(S.state.look)), 300); })}"></div>
       <div class="setrow"><span>Posição</span>${seg("position", [["baixo", "Embaixo"], ["topo", "Em cima"], ["esquerda", "À esquerda"], ["direita", "À direita"]])}</div>
@@ -1109,6 +1203,13 @@ function miniBar(id) {
     flutuante: "", neon: "background:#07050e;border-radius:7px;box-shadow:0 0 6px #00f0ff,inset 0 0 0 1px #ff2bd6", papel: "background:#fbfaf7;border-radius:3px",
     canarinho: "background:linear-gradient(90deg,#ffd60a,#1ca048);border-radius:5px;box-shadow:inset 0 0 0 1px #1d4ed8", natal: "background:#145238;border-radius:5px;box-shadow:inset 0 0 0 1px #e2bb4a;border-top:2px solid #fff",
     halloween: "background:linear-gradient(#3a1456,#1a0828);border-radius:5px;box-shadow:inset 0 0 0 1px #ff8a1f,0 0 8px rgba(255,138,31,.5)",
+    "meia-noite": "background:radial-gradient(1px 1px at 20% 35%,#fff,transparent),radial-gradient(1px 1px at 70% 60%,#fff,transparent),linear-gradient(#141838,#060818);border-radius:5px;box-shadow:inset 0 0 0 1px rgba(140,160,255,.45)",
+    prateleira: "background:linear-gradient(#fff 0%,#e2ecf8 46%,#b2c6e0 50%,#d4e2f2 100%);border-radius:3px;box-shadow:inset 0 0 0 1px rgba(70,95,130,.4)",
+    foguete: "background:linear-gradient(#22100c,#0c0606);border-radius:5px;box-shadow:inset 0 0 0 1px #ff5a1f,inset 0 -2px 3px rgba(255,150,0,.8),0 0 6px rgba(255,90,31,.5)",
+    "noite-de-neve": "background:linear-gradient(#16284e,#081028);border-radius:5px;box-shadow:inset 0 0 0 1px #dfefff;border-top:2px solid #fff",
+    bengala: "background:repeating-linear-gradient(135deg,#fff 0 5px,#ffcdd2 5px 10px);border-radius:5px;box-shadow:inset 0 0 0 1.5px #d6202c",
+    "noite-assombrada": "background:linear-gradient(#0e2024,#040c10);border-radius:5px;box-shadow:inset 0 0 0 1px #7dffb0,0 0 8px rgba(125,255,176,.45)",
+    doces: "background:linear-gradient(#fffaec 0 32%,#ffba1e 32% 64%,#ff7216 64%);border-radius:5px;box-shadow:inset 0 0 0 1px #a64b00",
   };
   return m[id];
 }
@@ -1302,6 +1403,62 @@ function atTime(hhmm) {
   d.setHours(h, m, 0, 0);
   if (d.getTime() <= Date.now()) d.setDate(d.getDate() + 1);
   return d.getTime();
+}
+function timerPanel() {
+  const t = S.timer, el = () => document.querySelector('[data-w="temporizador"]');
+  const go = m => { if (m > 0 && m <= 720) { startTimer(m); closePop(); } };
+  setTimeout(() => $("tmin") && $("tmin").focus(), 30);
+  return `<div class="panel" style="width:320px"><h2>Temporizador</h2><div class="muted">${t ? `Faltam ${Math.ceil((t.end - Date.now()) / 60000)} min. A Faísca avisa no fim.` : "A Faísca avisa quando acabar."}</div>
+    <div class="qrow">${[1, 3, 5, 10, 15, 30].map(m => `<button data-h="${on(() => go(m))}">${m} min</button>`).join("")}</div>
+    <div class="qrow"><input type="number" id="tmin" min="1" max="720" placeholder="Minutos" style="width:110px" data-ev="keydown" data-h="${on(e => { if (e.key === "Enter") go(+e.target.value); })}"><button data-h="${on(() => go(+$("tmin").value))}">Começar</button>
+    ${t ? `<button data-h="${on(() => { S.timer.end += 60000; S.timer.total += 60000; refreshWidgets(); showPop(timerPanel(), el()); })}">+1 min</button><button class="danger" data-h="${on(() => { S.timer = null; refreshWidgets(); closePop(); })}">Parar</button>` : ""}</div></div>`;
+}
+function countdownPanel() {
+  const c = look().countdown || { t: "", date: "" };
+  const save = () => {
+    const t = ($("cdname").value || "").trim().slice(0, 40), date = $("cddate").value;
+    if (!t) return $("cdname").focus();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return $("cddate").focus();
+    setLook({ countdown: { t, date } });
+    closePop();
+  };
+  setTimeout(() => $("cdname") && $("cdname").focus(), 30);
+  return `<div class="panel" style="width:320px"><h2>Contagem regressiva</h2><div class="muted">Quantos dias faltam para algo que você espera.</div>
+    <input type="text" id="cdname" maxlength="40" placeholder="Férias, aniversário, lançamento…" value="${esc(c.t)}" style="margin-top:8px">
+    <div class="qrow"><input type="date" id="cddate" value="${esc(c.date)}"><button class="solid" data-h="${on(save)}">Salvar</button>${look().countdown ? `<button class="danger" data-h="${on(() => { setLook({ countdown: null }); closePop(); })}">Apagar</button>` : ""}</div></div>`;
+}
+function bookmarksPanel() {
+  const b = look().bookmarks || [], el = () => document.querySelector('[data-w="favoritos"]');
+  const set = list => { setLook({ bookmarks: list }); showPop(bookmarksPanel(), el()); };
+  const add = () => {
+    let url = ($("bmurl").value || "").trim();
+    if (!url) return $("bmurl").focus();
+    if (!/^https?:\/\//i.test(url)) url = "https://" + url;
+    let host;
+    try { host = new URL(url).hostname; } catch (_) { return $("bmurl").focus(); }
+    const t = ($("bmname").value || "").trim().slice(0, 40) || host.replace(/^www\./, "");
+    set([...b, { t, url: url.slice(0, 500) }].slice(0, 24));
+  };
+  setTimeout(() => $("bmurl") && $("bmurl").focus(), 30);
+  return `<div class="panel" style="width:380px"><h2>Favoritos</h2><div class="muted">Clique para abrir no navegador.</div>
+    <div class="list tasks">${b.map((x, i) => `<div class="task"><span class="tt" style="cursor:pointer" title="${esc(x.url)}" data-h="${on(() => { ipc("url:" + x.url); closePop(); })}">${esc(x.t)}</span><button title="Apagar" data-h="${on(() => set(b.filter((_, k) => k !== i)))}">×</button></div>`).join("") || `<p class="muted">Nenhum ainda.</p>`}</div>
+    <input type="text" id="bmurl" placeholder="Endereço (ex.: github.com)" data-ev="keydown" data-h="${on(e => { if (e.key === "Enter") add(); })}">
+    <div class="qrow"><input type="text" id="bmname" maxlength="40" placeholder="Nome (opcional)" data-ev="keydown" data-h="${on(e => { if (e.key === "Enter") add(); })}"><button data-h="${on(add)}">Adicionar</button></div></div>`;
+}
+function collectionPanel() {
+  const apps = collection(), el = () => document.querySelector('[data-w="colecao"]');
+  if (!apps.length) return collectionEdit();
+  return `<div class="panel" style="width:330px"><h2>Coleção</h2><div class="apps">${apps.map(a => `<div class="file" title="${esc(a.name)}" data-h="${on(() => { launchFx(el()); ipc("open:" + a.path); closePop(); })}">${appFace(a)}<span>${esc(a.name)}</span></div>`).join("")}</div>
+    <div class="foot"><span></span><button data-h="${on(() => showPop(collectionEdit(), el()))}">Escolher apps…</button></div></div>`;
+}
+function collectionEdit(q = "") {
+  const have = collection(), paths = new Set(have.map(a => a.path)), el = () => document.querySelector('[data-w="colecao"]');
+  const toggle = a => { setLook({ collection: paths.has(a.path) ? have.filter(x => x.path !== a.path) : [...have, { name: a.name, path: a.path }].slice(0, 12) }); showPop(collectionEdit($("csearch") ? $("csearch").value : ""), el()); };
+  const list = S.installed.filter(a => a.name.toLowerCase().includes(q.toLowerCase())).slice(0, 60);
+  return `<div class="panel" style="width:380px"><h2>Escolher apps</h2><div class="muted">Até 12. Os quatro primeiros aparecem no ícone.</div>
+    <input type="text" id="csearch" placeholder="Procurar" value="${esc(q)}" data-ev="input" data-h="${on(e => { const v = e.target.value; showPop(collectionEdit(v), el()); setTimeout(() => { const i = $("csearch"); if (i) { i.focus(); i.setSelectionRange(v.length, v.length); } }, 0); })}">
+    <div class="list">${list.map(a => `<div class="rowpick" data-h="${on(() => toggle(a))}"><span>${paths.has(a.path) ? "✓ " : ""}${esc(a.name)}</span></div>`).join("") || `<p class="muted">${S.installed.length ? "Nada com esse nome." : "Carregando os apps…"}</p>`}</div>
+    <div class="foot"><span></span><button class="solid" data-h="${on(() => showPop(collectionPanel(), el()))}">Pronto</button></div></div>`;
 }
 function remindersPanel() {
   const r = reminders();
@@ -1591,7 +1748,7 @@ const REDUCE = matchMedia("(prefers-reduced-motion: reduce)");
 /// (foco contando, ponteiro de segundos, pisca-pisca de época); no resto, de
 /// 5 em 5 s, para a página não acordar à toa.
 var tickFast = false;
-function wantsFast() { return !!(S.focus || document.querySelector(".sec") || ["natal", "halloween"].includes(theme())); }
+function wantsFast() { return !!(S.focus || S.timer || document.querySelector(".sec") || ["natal", "halloween"].includes(fam(theme()))); }
 function tick() {
   everySecond();
   tickFast = wantsFast();
@@ -1600,6 +1757,7 @@ function tick() {
 }
 function everySecond() {
   tickFocus();
+  tickTimer();
   const now = Date.now(), step = Math.max(1, Math.round((now - lastTick) / 1000));
   lastTick = now;
   if (document.hidden) return;
@@ -1607,7 +1765,7 @@ function everySecond() {
   const d = new Date();
   for (const el of document.querySelectorAll(".sec")) el.style.transform = `rotate(${d.getSeconds() * 6}deg)`;
   if (REDUCE.matches) return;
-  const root = document.documentElement, t = theme();
+  const root = document.documentElement, t = fam(theme());
   // O pisca-pisca só pisca durante a nevada (ou o voo dos morcegos); fora dela, fica aceso.
   const party = !still() && ((snowRun && Date.now() < snowRun.until) || root.classList.contains("batfly"));
   if ((t === "natal" || t === "halloween") && (party ? ticks % 2 === 0 : root.classList.contains("tw"))) root.classList.toggle("tw");
@@ -1625,6 +1783,19 @@ function wakeHome() {
   const h = document.querySelector(".home");
   if (h) h.classList.add("alive");
   setTimeout(() => { const el = document.querySelector(".home"); if (el && Date.now() >= S.aliveUntil) el.classList.remove("alive"); }, 7300);
+}
+function tickTimer() {
+  if (!S.timer || Date.now() < S.timer.end) return;
+  const m = Math.round(S.timer.total / 60000);
+  S.timer = null;
+  const el = document.querySelector('[data-w="temporizador"]');
+  if (el) launchFx(el);
+  ipc(`say:Deu o tempo! O temporizador de ${m} ${m === 1 ? "minuto" : "minutos"} acabou.`);
+}
+function startTimer(min) {
+  S.timer = { end: Date.now() + min * 60000, total: min * 60000 };
+  refreshWidgets();
+  tick();
 }
 function tickFocus() {
   if (!S.focus) return;
@@ -1679,11 +1850,11 @@ async function loadMind() {
 
 function effects() {
   const fx = $("fx");
-  const t = theme();
+  const id = theme(), t = fam(id);
   const v = !!side(), at = v ? "top" : "left";
   if (t === "natal") {
     const w = v ? $("dock").offsetHeight : $("dock").offsetWidth;
-    const colors = ["#ff3b30", "#ffd60a", "#30d158", "#0a84ff", "#ff9f0a"];
+    const colors = id === "noite-de-neve" ? ["#ffffff", "#9fd3ff", "#ffffff", "#5ab0ff"] : id === "bengala" ? ["#ff3b30", "#ffffff", "#30d158", "#ffffff"] : ["#ff3b30", "#ffd60a", "#30d158", "#0a84ff", "#ff9f0a"];
     const n = Math.max(6, Math.floor(w / 26));
     fx.innerHTML = `<div class="cap"></div>` + Array.from({ length: n }, (_, i) => {
       const c = colors[i % colors.length];
@@ -1761,7 +1932,7 @@ window.Dock = {
       if (el.dataset.path === path) el.querySelector(".face").innerHTML = `<img src="${url}" alt="">`;
     }
   },
-  picker(list) { S.installed = list; if ($("plist")) filterPicker($("search").value); },
+  picker(list) { S.installed = list; if ($("plist")) filterPicker($("search").value); if ($("csearch")) showPop(collectionEdit($("csearch").value), document.querySelector('[data-w="colecao"]')); },
   tray(list) {
     // Só entra o que tem cara de ícone: nome curto e PNG em base64.
     S.tray = Array.isArray(list) ? list.filter(i => i && typeof i.id === "string" && /^[\w-]{1,40}$/.test(i.id) && typeof i.png === "string" && /^[A-Za-z0-9+/=]+$/.test(i.png))
