@@ -830,6 +830,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
 }
 
 MainActor.assumeIsolated {
+    if CommandLine.arguments.contains("--testar-ferramentas") { exit(toolsSelfTest() ? 0 : 1) }
     let app = NSApplication.shared
     let delegate = AppDelegate()
     app.delegate = delegate

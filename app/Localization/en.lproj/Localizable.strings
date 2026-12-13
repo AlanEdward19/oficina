@@ -306,3 +306,13 @@
 "Encerrar" = "Quit";
 "Encerrar…" = "Quit…";
 "Nenhuma porta em uso" = "No ports in use";
+"Limpar Links ao Copiar" = "Clean Links on Copy";
+"Tirei os rastreadores do link" = "I removed the trackers from the link";
+"Copia em %@. Botão direito troca o formato." = "Copies as %@. Right-click to change the format.";
+"IP copiado" = "IP copied";
+"Copiar o IP local" = "Copy the local IP";
+"Nesta sessão: ↓ %@ ↑ %@" = "This session: ↓ %@ ↑ %@";
+"Os protegidos ficam abertos" = "Protected apps stay open";
+"Protegido do Encerrar Vários" = "Protected from Quit Several";
+"Proteger do Encerrar Vários" = "Protect from Quit Several";
+"Tirar a Proteção" = "Remove Protection";

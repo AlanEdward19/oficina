@@ -14,6 +14,8 @@ jobs:
         run: cd core && cargo build --release && bash tests/e2e.sh
       - name: App
         run: cd app && swift build -c release
+      - name: Autoteste das ferramentas do app
+        run: cd app && .build/release/Oficina --testar-ferramentas
 
   windows:
     runs-on: windows-latest

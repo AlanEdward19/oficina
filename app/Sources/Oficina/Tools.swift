@@ -41,6 +41,53 @@ func cleanedURL(_ text: String) -> String? {
     return parts.string
 }
 
+/// Formatos que o conta-gotas sabe copiar.
+enum ColorFormat: String, CaseIterable {
+    case hex = "HEX", rgb = "RGB", hsl = "HSL", swiftUI = "SwiftUI"
+}
+
+/// A cor em sRGB (0 a 1) escrita no formato pedido.
+func colorText(_ red: Double, _ green: Double, _ blue: Double, _ format: ColorFormat) -> String {
+    let (r, g, b) = (min(max(red, 0), 1), min(max(green, 0), 1), min(max(blue, 0), 1))
+    let (R, G, B) = (Int((r * 255).rounded()), Int((g * 255).rounded()), Int((b * 255).rounded()))
+    switch format {
+    case .hex: return String(format: "#%02X%02X%02X", R, G, B)
+    case .rgb: return "rgb(\(R), \(G), \(B))"
+    case .swiftUI: return String(format: "Color(red: %.3f, green: %.3f, blue: %.3f)", r, g, b)
+    case .hsl:
+        let hi = max(r, g, b), lo = min(r, g, b), d = hi - lo
+        let l = (hi + lo) / 2
+        let s = d == 0 ? 0 : d / (1 - abs(2 * l - 1))
+        var h = 0.0
+        if d > 0 {
+            if hi == r { h = 60 * ((g - b) / d).truncatingRemainder(dividingBy: 6) } else if hi == g { h = 60 * ((b - r) / d + 2) } else { h = 60 * ((r - g) / d + 4) }
+        }
+        if h < 0 { h += 360 }
+        return "hsl(\(Int(h.rounded()) % 360), \(Int((s * 100).rounded()))%, \(Int((l * 100).rounded()))%)"
+    }
+}
+
+/// Autoteste das contas puras daqui, rodado no CI com `--testar-ferramentas`.
+func toolsSelfTest() -> Bool {
+    let cases: [(String, String)] = [
+        (colorText(1, 0.5, 0, .hex), "#FF8000"),
+        (colorText(1, 0.5, 0, .rgb), "rgb(255, 128, 0)"),
+        (colorText(1, 0.5, 0, .hsl), "hsl(30, 100%, 50%)"),
+        (colorText(1, 0.5, 0, .swiftUI), "Color(red: 1.000, green: 0.500, blue: 0.000)"),
+        (colorText(0.2, 0.6, 0.8, .hsl), "hsl(200, 60%, 50%)"),
+        (colorText(0.5, 0.5, 0.5, .hsl), "hsl(0, 0%, 50%)"),
+        (colorText(1.02, -0.01, 1, .hex), "#FF00FF"),
+        (cleanedURL("https://exemplo.com/a?utm_source=x&id=7&fbclid=y") ?? "nil", "https://exemplo.com/a?id=7"),
+        (cleanedURL("https://exemplo.com/a?id=7") ?? "nil", "nil"),
+    ]
+    var ok = true
+    for (got, want) in cases {
+        print(got == want ? "ok      \(got)" : "FALHOU  \(got) (esperado \(want))")
+        ok = ok && got == want
+    }
+    return ok
+}
+
 private let supportDir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/Oficina")
 
 @MainActor
@@ -93,11 +140,21 @@ final class Tools: ObservableObject {
         }
     }
 
+    /// Tira os rastreadores de todo link copiado, sem precisar pedir.
+    var cleanLinksOn: Bool {
+        get { defaults.bool(forKey: "cleanLinksOn") }
+        set {
+            objectWillChange.send()
+            defaults.set(newValue, forKey: "cleanLinksOn")
+            applyClipboard()
+        }
+    }
+
     private func applyClipboard() {
         clipTimer?.invalidate()
         clipTimer = nil
-        guard clipboardOn else { return }
-        if clips.isEmpty, let data = try? Data(contentsOf: clipFile), let saved = try? JSONDecoder().decode([ClipEntry].self, from: data) { clips = saved }
+        guard clipboardOn || cleanLinksOn else { return }
+        if clipboardOn, clips.isEmpty, let data = try? Data(contentsOf: clipFile), let saved = try? JSONDecoder().decode([ClipEntry].self, from: data) { clips = saved }
         lastChange = NSPasteboard.general.changeCount
         let t = Timer(timeInterval: 1, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.pollClipboard() } }
         t.tolerance = 0.5
@@ -112,7 +169,15 @@ final class Tools: ObservableObject {
         let types = board.types?.map(\.rawValue) ?? []
         // Gerenciadores de senha marcam o que não deve ser guardado.
         if types.contains("org.nspasteboard.ConcealedType") || types.contains("org.nspasteboard.TransientType") { return }
-        guard let text = board.string(forType: .string), !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, text.count <= maxClipChars else { return }
+        guard var text = board.string(forType: .string), !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, text.count <= maxClipChars else { return }
+        if cleanLinksOn, let clean = cleanedURL(text) {
+            board.clearContents()
+            board.setString(clean, forType: .string)
+            lastChange = board.changeCount
+            text = clean
+            show("Tirei os rastreadores do link")
+        }
+        guard clipboardOn else { return }
         if let i = clips.firstIndex(where: { $0.text == text }) {
             var e = clips.remove(at: i)
             e.date = Date()
@@ -266,11 +331,20 @@ final class Tools: ObservableObject {
         try? p.run()
     }
 
+    var colorFormat: ColorFormat {
+        get { ColorFormat(rawValue: defaults.string(forKey: "colorFormat") ?? "") ?? .hex }
+        set {
+            objectWillChange.send()
+            defaults.set(newValue.rawValue, forKey: "colorFormat")
+        }
+    }
+
     func pickColor() {
+        let format = colorFormat
         NSColorSampler().show { [weak self] color in
             guard let c = color?.usingColorSpace(.sRGB) else { return }
-            let hex = String(format: "#%02X%02X%02X", Int(c.redComponent * 255), Int(c.greenComponent * 255), Int(c.blueComponent * 255))
-            MainActor.assumeIsolated { self?.copy(hex, say: "\(hex) copiado") }
+            let text = colorText(Double(c.redComponent), Double(c.greenComponent), Double(c.blueComponent), format)
+            MainActor.assumeIsolated { self?.copy(text, say: "\(text) copiado") }
         }
     }
 
@@ -337,6 +411,9 @@ struct SystemSnapshot: Equatable {
     var charging = false
     var down: UInt64 = 0
     var up: UInt64 = 0
+    var sessionDown: UInt64 = 0
+    var sessionUp: UInt64 = 0
+    var localIP: String?
 }
 
 @MainActor
@@ -345,6 +422,8 @@ final class SystemProbe: ObservableObject {
     private var timer: Timer?
     private var lastTicks: (busy: UInt64, total: UInt64)?
     private var lastNet: (down: UInt64, up: UInt64)?
+    /// O total da sessão conta desde a primeira medida, mesmo com o painel fechado entre uma e outra.
+    private static var firstNet: (down: UInt64, up: UInt64)?
 
     func start() {
         guard timer == nil else { return }
@@ -388,7 +467,14 @@ final class SystemProbe: ObservableObject {
             s.battery = d[kIOPSCurrentCapacityKey] as? Int
             s.charging = d[kIOPSIsChargingKey] as? Bool ?? false
         }
-        let net = Self.netBytes()
+        let (net, ip) = Self.netBytes()
+        s.localIP = ip
+        if let f = Self.firstNet, net.down >= f.down, net.up >= f.up {
+            s.sessionDown = net.down - f.down
+            s.sessionUp = net.up - f.up
+        } else {
+            Self.firstNet = net
+        }
         if let l = lastNet {
             s.down = (net.down &- l.down) / 2
             s.up = (net.up &- l.up) / 2
@@ -397,20 +483,29 @@ final class SystemProbe: ObservableObject {
         now = s
     }
 
-    private static func netBytes() -> (down: UInt64, up: UInt64) {
+    private static func netBytes() -> ((down: UInt64, up: UInt64), String?) {
         var head: UnsafeMutablePointer<ifaddrs>?
-        guard getifaddrs(&head) == 0 else { return (0, 0) }
+        guard getifaddrs(&head) == 0 else { return ((0, 0), nil) }
         defer { freeifaddrs(head) }
         var out: (down: UInt64, up: UInt64) = (0, 0)
+        var ips: [(name: String, ip: String)] = []
         var p = head
         while let a = p {
-            if a.pointee.ifa_addr?.pointee.sa_family == UInt8(AF_LINK), String(cString: a.pointee.ifa_name).hasPrefix("en"), let d = a.pointee.ifa_data?.assumingMemoryBound(to: if_data.self) {
+            let name = String(cString: a.pointee.ifa_name)
+            let family = a.pointee.ifa_addr?.pointee.sa_family
+            if family == UInt8(AF_LINK), name.hasPrefix("en"), let d = a.pointee.ifa_data?.assumingMemoryBound(to: if_data.self) {
                 out.down += UInt64(d.pointee.ifi_ibytes)
                 out.up += UInt64(d.pointee.ifi_obytes)
+            } else if family == UInt8(AF_INET), name.hasPrefix("en"), (a.pointee.ifa_flags & UInt32(IFF_UP)) != 0, let addr = a.pointee.ifa_addr {
+                var host = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+                if getnameinfo(addr, socklen_t(addr.pointee.sa_len), &host, socklen_t(host.count), nil, 0, NI_NUMERICHOST) == 0 {
+                    ips.append((name, String(cString: host)))
+                }
             }
             p = a.pointee.ifa_next
         }
-        return out
+        let ip = ips.min { $0.name.count != $1.name.count ? $0.name.count < $1.name.count : $0.name < $1.name }?.ip
+        return (out, ip)
     }
 }
 
@@ -480,6 +575,7 @@ private struct ActionTile: View {
     let title: String
     let icon: String
     var tint: Color
+    var hint: String?
     let action: () -> Void
     @State private var hover = false
 
@@ -495,7 +591,7 @@ private struct ActionTile: View {
         }
         .buttonStyle(.plain)
         .onHover { hover = $0 }
-        .help(loc(title))
+        .help(hint ?? loc(title))
     }
 }
 
@@ -511,6 +607,8 @@ struct MenuBarPanel: View {
     @State private var confirming: String?
     @AppStorage("rascunho") private var notes = ""
     @AppStorage("dockClickHide") private var dockClickHide = true
+    /// Apps que o "Encerrar Vários" deixa abertos, um identificador por linha.
+    @AppStorage("quitKeep") private var quitKeep = ""
 
     private let tabs: [(id: String, title: String, icon: String)] = [
         ("sistema", "Sistema", "gauge.with.dots.needle.33percent"),
@@ -564,10 +662,14 @@ struct MenuBarPanel: View {
                 Menu {
                     Button(loc("Todos Menos o da Frente")) {
                         let front = NSWorkspace.shared.frontmostApplication
-                        running.filter { $0 != front }.forEach { $0.terminate() }
+                        running.filter { $0 != front && !kept($0) }.forEach { $0.terminate() }
                         refreshAppsSoon()
                     }
-                    Button(loc("Todos")) { running.forEach { $0.terminate() }; refreshAppsSoon() }
+                    Button(loc("Todos")) { running.filter { !kept($0) }.forEach { $0.terminate() }; refreshAppsSoon() }
+                    if running.contains(where: kept) {
+                        Divider()
+                        Text(loc("Os protegidos ficam abertos"))
+                    }
                 } label: {
                     Text(loc("Encerrar Vários")).font(.system(size: 13, weight: .medium)).foregroundStyle(.secondary)
                 }
@@ -614,11 +716,25 @@ struct MenuBarPanel: View {
             if let b = n.battery {
                 meter(n.charging ? "Bateria, Carregando" : "Bateria", "\(b)%", Double(b) / 100, warnHigh: false)
             }
-            HStack(alignment: .firstTextBaseline) {
-                Text(loc("Rede")).font(.system(size: 13)).foregroundStyle(.secondary)
-                Spacer()
-                Text("↓ \(rateText(n.down))  ↑ \(rateText(n.up))").font(.system(size: 15, weight: .semibold)).monospacedDigit()
+            VStack(spacing: 5) {
+                HStack(alignment: .firstTextBaseline) {
+                    Text(loc("Rede")).font(.system(size: 13)).foregroundStyle(.secondary)
+                    Spacer()
+                    Text("↓ \(rateText(n.down))  ↑ \(rateText(n.up))").font(.system(size: 15, weight: .semibold)).monospacedDigit()
+                }
+                HStack(spacing: 6) {
+                    if let ip = n.localIP {
+                        Button(ip) { tools.copy(ip, say: loc("IP copiado")) }
+                            .buttonStyle(QuietStyle(tint: tint))
+                            .help(loc("Copiar o IP local"))
+                    }
+                    Spacer()
+                    Text(loc("Nesta sessão: ↓ %@ ↑ %@", bytesText(n.sessionDown), bytesText(n.sessionUp)))
+                        .foregroundStyle(Bench.faint).monospacedDigit().lineLimit(1)
+                }
+                .font(.system(size: 12))
             }
+            .accessibilityElement(children: .contain)
         }
         .padding(.horizontal, 18)
         .padding(.top, 6)
@@ -664,6 +780,7 @@ struct MenuBarPanel: View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(spacing: 0) {
                 switchRow("Histórico de Cópias", Binding(get: { tools.clipboardOn }, set: { tools.clipboardOn = $0 }))
+                switchRow("Limpar Links ao Copiar", Binding(get: { tools.cleanLinksOn }, set: { tools.cleanLinksOn = $0 }))
                 switchRow("Encaixar Janelas", note: "⌃⌥ e Setas", Binding(get: { tools.snapOn }, set: { tools.snapOn = $0 }))
                 switchRow("Clique na Dock Oculta o App", $dockClickHide)
             }
@@ -675,7 +792,14 @@ struct MenuBarPanel: View {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 3), spacing: 13) {
                 ActionTile(title: "Ler Texto", icon: "text.viewfinder", tint: tint) { act(tools.recognizeScreen) }
                 ActionTile(title: "Capturar", icon: "camera.viewfinder", tint: tint) { act(tools.screenshotToClipboard) }
-                ActionTile(title: "Conta-gotas", icon: "eyedropper", tint: tint) { act(tools.pickColor) }
+                ActionTile(title: "Conta-gotas", icon: "eyedropper", tint: tint, hint: loc("Copia em %@. Botão direito troca o formato.", tools.colorFormat.rawValue)) { act(tools.pickColor) }
+                    .contextMenu {
+                        ForEach(ColorFormat.allCases, id: \.self) { f in
+                            Button { tools.colorFormat = f } label: {
+                                if tools.colorFormat == f { Label(f.rawValue, systemImage: "checkmark") } else { Text(f.rawValue) }
+                            }
+                        }
+                    }
                 ActionTile(title: "Limpar Link", icon: "link", tint: tint) { tools.cleanClipboardURL() }
                 ActionTile(title: "Sem Formatação", icon: "textformat", tint: tint) { tools.plainClipboard() }
                 ActionTile(title: "Modo Escuro", icon: "circle.lefthalf.filled", tint: tint) { tools.toggleDarkMode() }
@@ -764,6 +888,18 @@ struct MenuBarPanel: View {
         running = NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular && $0.bundleIdentifier != Bundle.main.bundleIdentifier }.sorted { ($0.localizedName ?? "") < ($1.localizedName ?? "") }
     }
 
+    private func kept(_ a: NSRunningApplication) -> Bool {
+        guard let id = a.bundleIdentifier else { return false }
+        return quitKeep.split(separator: "\n").contains { $0 == id }
+    }
+
+    private func toggleKept(_ a: NSRunningApplication) {
+        guard let id = a.bundleIdentifier else { return }
+        var list = quitKeep.split(separator: "\n").map(String.init)
+        if let i = list.firstIndex(of: id) { list.remove(at: i) } else { list.append(id) }
+        quitKeep = list.joined(separator: "\n")
+    }
+
     private func refreshAppsSoon() { DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { loadApps() } }
 
     private var apps: some View {
@@ -773,8 +909,25 @@ struct MenuBarPanel: View {
                     HoverRow {
                         if let i = a.icon { Image(nsImage: i).resizable().frame(width: 22, height: 22).accessibilityHidden(true) }
                         Text(a.localizedName ?? "App").font(.system(size: 13)).lineLimit(1)
+                        if kept(a) {
+                            Image(systemName: "lock.fill").font(.system(size: 10)).foregroundStyle(Bench.faint)
+                                .help(loc("Protegido do Encerrar Vários"))
+                                .accessibilityLabel(loc("Protegido do Encerrar Vários"))
+                        }
                     } trailing: {
-                        Button(loc("Encerrar")) { a.terminate(); refreshAppsSoon() }.buttonStyle(QuietStyle(tint: .red))
+                        HStack(spacing: 12) {
+                            if a.bundleIdentifier != nil {
+                                Button {
+                                    toggleKept(a)
+                                } label: {
+                                    Image(systemName: kept(a) ? "lock.open" : "lock")
+                                }
+                                .buttonStyle(QuietStyle(tint: tint))
+                                .help(loc(kept(a) ? "Tirar a Proteção" : "Proteger do Encerrar Vários"))
+                                .accessibilityLabel(loc(kept(a) ? "Tirar a Proteção" : "Proteger do Encerrar Vários"))
+                            }
+                            Button(loc("Encerrar")) { a.terminate(); refreshAppsSoon() }.buttonStyle(QuietStyle(tint: .red))
+                        }
                     }
                 }
             }

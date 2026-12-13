@@ -23,7 +23,7 @@ clean.oprimo.dev em 09/11/2026; dock.oprimo.dev (Mac 0.15.1, Windows 0.9.0-beta)
 | Monitor do sistema | 🟡 CPU, memória, disco, bateria. Falta GPU, temperaturas, saúde da bateria, apps gastões |
 | Controle de ventoinhas | ⬜ precisa de helper com privilégio |
 | Leituras na barra de menus | ⬜ |
-| Rede | 🟡 tráfego ao vivo. Falta totais da sessão, IP local, teste de velocidade |
+| Rede | 🟡 tráfego ao vivo, total da sessão, IP local (clique copia). Falta teste de velocidade |
 | Alertas | ⬜ |
 
 ### Janelas e Dock
@@ -66,7 +66,7 @@ clean.oprimo.dev em 09/11/2026; dock.oprimo.dev (Mac 0.15.1, Windows 0.9.0-beta)
 | Colar sem formatação | 🟡 converte o que está copiado. Falta o atalho de colar |
 | Shelf de arquivos | ⬜ |
 | Atalhos do Finder | ⬜ |
-| Limpar URL | 🟡 manual. Falta automático |
+| Limpar URL | ✅ manual ou automático ao copiar |
 | Instalador de imagem de disco | ⬜ |
 
 ### Ferramentas do dia a dia
@@ -77,7 +77,7 @@ clean.oprimo.dev em 09/11/2026; dock.oprimo.dev (Mac 0.15.1, Windows 0.9.0-beta)
 | Barra de comandos | ⬜ |
 | Painel rápido | ⬜ |
 | Ações rápidas | ✅ modo escuro, ícones da mesa, ejetar, apagar a tela; Lixeira fica na Limpeza |
-| Sair de apps | 🟡 um, todos, todos menos o da frente. Falta lista de exceções |
+| Sair de apps | ✅ um, todos, todos menos o da frente, com apps protegidos (cadeado) |
 | Menu radial | ⬜ |
 | Rascunho | 🟡 uma nota. Falta abas, Markdown, exportar |
 | Modo de limpeza do teclado | ⬜ |
@@ -90,7 +90,7 @@ clean.oprimo.dev em 09/11/2026; dock.oprimo.dev (Mac 0.15.1, Windows 0.9.0-beta)
 | Gravação de tela | ⬜ |
 | Prévia da câmera | ⬜ |
 | Texto da tela e QR code | ✅ |
-| Conta-gotas | 🟡 HEX. Falta RGB, HSL, SwiftUI |
+| Conta-gotas | ✅ HEX, RGB, HSL e SwiftUI (botão direito troca) |
 | Ferramentas de mídia | ⬜ |
 
 ### Gestão de apps

@@ -112,6 +112,25 @@ stop
 kill $srv 2>/dev/null
 defaults delete $id dockFollowFocus
 
+# Painel da barra: IP e total da sessão na rede, links limpos ao copiar,
+# conta-gotas em HSL e a Calculadora protegida do "Encerrar Vários".
+"$app/Contents/MacOS/Oficina" --testar-ferramentas >> "$out/relatorio.txt" 2>&1 || echo "autoteste das ferramentas FALHOU" >> "$out/relatorio.txt"
+defaults write $id cleanLinksOn -bool true
+defaults write $id colorFormat -string HSL
+defaults write $id quitKeep -string com.apple.calculator
+for tab in sistema acoes apps; do
+  OFICINA_DOCK_FIXA=1 "$app/Contents/MacOS/Oficina" --abrir-barra=$tab >> "$out/oficina-saida.txt" 2>> "$out/oficina-erros.txt" &
+  pid=$!
+  sleep 10
+  if [ $tab = acoes ]; then
+    printf 'https://exemplo.com/p?utm_source=news&id=7&fbclid=abc' | pbcopy; sleep 3
+    echo "link copiado com rastreador virou: $(pbpaste)" >> "$out/relatorio.txt"
+  fi
+  screencapture -x "$out/barra-$tab.png"
+  stop
+done
+defaults delete $id cleanLinksOn; defaults delete $id colorFormat; defaults delete $id quitKeep
+
 # Medida: tema padrão, todos os widgets, parada.
 defaults write $id dockTheme -string vidro
 start 25
