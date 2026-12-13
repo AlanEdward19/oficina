@@ -638,7 +638,7 @@ pub fn open_path(path: &str) {
 /// Mostra o arquivo selecionado na pasta dele.
 pub fn reveal(path: &str) {
     #[cfg(windows)]
-    win::open("explorer.exe", Some(&format!("/select,\"{path}\"")));
+    win::open("explorer.exe", Some(&format!("/select,\"{}\"", path.replace('/', "\\"))));
     #[cfg(not(windows))]
     if let Some(parent) = Path::new(path).parent() {
         open_path(&parent.to_string_lossy());

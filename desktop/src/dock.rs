@@ -361,7 +361,8 @@ pub fn launch(path: &str) {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
-        let _ = std::process::Command::new("cmd").args(["/C", "start", "", path]).creation_flags(0x0800_0000).spawn();
+        let path = path.replace('/', "\\");
+        let _ = std::process::Command::new("cmd").args(["/C", "start", "", &path]).creation_flags(0x0800_0000).spawn();
     }
     #[cfg(not(windows))]
     {
@@ -397,7 +398,8 @@ pub fn icon_png(path: &str) -> Option<Vec<u8>> {
         WindowsAndMessaging::DestroyIcon,
     };
     const IID_IIMAGELIST: windows_sys::core::GUID = windows_sys::core::GUID::from_u128(0x46eb5926_582e_4017_9fdf_e8998daa0950);
-    let wide: Vec<u16> = path.encode_utf16().chain(Some(0)).collect();
+    // O Shell não aceita "/" no caminho (os atalhos do Menu Iniciar vêm assim).
+    let wide: Vec<u16> = path.replace('/', "\\").encode_utf16().chain(Some(0)).collect();
     // SAFETY: estruturas zeradas com tamanhos informados; a lista de imagens do
     // sistema é compartilhada (não se libera) e o ícone tirado dela é destruído.
     unsafe {
