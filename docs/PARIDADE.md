@@ -149,8 +149,8 @@ o Linux num Xvfb, sem placa de vídeo), tira prints e mede CPU e memória parada
 | Windows (Oficina, core e WebView2) | 0,6–0,7% | 147 MB |
 | Windows com a bandeja dentro da Dock | 0,6% | 147 MB |
 | Mac (Oficina e core, 9 widgets) | 0,16–0,3% | 24 MB |
-| Linux (Oficina, core e WebKitGTK, widgets padrão) | 0,8–1,2% (antes 4%) | 370 MB |
-| Linux sem o widget Sistema | 0,7% (antes 1,6%) | 360 MB |
+| Linux (Oficina, core e WebKitGTK, widgets padrão) | 0,7% (antes 4%) | 380 MB |
+| Linux sem o widget Sistema | 0,5% (antes 1,6%) | 360 MB |
 
 ### Barra e apps
 | Recurso | Estado |
