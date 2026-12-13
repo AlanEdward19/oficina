@@ -721,11 +721,11 @@ function widget(id) {
     }
     case "codex": {
       const c = S.agents && S.agents.codex;
-      const h5 = c && c.limits.find(l => l.kind === "5h"), wk = c && c.limits.find(l => l.kind === "semana");
+      const h5 = c && c.limits.find(l => l.kind === "5h"), wk = c && (c.limits.find(l => l.kind === "semana") || c.limits.find(l => l.kind === "mes"));
       if (!h5 && !wk) return { cls: "ring", tip: !c ? "Codex: lendo…" : c.found ? `Codex hoje: ${compact(c.today)} tokens` : "Codex: não encontrei o Codex neste computador", html: ring([[0, "#10a37f"]], c && c.found ? compact(c.today) : "–", "hoje") };
       const p = h5 ? h5.percent : wk.percent;
-      return { cls: "ring", tip: `Codex: ${h5 ? `5 h ${Math.round(h5.percent)}%` : ""}${h5 && wk ? " · " : ""}${wk ? `semana ${Math.round(wk.percent)}%` : ""}`,
-        html: ring([[p / 100, level(p) || "#10a37f"], ...(h5 && wk ? [[wk.percent / 100, "#7fd1b5"]] : [])], Math.round(p) + "%", h5 ? "5h" : "sem") };
+      return { cls: "ring", tip: `Codex: ${h5 ? `5 h ${Math.round(h5.percent)}%` : ""}${h5 && wk ? " · " : ""}${wk ? `${wk.kind === "mes" ? "mês" : "semana"} ${Math.round(wk.percent)}%` : ""}`,
+        html: ring([[p / 100, level(p) || "#10a37f"], ...(h5 && wk ? [[wk.percent / 100, "#7fd1b5"]] : [])], Math.round(p) + "%", h5 ? "5h" : wk.kind === "mes" ? "mês" : "sem") };
     }
     case "opencode": {
       const o = S.agents && S.agents.opencode;
@@ -1352,10 +1352,11 @@ function claudePanel() {
 function codexPanel() {
   const c = S.agents && S.agents.codex;
   if (!c || !c.found) return `<div class="panel" style="width:320px"><h2>Uso do Codex</h2><p class="muted">${!c ? "Lendo…" : "Não encontrei a pasta do Codex (~/.codex) neste computador."}</p></div>`;
-  const names = { "5h": "Janela de 5 h", semana: "Semana" };
+  const names = { "5h": "Janela de 5 h", semana: "Semana", mes: "Mês" };
   const bars = c.limits.map(l => `<div class="bar"><div class="row2"><span>${names[l.kind] || l.kind}</span><b class="num">${Math.round(l.percent)}%</b></div><div class="track"><i style="width:${clamp(l.percent, 0, 100)}%;${level(l.percent) ? "background:" + level(l.percent) : ""}"></i></div><div class="muted">${l.resets_at ? "volta " + new Date(l.resets_at * 1000).toLocaleString("pt-BR", { weekday: "short", hour: "2-digit", minute: "2-digit" }) : ""}</div></div>`).join("");
   return `<div class="panel bars" style="width:340px"><h2>Uso do Codex</h2>${bars || `<p class="muted">Os limites do plano aparecem depois da próxima resposta do Codex.</p>`}
     <div class="setrow" style="margin-top:8px"><span>Tokens hoje</span><b class="num">${compact(c.today)}</b></div><div class="setrow"><span>Na semana</span><b class="num">${compact(c.week)}</b></div>
+    <div class="setrow"><span>Em 30 dias</span><b class="num">${compact(c.month || 0)}</b></div>${c.top_model ? `<div class="setrow"><span>Modelo mais usado</span><b>${esc(c.top_model)}</b></div>` : ""}
     <div class="muted" style="margin-top:6px">Lido dos registros do próprio Codex, sem login e sem internet.</div></div>`;
 }
 function opencodePanel() {
@@ -1365,6 +1366,7 @@ function opencodePanel() {
   return `<div class="panel" style="width:340px"><h2>Uso do OpenCode</h2>
     <div class="setrow"><span>Hoje</span><b class="num">${compact(o.today)} tokens${o.cost_today > 0 ? " · " + usd(o.cost_today) : ""}</b></div>
     <div class="setrow"><span>Na semana</span><b class="num">${compact(o.week)} tokens${o.cost_week > 0 ? " · " + usd(o.cost_week) : ""}</b></div>
+    <div class="setrow"><span>Em 30 dias</span><b class="num">${compact(o.month || 0)} tokens${o.cost_month > 0 ? " · " + usd(o.cost_month) : ""}</b></div>${o.top_model ? `<div class="setrow"><span>Modelo mais usado</span><b>${esc(o.top_model)}</b></div>` : ""}
     ${rows ? `<div class="muted" style="margin-top:8px">Por provedor, na semana</div>${rows}` : `<p class="muted">Nada nos últimos 7 dias.</p>`}</div>`;
 }
 function watchPanel() {

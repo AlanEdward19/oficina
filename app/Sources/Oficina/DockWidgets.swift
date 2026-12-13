@@ -188,7 +188,7 @@ enum DockTheme: String, CaseIterable, Identifiable {
 enum DockWidget: String, CaseIterable, Identifiable {
     case claude, relogio, analogico, clima, agenda, lembretes, tarefas, nota, sistema, bateria, foco, agua, github, contagotas, transferencia, emojis, midia, conversor
     case temporizador, contagem, rede, captura, favoritos, colecao, airdrop, prateleira, teclado, ventoinhas
-    case codex, opencode, cronometro, mundial, progresso, layout, contribuicoes
+    case codex, opencode, cronometro, mundial, progresso, layout, contribuicoes, atalhos
     case downloads, lixeira
 
     var id: String { rawValue }
@@ -232,6 +232,7 @@ enum DockWidget: String, CaseIterable, Identifiable {
         case .progresso: return tr("Progresso do tempo")
         case .layout: return tr("Layout do teclado")
         case .contribuicoes: return tr("Contribuições no GitHub")
+        case .atalhos: return tr("Atalhos")
         }
     }
 
@@ -968,6 +969,7 @@ struct DockWidgetsRow: View {
         case .progresso: progressTile
         case .layout: layoutTile
         case .contribuicoes: contribTile
+        case .atalhos: symbolTile("square.2.layers.3d.top.filled", color: Color(red: 0.36, green: 0.36, blue: 0.95)) { shortcutsMenu() }
         }
     }
 
@@ -1451,7 +1453,7 @@ struct DockWidgetsRow: View {
             return (n.playing ? tr("Tocando") : tr("Pausado")) + ": " + n.title + (n.artist.isEmpty ? "" : " — " + n.artist)
         case .conversor: return tr("Conversor: medidas, peso, temperatura, dados e fusos")
         case .temporizador, .contagem, .rede, .captura, .favoritos, .colecao, .airdrop, .prateleira, .teclado, .ventoinhas: return moreHelp(w)
-        case .codex, .opencode, .cronometro, .mundial, .progresso, .layout, .contribuicoes: return agentsHelp(w)
+        case .codex, .opencode, .cronometro, .mundial, .progresso, .layout, .contribuicoes, .atalhos: return agentsHelp(w)
         default: return w.title
         }
     }

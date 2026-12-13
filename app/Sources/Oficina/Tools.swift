@@ -62,7 +62,7 @@ func cleanedURL(_ text: String) -> String? {
 
 /// Formatos que o conta-gotas sabe copiar.
 enum ColorFormat: String, CaseIterable {
-    case hex = "HEX", rgb = "RGB", hsl = "HSL", swiftUI = "SwiftUI"
+    case hex = "HEX", rgb = "RGB", hsl = "HSL", swiftUI = "SwiftUI", nsColor = "NSColor"
 }
 
 /// A cor em sRGB (0 a 1) escrita no formato pedido.
@@ -73,6 +73,7 @@ func colorText(_ red: Double, _ green: Double, _ blue: Double, _ format: ColorFo
     case .hex: return String(format: "#%02X%02X%02X", R, G, B)
     case .rgb: return "rgb(\(R), \(G), \(B))"
     case .swiftUI: return String(format: "Color(red: %.3f, green: %.3f, blue: %.3f)", r, g, b)
+    case .nsColor: return String(format: "NSColor(srgbRed: %.3f, green: %.3f, blue: %.3f, alpha: 1)", r, g, b)
     case .hsl:
         let hi = max(r, g, b), lo = min(r, g, b), d = hi - lo
         let l = (hi + lo) / 2
@@ -93,6 +94,7 @@ func toolsSelfTest() -> Bool {
         (colorText(1, 0.5, 0, .rgb), "rgb(255, 128, 0)"),
         (colorText(1, 0.5, 0, .hsl), "hsl(30, 100%, 50%)"),
         (colorText(1, 0.5, 0, .swiftUI), "Color(red: 1.000, green: 0.500, blue: 0.000)"),
+        (colorText(1, 0.5, 0, .nsColor), "NSColor(srgbRed: 1.000, green: 0.500, blue: 0.000, alpha: 1)"),
         (colorText(0.2, 0.6, 0.8, .hsl), "hsl(200, 60%, 50%)"),
         (colorText(0.5, 0.5, 0.5, .hsl), "hsl(0, 0%, 50%)"),
         (colorText(1.02, -0.01, 1, .hex), "#FF00FF"),

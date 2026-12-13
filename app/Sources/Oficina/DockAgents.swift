@@ -29,6 +29,9 @@ struct AgentUse: Decodable, Equatable {
     let week: UInt64
     let costToday: Double?
     let costWeek: Double?
+    let month: UInt64?
+    let costMonth: Double?
+    let topModel: String?
     let limits: [AgentLimit]
     let providers: [AgentProvider]
 
@@ -36,6 +39,9 @@ struct AgentUse: Decodable, Equatable {
         case found, today, week, limits, providers
         case costToday = "cost_today"
         case costWeek = "cost_week"
+        case month
+        case costMonth = "cost_month"
+        case topModel = "top_model"
     }
 
     func limit(_ kind: String) -> AgentLimit? { limits.first { $0.kind == kind } }
@@ -230,6 +236,22 @@ func dockInputSources() -> [TISInputSource] {
     return (TISCreateInputSourceList(filter, false)?.takeRetainedValue() as? [TISInputSource]) ?? []
 }
 
+// MARK: Atalhos
+
+/// Roda o `shortcuts` do macOS; devolve a saída se deu certo.
+func dockRunShortcuts(_ args: [String]) -> Data? {
+    let p = Process()
+    p.executableURL = URL(fileURLWithPath: "/usr/bin/shortcuts")
+    p.arguments = args
+    let out = Pipe()
+    p.standardOutput = out
+    p.standardError = Pipe()
+    guard (try? p.run()) != nil else { return nil }
+    let data = out.fileHandleForReading.readDataToEndOfFile()
+    p.waitUntilExit()
+    return p.terminationStatus == 0 ? data : nil
+}
+
 // MARK: As placas
 
 extension DockWidgetsRow {
@@ -237,13 +259,13 @@ extension DockWidgetsRow {
 
     var codexTile: some View {
         let c = store.agents?.codex
-        let h5 = c?.limit("5h"), wk = c?.limit("semana")
+        let h5 = c?.limit("5h"), wk = c?.limit("semana") ?? c?.limit("mes")
         let p = (h5 ?? wk)?.percent ?? 0
         let color: Color = p >= 90 ? .red : p >= 70 ? .orange : Color(red: 0.06, green: 0.64, blue: 0.5)
         return button({ agentMenu(codex: true) }) {
             WidgetTile(theme: theme, size: size) {
                 if h5 != nil || wk != nil {
-                    DockRing(value: p / 100, color: color, track: track, label: "\(Int(p.rounded()))%", caption: h5 != nil ? "5H" : tr("SEM"))
+                    DockRing(value: p / 100, color: color, track: track, label: "\(Int(p.rounded()))%", caption: h5 != nil ? "5H" : wk?.kind == "mes" ? tr("MÊS") : tr("SEM"))
                 } else {
                     DockRing(value: 0, color: color, track: track, label: c?.found == true ? dockTokens(c!.today).replacingOccurrences(of: " ", with: "") : "–", caption: tr("HOJE"))
                 }
@@ -276,11 +298,13 @@ extension DockWidgetsRow {
                 f.setLocalizedDateFormatFromTemplate("EEE HH:mm")
                 for l in u.limits {
                     let back = l.resetsAt.map { " · " + tr("volta %@", f.string(from: Date(timeIntervalSince1970: $0))) } ?? ""
-                    info((l.kind == "5h" ? tr("Janela de 5 h") : tr("Semana")) + ": \(Int(l.percent.rounded()))%" + back)
+                    info((l.kind == "5h" ? tr("Janela de 5 h") : l.kind == "mes" ? tr("Mês") : tr("Semana")) + ": \(Int(l.percent.rounded()))%" + back)
                 }
                 if !u.limits.isEmpty { items.append(.separator()) }
                 info(tr("Hoje") + ": " + dockTokens(u.today) + " tokens" + ((u.costToday ?? 0) > 0 ? " · " + dockUSD(u.costToday!) : ""))
                 info(tr("Na semana") + ": " + dockTokens(u.week) + " tokens" + ((u.costWeek ?? 0) > 0 ? " · " + dockUSD(u.costWeek!) : ""))
+                if let m = u.month { info(tr("Em 30 dias") + ": " + dockTokens(m) + " tokens" + ((u.costMonth ?? 0) > 0 ? " · " + dockUSD(u.costMonth!) : "")) }
+                if let model = u.topModel { info(tr("Modelo mais usado") + ": " + model) }
                 for p in u.providers {
                     info("   " + p.name + ": " + dockTokens(p.tokens) + (p.cost > 0 ? " · " + dockUSD(p.cost) : ""))
                 }
@@ -434,8 +458,27 @@ extension DockWidgetsRow {
         popMenu(items)
     }
 
+    /// Os Atalhos do macOS: lista pelo `shortcuts` do sistema e roda o escolhido.
+    func shortcutsMenu() {
+        Task.detached {
+            let names = dockRunShortcuts(["list"]).map { String(decoding: $0, as: UTF8.self).split(separator: "\n").map(String.init).filter { !$0.isEmpty } } ?? []
+            await MainActor.run {
+                var items: [NSMenuItem] = names.prefix(40).map { name in
+                    BlockMenuItem(name, symbol: "play.fill") { Task.detached { _ = dockRunShortcuts(["run", name]) } }
+                }
+                if items.isEmpty { items.append(BlockMenuItem(tr("Nenhum atalho ainda"), enabled: false) {}) }
+                items.append(.separator())
+                items.append(BlockMenuItem(tr("Abrir o app Atalhos"), symbol: "arrow.up.forward.app") {
+                    if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.shortcuts") { NSWorkspace.shared.openApplication(at: url, configuration: .init()) }
+                })
+                popMenu(items)
+            }
+        }
+    }
+
     func agentsHelp(_ w: DockWidget) -> String {
         switch w {
+        case .atalhos: return tr("Atalhos: clique para rodar um atalho do macOS")
         case .layout:
             guard let s = feeds.inputSource else { return tr("Layout do teclado") }
             return tr("Layout do teclado: %@", s.name) + " · " + tr("clique para trocar")

@@ -14,13 +14,14 @@ use std::{
 
 const DAY: u64 = 86_400;
 const WEEK: u64 = 7 * DAY;
+const MONTH: u64 = 30 * DAY;
 /// Arquivos mais velhos que isso nem são abertos.
-const LOOK_BACK: u64 = 8 * DAY;
+const LOOK_BACK: u64 = MONTH + DAY;
 const CACHE_SECS: u64 = 60;
 
 #[derive(Clone, Default, Serialize, Debug, PartialEq)]
 pub struct AgentLimit {
-    /// "5h" ou "semana".
+    /// "5h", "semana" ou "mes".
     pub kind: String,
     pub percent: f64,
     pub resets_at: Option<u64>,
@@ -41,6 +42,11 @@ pub struct AgentUse {
     pub week: u64,
     pub cost_today: f64,
     pub cost_week: f64,
+    /// Últimos 30 dias.
+    pub month: u64,
+    pub cost_month: f64,
+    /// O modelo com mais tokens nos últimos 30 dias.
+    pub top_model: Option<String>,
     pub limits: Vec<AgentLimit>,
     pub providers: Vec<ProviderUse>,
 }
@@ -106,6 +112,18 @@ fn since(t: u64) -> SystemTime {
     SystemTime::UNIX_EPOCH + Duration::from_secs(t.saturating_sub(LOOK_BACK))
 }
 
+/// Soma tokens por nome e devolve o maior.
+fn add_to(list: &mut Vec<(String, u64)>, name: &str, tokens: u64) {
+    match list.iter_mut().find(|(n, _)| n == name) {
+        Some((_, t)) => *t += tokens,
+        None => list.push((name.to_string(), tokens)),
+    }
+}
+
+fn top(list: Vec<(String, u64)>) -> Option<String> {
+    list.into_iter().filter(|(_, t)| *t > 0).max_by_key(|(_, t)| *t).map(|(n, _)| n)
+}
+
 fn num(v: &Value) -> u64 {
     v.as_u64().or_else(|| v.as_f64().map(|f| f.max(0.0) as u64)).unwrap_or(0)
 }
@@ -118,9 +136,19 @@ pub fn codex(home: &Path, t: u64, day: u64) -> AgentUse {
     recent_files(&sessions, "jsonl", 4, since(t), &mut files);
     // Os limites mais novos valem; guardo o horário de cada leitura.
     let mut latest: Option<(u64, Vec<AgentLimit>)> = None;
+    let mut models: Vec<(String, u64)> = vec![];
     for f in files {
         let Ok(file) = fs::File::open(&f) else { continue };
+        // O modelo vem no `turn_context` antes dos tokens daquele turno.
+        let mut model = String::new();
         for line in BufReader::new(file).lines().map_while(Result::ok) {
+            if line.contains("turn_context") {
+                let v = serde_json::from_str::<Value>(&line).unwrap_or_default();
+                if let Some(m) = v["payload"]["model"].as_str().filter(|_| v["type"] == "turn_context") {
+                    model = m.chars().take(60).collect();
+                }
+                continue;
+            }
             if !line.contains("token_count") {
                 continue;
             }
@@ -132,6 +160,12 @@ pub fn codex(home: &Path, t: u64, day: u64) -> AgentUse {
             let Some(ts) = v["timestamp"].as_str().and_then(parse_ts) else { continue };
             let last = &p["info"]["last_token_usage"];
             let tokens = if last["total_tokens"].is_number() { num(&last["total_tokens"]) } else { num(&last["input_tokens"]) + num(&last["output_tokens"]) };
+            if ts + MONTH > t {
+                out.month += tokens;
+                if !model.is_empty() {
+                    add_to(&mut models, &model, tokens);
+                }
+            }
             if ts + WEEK > t {
                 out.week += tokens;
             }
@@ -154,6 +188,7 @@ pub fn codex(home: &Path, t: u64, day: u64) -> AgentUse {
             x
         }).collect();
     }
+    out.top_model = top(models);
     out
 }
 
@@ -165,7 +200,12 @@ fn codex_limits(r: &Value, ts: u64) -> Vec<AgentLimit> {
             let percent = w["used_percent"].as_f64()?;
             let minutes = num(&w["window_minutes"]);
             let resets_at = w["resets_at"].as_u64().or_else(|| w["resets_in_seconds"].as_u64().map(|s| ts + s));
-            Some(AgentLimit { kind: if minutes > 0 && minutes <= 360 { "5h" } else { "semana" }.into(), percent: percent.clamp(0.0, 100.0), resets_at })
+            let kind = match minutes {
+                1..=360 => "5h",
+                m if m > 10_080 => "mes",
+                _ => "semana",
+            };
+            Some(AgentLimit { kind: kind.into(), percent: percent.clamp(0.0, 100.0), resets_at })
         })
         .collect()
 }
@@ -177,6 +217,7 @@ pub fn opencode(home: &Path, t: u64, day: u64) -> AgentUse {
     let mut files = vec![];
     recent_files(&dir, "json", 2, since(t), &mut files);
     let mut providers: Vec<ProviderUse> = vec![];
+    let mut models: Vec<(String, u64)> = vec![];
     for f in files {
         let Ok(text) = fs::read_to_string(&f) else { continue };
         let Ok(v) = serde_json::from_str::<Value>(&text) else { continue };
@@ -184,12 +225,20 @@ pub fn opencode(home: &Path, t: u64, day: u64) -> AgentUse {
             continue;
         }
         let ts = num(&v["time"]["created"]) / 1000;
-        if ts + WEEK <= t {
+        if ts + MONTH <= t {
             continue;
         }
         let k = &v["tokens"];
         let tokens = num(&k["input"]) + num(&k["output"]) + num(&k["reasoning"]);
         let cost = v["cost"].as_f64().unwrap_or(0.0).max(0.0);
+        out.month += tokens;
+        out.cost_month += cost;
+        if let Some(m) = v["modelID"].as_str() {
+            add_to(&mut models, &m.chars().take(60).collect::<String>(), tokens);
+        }
+        if ts + WEEK <= t {
+            continue;
+        }
         out.week += tokens;
         out.cost_week += cost;
         if ts >= day {
@@ -207,6 +256,7 @@ pub fn opencode(home: &Path, t: u64, day: u64) -> AgentUse {
     }
     providers.sort_by(|a, b| b.tokens.cmp(&a.tokens));
     out.providers = providers;
+    out.top_model = top(models);
     out
 }
 
@@ -256,6 +306,7 @@ mod tests {
             )
         };
         let body = [
+            r#"{"timestamp":"x","type":"turn_context","payload":{"model":"gpt-5-codex","cwd":"/tmp"}}"#.into(),
             line(t - 2 * DAY, 500, 90.0, 10.0),
             r#"{"timestamp":"x","type":"response_item","payload":{"type":"message","content":"segredo"}}"#.into(),
             line(t - 600, 1200, 42.0, 18.0),
@@ -272,6 +323,10 @@ mod tests {
         assert_eq!(u.limits[0].percent, 42.0);
         assert_eq!(u.limits[1].kind, "semana");
         assert_eq!(u.limits[1].percent, 18.0);
+        assert_eq!(u.month, 2000);
+        assert_eq!(u.top_model.as_deref(), Some("gpt-5-codex"));
+        let mes = codex_limits(&serde_json::json!({"primary": {"used_percent": 5.0, "window_minutes": 43200}}), t);
+        assert_eq!(mes[0].kind, "mes");
         let _ = fs::remove_dir_all(&home);
     }
 
@@ -300,7 +355,7 @@ mod tests {
         let msg = |id: &str, role: &str, prov: &str, ts: u64, tokens: u64, cost: f64| {
             fs::write(
                 dir.join(format!("{id}.json")),
-                format!(r#"{{"role":"{role}","providerID":"{prov}","cost":{cost},"tokens":{{"input":{tokens},"output":0,"reasoning":0,"cache":{{"read":999,"write":0}}}},"time":{{"created":{}}}}}"#, ts * 1000),
+                format!(r#"{{"role":"{role}","providerID":"{prov}","modelID":"m-{prov}","cost":{cost},"tokens":{{"input":{tokens},"output":0,"reasoning":0,"cache":{{"read":999,"write":0}}}},"time":{{"created":{}}}}}"#, ts * 1000),
             )
             .unwrap();
         };
@@ -314,6 +369,9 @@ mod tests {
         assert_eq!(u.week, 1400);
         assert!((u.cost_today - 0.5).abs() < 1e-9);
         assert!((u.cost_week - 0.75).abs() < 1e-9);
+        assert_eq!(u.month, 8400);
+        assert!((u.cost_month - 3.75).abs() < 1e-9);
+        assert_eq!(u.top_model.as_deref(), Some("m-anthropic"));
         assert_eq!(u.providers.iter().map(|p| p.name.as_str()).collect::<Vec<_>>(), ["anthropic", "openai"]);
         let _ = fs::remove_dir_all(&home);
     }
