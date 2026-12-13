@@ -295,6 +295,23 @@ fn monitor_area(m: &tao::monitor::MonitorHandle) -> (f64, f64, f64, f64) {
     (origin.x as f64, origin.y as f64, size.width as f64, size.height as f64 - panel)
 }
 
+/// O mouse está sobre a barra de tarefas do Windows (a principal)?
+#[cfg(windows)]
+fn cursor_on_taskbar() -> bool {
+    use windows_sys::Win32::Foundation::{POINT, RECT};
+    use windows_sys::Win32::UI::WindowsAndMessaging::{FindWindowW, GetCursorPos, GetWindowRect};
+    let class: Vec<u16> = "Shell_TrayWnd\0".encode_utf16().collect();
+    // SAFETY: só leitura de posição e retângulo.
+    unsafe {
+        let bar = FindWindowW(class.as_ptr(), std::ptr::null());
+        let (mut r, mut p) = (RECT { left: 0, top: 0, right: 0, bottom: 0 }, POINT { x: 0, y: 0 });
+        if bar.is_null() || GetWindowRect(bar, &mut r) == 0 || GetCursorPos(&mut p) == 0 {
+            return false;
+        }
+        p.x >= r.left && p.x < r.right && p.y >= r.top && p.y < r.bottom
+    }
+}
+
 /// Liga o leitor de mídia quando o widget entra na Dock e desliga quando sai.
 fn sync_media(proc: &mut Option<std::process::Child>, look: &serde_json::Value, proxy: &tao::event_loop::EventLoopProxy<UserEvent>) {
     let want = media::wanted(look);
@@ -303,11 +320,9 @@ fn sync_media(proc: &mut Option<std::process::Child>, look: &serde_json::Value, 
         *proc = media::watch(move |json| {
             let _ = p.send_event(UserEvent::Media(json));
         });
-    } else if !want {
-        if let Some(mut c) = proc.take() {
-            let _ = c.kill();
-            let _ = c.wait();
-        }
+    } else if !want && let Some(mut c) = proc.take() {
+        let _ = c.kill();
+        let _ = c.wait();
     }
 }
 
@@ -628,6 +643,10 @@ fn main() {
     let mut peek = peek::Peek::default();
     let mut peek_hide: Option<Instant> = None;
     let mut peek_at = (0.0, 0.0);
+    // A bandeja do Windows fica na barra de tarefas, que a Dock esconde: o
+    // widget Bandeja traz a barra de volta por um tempo.
+    #[cfg_attr(not(windows), allow(unused_mut))]
+    let mut tray_until: Option<Instant> = None;
     let mut media_proc: Option<std::process::Child> = None;
     let mut media_last = String::new();
     sync_media(&mut media_proc, &dock_data.look, &proxy);
@@ -725,9 +744,21 @@ fn main() {
         // área dos monitores a cada 3 s (resolução ou barra de tarefas mudaram).
         let watching = dock_data.visible && dock_data.autohide && docks.iter().any(|d| d.shown);
         let next = Instant::now() + if watching { Duration::from_millis(120) } else { Duration::from_secs(3) };
-        *flow = ControlFlow::WaitUntil(peek_hide.map_or(next, |t| t.min(next)));
+        let next = peek_hide.map_or(next, |t| t.min(next));
+        *flow = ControlFlow::WaitUntil(tray_until.map_or(next, |t| t.min(next)));
         match event {
             Event::NewEvents(StartCause::ResumeTimeReached { .. }) => {
+                #[cfg(windows)]
+                if tray_until.is_some_and(|t| Instant::now() >= t) {
+                    if cursor_on_taskbar() {
+                        tray_until = Some(Instant::now() + Duration::from_secs(3));
+                    } else {
+                        tray_until = None;
+                        if dock_data.visible {
+                            set_taskbar_visible(false);
+                        }
+                    }
+                }
                 if peek_hide.is_some_and(|t| Instant::now() >= t) {
                     peek_hide = None;
                     peek.hide(peek_hwnd);
@@ -741,6 +772,8 @@ fn main() {
                 }
                 if watching {
                     let now = Instant::now();
+                    // Quanto tempo a Dock espera, sem o mouse, para sumir (Ajustes › Aparência).
+                    let hide_after = Duration::from_millis(dock_data.look.get("hide_delay").and_then(|v| v.as_u64()).unwrap_or(800).clamp(200, 5000));
                     let peeking = dock_peek_until.is_some_and(|t| now < t);
                     for d in &mut docks {
                         let picker = d.popped;
@@ -759,7 +792,7 @@ fn main() {
                                 let _ = d.view.evaluate_script("Dock.appear()");
                             }
                         }
-                        if !d.hidden && !peeking && !picker && now.duration_since(d.seen) > Duration::from_millis(800) {
+                        if !d.hidden && !peeking && !picker && now.duration_since(d.seen) > hide_after {
                             d.hidden = true;
                             d.win.set_visible(false);
                         }
@@ -867,6 +900,14 @@ fn main() {
                             }
                         }
                         changed = true;
+                    }
+                    "tray" => {
+                        #[cfg(windows)]
+                        {
+                            set_taskbar_visible(true);
+                            system::press("tray");
+                            tray_until = Some(Instant::now() + Duration::from_secs(10));
+                        }
                     }
                     "peek" => {
                         // O ícone sob o mouse, em px CSS da janela da Dock; vazio = saiu.

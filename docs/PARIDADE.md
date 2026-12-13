@@ -155,10 +155,10 @@ A Dock do Mac (`app/Sources/Oficina/Dock.swift`) tem a própria lista de pendên
 | Menu do app (mostrar na pasta, manter, tirar, fechar janelas) | ✅ |
 | Ícones nítidos | ✅ ícone grande do Windows (até 128 px) e opção de placas |
 | Tamanho da barra | ✅ 36 a 80 px |
-| Auto-ocultar | ✅ não some com um painel aberto. Falta escolher o atraso |
+| Auto-ocultar | ✅ não some com um painel aberto; atraso rápido, normal ou devagar |
 | Uma Dock por monitor | ✅ |
 | Botão Iniciar | ✅ widget Iniciar |
-| Bandeja (rede, som, bateria) | 🟡 widget Ajustes rápidos abre os do Windows e mostra a bateria. Falta os ícones da bandeja dentro da Dock |
+| Bandeja (rede, som, bateria) | 🟡 widget Ajustes rápidos abre os do Windows e mostra a bateria; widget Bandeja traz a barra do Windows por um instante, já na bandeja. Os ícones não aparecem dentro da própria Dock |
 | Prévia das janelas ao passar o mouse | 🟡 miniaturas vivas do próprio Windows (DWM), clique traz a janela e o botão do meio fecha; sem ler títulos. Falta conferir num Windows de verdade |
 | Dock à esquerda, à direita ou em cima | ✅ embaixo, em cima, à esquerda ou à direita, com auto-ocultar na borda escolhida; de lado, os ícones encolhem até a barra caber na tela |
 | Pacotes de ícones e IconStudio | 🟡 estilos Original, Placas, Mono e Na cor dela (tinge tudo com a cor da Faísca); ícone próprio por app, com letras e cor ou uma imagem sua. Faltam pacotes para baixar |
@@ -169,7 +169,7 @@ A Dock do Mac (`app/Sources/Oficina/Dock.swift`) tem a própria lista de pendên
 |---|---|
 | Temas | ✅ Vidro (claro e escuro), Grafite, Faísca (brilho que segue o mouse), Flutuante (com reflexo), Neon, Papel, Canarinho |
 | Temas de época | ✅ Natal (neve caindo, neve na barra e pisca-pisca) e Halloween (abóboras, teia e morcegos) |
-| Ajustar cores, borda e cantos de cada tema | ⬜ |
+| Ajustar cores, borda e cantos de cada tema | ✅ cantos, cor da barra e contorno por cima de qualquer tema |
 
 ### Widgets
 | Recurso | Estado |

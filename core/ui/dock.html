@@ -34,6 +34,7 @@
   #bg { position: absolute; top: 0; bottom: 0; left: calc(0px - var(--l)); right: calc(0px - var(--r)); border-radius: var(--radius); background: var(--bar);
     backdrop-filter: blur(28px) saturate(1.7); box-shadow: var(--shadow), inset 0 1px 0 var(--edge), inset 0 0 0 1px var(--edge2); }
   [data-theme="neon"] #bg, [data-theme="canarinho"] #bg, [data-theme="natal"] #bg, [data-theme="halloween"] #bg { box-shadow: var(--shadow), inset 0 0 0 1.5px var(--edge); }
+  #bg::before { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; background: var(--bartint, transparent); opacity: .4; }
   #bg::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity .3s; }
   [data-theme="faisca"] #bg::after { opacity: var(--glow, 0); background: radial-gradient(circle calc(var(--s) * 2.6) at var(--mx, 50%) 110%, color-mix(in srgb, var(--tint) 55%, transparent), transparent 70%); }
   [data-theme="faisca"] #bg { box-shadow: var(--shadow), inset 0 1px 0 color-mix(in srgb, var(--tint) 55%, transparent), inset 0 0 0 1px var(--edge); }
@@ -298,6 +299,10 @@
   .envtheme { font: inherit; font-size: 12px; color: var(--faint); background: transparent; border: 0; border-bottom: 1px solid var(--line); padding: 2px 0; outline: none; cursor: pointer; }
   .envtheme:focus { border-bottom-color: var(--tint); color: var(--ink); }
   .envtheme option { color: #111; }
+  .swatches { display: flex; gap: 9px; align-items: center; }
+  .swatches .swatch { width: 18px; height: 18px; border-radius: 9px; }
+  .swatches .swatch.on { box-shadow: 0 0 0 2px var(--raised), 0 0 0 3.5px var(--tint); }
+  .swatches .swatch.none { background: linear-gradient(135deg, transparent 45%, #e5484d 45%, #e5484d 55%, transparent 55%), var(--raised); }
   .swatch { width: 14px; height: 14px; border-radius: 7px; cursor: pointer; flex-shrink: 0; box-shadow: inset 0 0 0 1px rgba(0,0,0,.15); }
   .envrow kbd { font: inherit; font-size: 11px; color: var(--faint); }
   .foot { display: flex; justify-content: space-between; align-items: center; margin-top: 14px; }
@@ -378,12 +383,12 @@ const WIDGETS = [
   ["clima", "Clima", "largo"], ["claude", "Uso do Claude", ""], ["sistema", "Sistema", ""],
   ["bateria", "Bateria", ""], ["foco", "Foco", ""], ["nota", "Nota", ""],
   ["agua", "Água", ""], ["tarefas", "Tarefas", ""], ["cor", "Conta-gotas", ""], ["github", "GitHub", ""],
-  ["lembretes", "Lembretes", ""], ["conversor", "Conversor", ""], ["clipboard", "Área de transferência", ""], ["emoji", "Emojis", ""],
+  ["lembretes", "Lembretes", ""], ["conversor", "Conversor", ""], ["bandeja", "Bandeja do Windows", ""], ["clipboard", "Área de transferência", ""], ["emoji", "Emojis", ""],
   ["downloads", "Downloads", ""], ["lixeira", "Lixeira", ""],
 ];
 const ENV_COLORS = ["#0a84ff", "#ff375f", "#ff9f0a", "#30d158", "#bf5af2", "#8e8e93"];
 const DEFAULT_LOOK = { theme: "vidro", position: "baixo", size: 50, effect: "ampliar", launch: "pular", indicator: "ponto", plates: false,
-  widgets: ["iniciar", "clima", "relogio", "claude", "sistema", "ajustes", "downloads", "lixeira"], city: null, note: "", follow: false };
+  widgets: ["iniciar", "clima", "relogio", "claude", "sistema", "ajustes", "downloads", "lixeira"], city: null, note: "", follow: false, hide_delay: 800 };
 
 const S = {
   state: { envs: [], active: 0, apps: [], look: { ...DEFAULT_LOOK } },
@@ -555,6 +560,9 @@ function widget(id) {
     case "conversor":
       return { cls: "todo", tip: "Conversor: medidas, peso, temperatura, dados e fusos",
         html: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8h14l-3.5-3.5"/><path d="M20 16H6l3.5 3.5"/></svg>` };
+    case "bandeja":
+      return { cls: "todo", tip: "Ícones da bandeja: mostra a barra do Windows por um instante",
+        html: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M8 7.5l4-4 4 4"/><rect x="3.5" y="11" width="17" height="9.5" rx="2.2"/><circle cx="8" cy="15.75" r="1.2" fill="currentColor" stroke="none"/><circle cx="12" cy="15.75" r="1.2" fill="currentColor" stroke="none"/><circle cx="16" cy="15.75" r="1.2" fill="currentColor" stroke="none"/></svg>` };
     case "clipboard":
       return { cls: "todo", tip: "Histórico da área de transferência (Win+V)",
         html: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="4.5" width="14" height="16.5" rx="2.2"/><path d="M9 4.5V3.6c0-.6.4-1 1-1h4c.6 0 1 .4 1 1v.9"/><path d="M8.5 10h7M8.5 13.5h7M8.5 17h4"/></svg>` };
@@ -611,7 +619,14 @@ function render() {
   document.documentElement.classList.toggle("right", sd === "right");
   document.documentElement.classList.toggle("top", onTop());
   S.size = lk.size;
-  document.documentElement.style.setProperty("--s", S.size + "px");
+  const root = document.documentElement.style;
+  root.setProperty("--s", S.size + "px");
+  // Ajustes por cima do tema: cantos, cor da barra e contorno.
+  const R = { retos: .12, suaves: .3, redondos: .62 }[lk.corners];
+  R ? root.setProperty("--radius", `calc(var(--s) * ${R})`) : root.removeProperty("--radius");
+  lk.bartint ? root.setProperty("--bartint", lk.bartint) : root.removeProperty("--bartint");
+  const O = { fino: "rgba(127,127,127,.45)", cor: "var(--tint)" }[lk.outline];
+  O ? root.setProperty("--edge2", O) : root.removeProperty("--edge2");
   const dock = $("dock");
   const pack = lk.pack || (lk.plates ? "placas" : "original");
   for (const k of ["placas", "mono", "faisca"]) dock.classList.toggle("pack-" + k, pack === k);
@@ -841,6 +856,7 @@ function widgetClick(id, el) {
     case "lembretes": return showPop(remindersPanel(), el);
     case "conversor": return showPop(converterPanel(), el);
     case "clipboard": return ipc("key:clipboard");
+    case "bandeja": return ipc("tray");
     case "emoji": return ipc("key:emoji");
   }
 }
@@ -952,7 +968,7 @@ function settingsPanel(tab = "aparencia") {
   const head = `<h2>Dock</h2><div class="tabs">${tabs.map(([id, n]) => `<button class="${id === tab ? "on" : ""}" data-h="${on(() => showPop(settingsPanel(id)))}">${n}</button>`).join("")}</div>`;
   let body = "";
   if (tab === "aparencia") {
-    const seg = (key, opts) => `<div class="seg">${opts.map(([v, n]) => `<button class="${lk[key] === v ? "on" : ""}" data-h="${on(() => { setLook({ [key]: v }); showPop(settingsPanel(tab)); })}">${n}</button>`).join("")}</div>`;
+    const seg = (key, opts, cur = lk[key]) => `<div class="seg">${opts.map(([v, n]) => `<button class="${cur === v ? "on" : ""}" data-h="${on(() => { setLook({ [key]: v }); showPop(settingsPanel(tab)); })}">${n}</button>`).join("")}</div>`;
     body = `<h3>Tema</h3><div class="themes">${THEMES.map(([id, n]) => `<div class="th${lk.theme === id ? " on" : ""}" data-h="${on(() => { setLook({ theme: id }); showPop(settingsPanel(tab)); })}"><div class="mini"><div class="wall"></div><div class="mbar" data-theme="${id}" style="${miniBar(id)}"><i></i><i></i><i></i><i></i></div></div>${n}</div>`).join("")}</div>
       <h3>Barra</h3>
       <div class="setrow"><span>Tamanho</span><input type="range" min="36" max="80" value="${lk.size}" data-ev="input" data-h="${on((e) => { S.state.look.size = +e.target.value; render(); clearTimeout(S.sizeT); S.sizeT = setTimeout(() => ipc("look:" + JSON.stringify(S.state.look)), 300); })}"></div>
@@ -960,7 +976,12 @@ function settingsPanel(tab = "aparencia") {
       <div class="setrow"><span>Ao passar o mouse</span>${seg("effect", [["ampliar", "Ampliar"], ["crescer", "Crescer"], ["nada", "Nada"]])}</div>
       <div class="setrow"><span>Ao abrir um app</span>${seg("launch", [["pular", "Pular"], ["pulsar", "Pulsar"], ["nada", "Nada"]])}</div>
       <div class="setrow"><span>App aberto</span>${seg("indicator", [["ponto", "Ponto"], ["linha", "Linha"]])}</div>
-      <div class="setrow"><span>Estilo dos ícones</span>${seg("pack", [["original", "Original"], ["placas", "Placas"], ["mono", "Mono"], ["faisca", "Na cor dela"]])}</div>`;
+      <div class="setrow"><span>Estilo dos ícones</span>${seg("pack", [["original", "Original"], ["placas", "Placas"], ["mono", "Mono"], ["faisca", "Na cor dela"]], lk.pack || (lk.plates ? "placas" : "original"))}</div>
+      <div class="setrow"><span>Ocultar depois de</span>${seg("hide_delay", [[400, "Rápido"], [800, "Normal"], [2000, "Devagar"]])}</div>
+      <h3>Ajustar o tema</h3>
+      <div class="setrow"><span>Cantos</span>${seg("corners", [[undefined, "Do tema"], ["retos", "Retos"], ["suaves", "Suaves"], ["redondos", "Redondos"]])}</div>
+      <div class="setrow"><span>Cor da barra</span><div class="swatches">${[null, "#0a84ff", "#30d158", "#ff9f0a", "#ff375f", "#bf5af2", "#5e5ce6", "#8e8e93"].map(c => `<span class="swatch${(lk.bartint || null) === c ? " on" : ""}${c ? "" : " none"}" title="${c ? c : "Do tema"}" style="${c ? `background:${c}` : ""}" data-h="${on(() => { setLook({ bartint: c }); showPop(settingsPanel(tab)); })}"></span>`).join("")}</div></div>
+      <div class="setrow"><span>Contorno</span>${seg("outline", [[undefined, "Do tema"], ["fino", "Fino"], ["cor", "Na cor dela"]])}</div>`;
   } else if (tab === "widgets") {
     const name = id => (WIDGETS.find(w => w[0] === id) || [id, id])[1];
     const isWide = id => !!(WIDGETS.find(w => w[0] === id) || [])[2];

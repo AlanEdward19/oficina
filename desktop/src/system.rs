@@ -462,6 +462,7 @@ pub fn press(what: &str) {
             // Windows, que guardam (ou não) conforme os ajustes dele.
             "clipboard" => &[WIN, 0x56],
             "emoji" => &[WIN, 0xBE],
+            "tray" => &[WIN, 0x42],
             "play" => &[0xB3],
             "next" => &[0xB0],
             "prev" => &[0xB1],
