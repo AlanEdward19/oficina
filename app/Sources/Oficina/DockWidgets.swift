@@ -96,7 +96,7 @@ enum DockTheme: String, CaseIterable, Identifiable {
 // MARK: Widgets
 
 enum DockWidget: String, CaseIterable, Identifiable {
-    case claude, relogio, analogico, clima, agenda, sistema, bateria, foco, agua, downloads, lixeira
+    case claude, relogio, analogico, clima, agenda, lembretes, tarefas, nota, sistema, bateria, foco, agua, github, contagotas, transferencia, emojis, downloads, lixeira
 
     var id: String { rawValue }
 
@@ -113,10 +113,29 @@ enum DockWidget: String, CaseIterable, Identifiable {
         case .agua: return tr("Água")
         case .downloads: return tr("Downloads")
         case .lixeira: return tr("Lixeira")
+        case .lembretes: return tr("Lembretes")
+        case .tarefas: return tr("Tarefas")
+        case .nota: return tr("Nota")
+        case .github: return tr("GitHub")
+        case .contagotas: return tr("Conta-gotas")
+        case .transferencia: return tr("Área de transferência")
+        case .emojis: return tr("Emojis")
         }
     }
 
     var wide: Bool { self == .relogio || self == .clima }
+}
+
+struct DockTask: Codable, Equatable, Identifiable {
+    var id = UUID().uuidString
+    var text: String
+    var done = false
+}
+
+struct DockReminder: Codable, Equatable, Identifiable {
+    var id = UUID().uuidString
+    var text: String
+    var at: Date
 }
 
 struct DockCity: Codable, Equatable {
@@ -134,6 +153,11 @@ final class DockPrefs: ObservableObject {
     @Published private(set) var water = 0
     @Published var focusEnd: Date? { didSet { defaults.set(focusEnd, forKey: "dockFocusEnd") } }
     @Published var focusMinutes: Int { didSet { defaults.set(focusMinutes, forKey: "dockFocusMinutes") } }
+    @Published var note: String { didSet { defaults.set(note, forKey: "dockNote") } }
+    @Published var tasks: [DockTask] { didSet { store(tasks, "dockTasks") } }
+    @Published var reminders: [DockReminder] { didSet { store(reminders, "dockReminders") } }
+    @Published var colors: [String] { didSet { defaults.set(colors, forKey: "dockColors") } }
+    @Published var iconPack: String? { didSet { defaults.set(iconPack, forKey: "dockIconPack") } }
     let waterGoal = 8
 
     private let defaults = UserDefaults.standard
@@ -146,6 +170,19 @@ final class DockPrefs: ObservableObject {
         focusEnd = (defaults.object(forKey: "dockFocusEnd") as? Date).flatMap { $0 > Date() ? $0 : nil }
         focusMinutes = defaults.object(forKey: "dockFocusMinutes") as? Int ?? 25
         water = defaults.string(forKey: "dockWaterDay") == Self.today ? defaults.integer(forKey: "dockWater") : 0
+        note = defaults.string(forKey: "dockNote") ?? ""
+        tasks = Self.load("dockTasks") ?? []
+        reminders = (Self.load("dockReminders") ?? []).filter { $0.at > Date().addingTimeInterval(-3600) }
+        colors = defaults.stringArray(forKey: "dockColors") ?? []
+        iconPack = defaults.string(forKey: "dockIconPack")
+    }
+
+    private func store<T: Encodable>(_ value: T, _ key: String) {
+        defaults.set(try? JSONEncoder().encode(value), forKey: key)
+    }
+
+    private static func load<T: Decodable>(_ key: String) -> T? {
+        UserDefaults.standard.data(forKey: key).flatMap { try? JSONDecoder().decode(T.self, from: $0) }
     }
 
     private static var today: String {
@@ -188,6 +225,13 @@ struct DockWeather: Equatable {
     }
 }
 
+struct DockPR: Equatable {
+    var title: String
+    var repo: String
+    var url: URL
+    var review: Bool
+}
+
 struct DockEvent: Equatable {
     var title: String
     var start: Date
@@ -211,6 +255,8 @@ final class DockFeeds: ObservableObject {
     @Published private(set) var trashFull: Bool?
     @Published private(set) var events: [DockEvent] = []
     @Published private(set) var calendarAllowed = false
+    @Published private(set) var prs: [DockPR] = []
+    @Published private(set) var githubProblem: String?
 
     var newDownloads: Int {
         let seen = UserDefaults.standard.object(forKey: "dockDownloadsSeen") as? Date ?? .distantPast
@@ -258,6 +304,7 @@ final class DockFeeds: ObservableObject {
                 }
             }
         }
+        if want.contains(.github) { every(.github, 600) { $0.loadGithub() } }
         if want.contains(.downloads), downloadsWatch == nil {
             downloadsWatch = watch(Self.downloadsDir) { $0.loadDownloads() }
             loadDownloads()
@@ -393,6 +440,50 @@ final class DockFeeds: ObservableObject {
         }
     }
 
+    /// Seus PRs abertos e os que esperam sua revisão, pelo `gh` já logado: o
+    /// pedido sai do `gh`, com a conta dele, e nada passa pela Oficina.
+    func loadGithub() {
+        Task.detached { [weak self] in
+            let mine = Self.gh(["api", "-X", "GET", "search/issues", "-f", "q=is:open is:pr author:@me archived:false", "-f", "per_page=20"])
+            let review = Self.gh(["api", "-X", "GET", "search/issues", "-f", "q=is:open is:pr review-requested:@me archived:false", "-f", "per_page=20"])
+            await MainActor.run {
+                guard let self else { return }
+                guard let mine, let review else {
+                    self.prs = []
+                    self.githubProblem = tr("Instale o GitHub CLI e entre com gh auth login")
+                    return
+                }
+                self.githubProblem = nil
+                self.prs = Self.parsePRs(review, review: true) + Self.parsePRs(mine, review: false)
+            }
+        }
+    }
+
+    nonisolated private static func gh(_ args: [String]) -> Data? {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+        p.arguments = ["gh"] + args
+        var env = ProcessInfo.processInfo.environment
+        env["PATH"] = "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:" + (env["PATH"] ?? "")
+        p.environment = env
+        let out = Pipe()
+        p.standardOutput = out
+        p.standardError = Pipe()
+        guard (try? p.run()) != nil else { return nil }
+        let data = out.fileHandleForReading.readDataToEndOfFile()
+        p.waitUntilExit()
+        return p.terminationStatus == 0 ? data : nil
+    }
+
+    private static func parsePRs(_ data: Data, review: Bool) -> [DockPR] {
+        guard let j = try? JSONSerialization.jsonObject(with: data) as? [String: Any], let items = j["items"] as? [[String: Any]] else { return [] }
+        return items.compactMap { i in
+            guard let title = i["title"] as? String, let link = i["html_url"] as? String, let url = URL(string: link) else { return nil }
+            let repo = (i["repository_url"] as? String)?.split(separator: "/").suffix(2).joined(separator: "/") ?? ""
+            return DockPR(title: title, repo: repo, url: url, review: review)
+        }
+    }
+
     static let downloadsDir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Downloads")
     static let trashDir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".Trash")
 
@@ -493,7 +584,7 @@ struct WidgetTile<Content: View>: View {
     }
 }
 
-/// Anel de progresso com um texto no meio.
+/// Anel de progresso com um texto no meio. Pequeno, fica só o número.
 struct DockRing: View {
     let value: Double
     let color: Color
@@ -502,18 +593,24 @@ struct DockRing: View {
     var caption: String?
 
     var body: some View {
-        ZStack {
-            Circle().stroke(track, lineWidth: 3.5)
-            Circle()
-                .trim(from: 0, to: min(max(value, 0), 1))
-                .stroke(color, style: StrokeStyle(lineWidth: 3.5, lineCap: .round))
-                .rotationEffect(.degrees(-90))
-            VStack(spacing: -1) {
-                Text(label).font(.system(size: 10, weight: .bold)).monospacedDigit()
-                if let caption { Text(caption).font(.system(size: 6.5, weight: .semibold)).opacity(0.7) }
+        GeometryReader { g in
+            let d = min(g.size.width, g.size.height)
+            let line = max(2, d * 0.07)
+            ZStack {
+                Circle().stroke(track, lineWidth: line)
+                Circle()
+                    .trim(from: 0, to: min(max(value, 0), 1))
+                    .stroke(color, style: StrokeStyle(lineWidth: line, lineCap: .round))
+                    .rotationEffect(.degrees(-90))
+                VStack(spacing: -1) {
+                    Text(label).font(.system(size: max(6, d * 0.2), weight: .bold)).monospacedDigit().minimumScaleFactor(0.6)
+                    if let caption, d >= 34 { Text(caption).font(.system(size: d * 0.13, weight: .semibold)).opacity(0.7) }
+                }
+                .padding(.horizontal, line)
             }
+            .padding(d * 0.14)
+            .frame(width: g.size.width, height: g.size.height)
         }
-        .padding(7)
     }
 }
 
@@ -559,11 +656,12 @@ struct DockWidgetsRow: View {
     let vertical: Bool
     let askName: (_ title: String, _ initial: String, _ done: @escaping (String) -> Void) -> Void
 
-    private var theme: DockTheme { prefs.theme }
+    private var theme: DockTheme { store.theme(prefs) }
     private var size: CGFloat { store.look.tile }
 
     var body: some View {
-        let stack = vertical ? AnyLayout(VStackLayout(spacing: 8)) : AnyLayout(HStackLayout(alignment: .bottom, spacing: 8))
+        let gap = dockGap(size)
+        let stack = vertical ? AnyLayout(VStackLayout(spacing: gap)) : AnyLayout(HStackLayout(alignment: .bottom, spacing: gap))
         stack {
             ForEach(prefs.widgets.filter { !vertical || !$0.wide }) { w in
                 tile(w)
@@ -589,6 +687,78 @@ struct DockWidgetsRow: View {
         case .agua: water
         case .downloads: downloads
         case .lixeira: trash
+        case .lembretes: reminders
+        case .tarefas: tasks
+        case .nota: note
+        case .github: github
+        case .contagotas: picker
+        case .transferencia: symbolTile("doc.on.clipboard") { store.openClipboard() }
+        case .emojis: symbolTile("face.smiling") { NSApp.orderFrontCharacterPalette(nil) }
+        }
+    }
+
+    private func symbolTile(_ symbol: String, badge: Int = 0, color: Color? = nil, _ action: @escaping () -> Void) -> some View {
+        button(action) {
+            WidgetTile(theme: theme, size: size, badge: badge) {
+                Image(systemName: symbol)
+                    .font(.system(size: size * 0.42, weight: .medium))
+                    .foregroundStyle(color ?? theme.ink)
+            }
+        }
+    }
+
+    private var pendingReminders: [DockReminder] { prefs.reminders.filter { $0.at > Date() }.sorted { $0.at < $1.at } }
+
+    private var reminders: some View {
+        symbolTile("bell.fill", badge: pendingReminders.count, remindersMenu)
+    }
+
+    private var tasks: some View {
+        symbolTile("checklist", badge: prefs.tasks.filter { !$0.done }.count, tasksMenu)
+    }
+
+    private var note: some View {
+        button(editNote) {
+            WidgetTile(theme: theme, size: size) {
+                ZStack(alignment: .topLeading) {
+                    RoundedRectangle(cornerRadius: size * 0.14, style: .continuous)
+                        .fill(Color(red: 1, green: 0.88, blue: 0.4))
+                    VStack(alignment: .leading, spacing: 2) {
+                        ForEach(0..<3, id: \.self) { i in
+                            Capsule().fill(Color.black.opacity(0.22)).frame(width: size * (i == 2 ? 0.3 : 0.48), height: 2)
+                        }
+                    }
+                    .padding(size * 0.14)
+                }
+                .padding(size * 0.14)
+            }
+        }
+    }
+
+    private var github: some View {
+        let reviews = feeds.prs.filter(\.review).count
+        return button(githubMenu) {
+            WidgetTile(theme: theme, size: size, badge: reviews > 0 ? reviews : feeds.prs.count) {
+                Image(systemName: "arrow.triangle.pull")
+                    .font(.system(size: size * 0.4, weight: .semibold))
+                    .foregroundStyle(reviews > 0 ? Color.orange : theme.ink)
+            }
+        }
+    }
+
+    private var picker: some View {
+        let last = prefs.colors.first.map(colorFromHex)
+        return button(pickColor) {
+            WidgetTile(theme: theme, size: size) {
+                ZStack(alignment: .bottomTrailing) {
+                    Image(systemName: "eyedropper.halffull").font(.system(size: size * 0.4, weight: .medium))
+                    if let last {
+                        Circle().fill(last).frame(width: size * 0.26, height: size * 0.26)
+                            .overlay(Circle().strokeBorder(theme.ink.opacity(0.3)))
+                            .offset(x: size * 0.12, y: size * 0.1)
+                    }
+                }
+            }
         }
     }
 
@@ -597,6 +767,8 @@ struct DockWidgetsRow: View {
     }
 
     private var track: Color { theme.ink.opacity(0.15) }
+    /// Com ícones pequenos (a barra encolheu para caber), os textos miúdos saem.
+    private var roomy: Bool { size >= 34 }
 
     private var claude: some View {
         let session = store.usage?.limits.first { $0.kind == "session" }
@@ -615,11 +787,13 @@ struct DockWidgetsRow: View {
                 TimelineView(.everyMinute) { ctx in
                     VStack(spacing: 0) {
                         Text(ctx.date, format: .dateTime.hour().minute())
-                            .font(.system(size: size * 0.36, weight: .semibold))
+                            .font(.system(size: size * (roomy ? 0.36 : 0.5), weight: .semibold))
                             .monospacedDigit()
-                        Text(ctx.date, format: .dateTime.weekday(.abbreviated).day().month(.abbreviated))
-                            .font(.system(size: max(9, size * 0.19)))
-                            .opacity(0.65)
+                        if roomy {
+                            Text(ctx.date, format: .dateTime.weekday(.abbreviated).day().month(.abbreviated))
+                                .font(.system(size: max(9, size * 0.19)))
+                                .opacity(0.65)
+                        }
                     }
                 }
             }
@@ -643,15 +817,15 @@ struct DockWidgetsRow: View {
                             .symbolRenderingMode(.multicolor)
                             .font(.system(size: size * 0.42))
                         VStack(alignment: .leading, spacing: 0) {
-                            Text("\(w.temp)°").font(.system(size: size * 0.32, weight: .semibold)).monospacedDigit()
-                            Text(city.name).font(.system(size: max(9, size * 0.17))).opacity(0.65).lineLimit(1)
+                            Text("\(w.temp)°").font(.system(size: size * (roomy ? 0.32 : 0.48), weight: .semibold)).monospacedDigit()
+                            if roomy { Text(city.name).font(.system(size: max(9, size * 0.17))).opacity(0.65).lineLimit(1) }
                         }
                     }
                     .padding(.horizontal, 6)
                 } else {
                     VStack(spacing: 2) {
                         Image(systemName: "cloud.sun.fill").symbolRenderingMode(.multicolor).font(.system(size: size * 0.36))
-                        Text(prefs.city == nil ? tr("Escolha a cidade") : "--°").font(.system(size: max(9, size * 0.17))).opacity(0.7)
+                        if roomy { Text(prefs.city == nil ? tr("Escolha a cidade") : "--°").font(.system(size: max(9, size * 0.17))).opacity(0.7) }
                     }
                 }
             }
@@ -844,6 +1018,97 @@ struct DockWidgetsRow: View {
         popMenu(items)
     }
 
+    private func remindersMenu() {
+        let time = DateFormatter()
+        time.setLocalizedDateFormatFromTemplate("HH:mm")
+        var items: [NSMenuItem] = pendingReminders.map { r in
+            BlockMenuItem("\(time.string(from: r.at))   \(r.text)", symbol: "xmark.circle") { prefs.reminders.removeAll { $0.id == r.id } }
+        }
+        if !items.isEmpty { items.append(.separator()) }
+        for (title, minutes) in [(tr("Em 10 minutos…"), 10), (tr("Em 30 minutos…"), 30), (tr("Em 1 hora…"), 60)] {
+            items.append(BlockMenuItem(title, symbol: "bell.badge") { addReminder(at: Date().addingTimeInterval(TimeInterval(minutes * 60))) })
+        }
+        items.append(BlockMenuItem(tr("Num horário…"), symbol: "clock") { addReminderAtTime() })
+        popMenu(items)
+    }
+
+    private func addReminder(at date: Date) {
+        guard let text = promptText(tr("Lembrar de quê?"), "") else { return }
+        prefs.reminders.append(DockReminder(text: text, at: date))
+        let f = DateFormatter()
+        f.setLocalizedDateFormatFromTemplate("HH:mm")
+        store.say(tr("Combinado: às %@ eu te lembro.", f.string(from: date)))
+    }
+
+    private func addReminderAtTime() {
+        guard let hhmm = promptText(tr("Que horas? (ex.: 15:30)"), ""), let date = Self.nextTime(hhmm) else { return }
+        addReminder(at: date)
+    }
+
+    /// "15:30" ou "9h" → a próxima vez que esse horário chega (hoje ou amanhã).
+    static func nextTime(_ text: String) -> Date? {
+        let parts = text.lowercased().replacingOccurrences(of: "h", with: ":").split(separator: ":").map { Int($0.trimmingCharacters(in: .whitespaces)) }
+        guard let h = parts.first ?? nil, (0...23).contains(h) else { return nil }
+        let m = (parts.count > 1 ? parts[1] : 0) ?? 0
+        guard (0...59).contains(m) else { return nil }
+        let cal = Calendar.current
+        guard let today = cal.date(bySettingHour: h, minute: m, second: 0, of: Date()) else { return nil }
+        return today > Date() ? today : cal.date(byAdding: .day, value: 1, to: today)
+    }
+
+    private func tasksMenu() {
+        var items: [NSMenuItem] = prefs.tasks.map { t in
+            let item = BlockMenuItem(t.text, symbol: t.done ? "checkmark.circle.fill" : "circle") {
+                if let i = prefs.tasks.firstIndex(where: { $0.id == t.id }) { prefs.tasks[i].done.toggle() }
+            }
+            return item
+        }
+        if !items.isEmpty { items.append(.separator()) }
+        items.append(BlockMenuItem(tr("Nova tarefa…"), symbol: "plus") {
+            if let text = promptText(tr("Nova tarefa"), "") { prefs.tasks.append(DockTask(text: text)) }
+        })
+        if prefs.tasks.contains(where: \.done) {
+            items.append(BlockMenuItem(tr("Tirar as feitas"), symbol: "trash") { prefs.tasks.removeAll(where: \.done) })
+        }
+        popMenu(items)
+    }
+
+    private func editNote() {
+        if let text = promptText(tr("Nota"), prefs.note, multiline: true) { prefs.note = text }
+    }
+
+    private func githubMenu() {
+        if let problem = feeds.githubProblem {
+            popMenu([BlockMenuItem(problem, enabled: false) {}, BlockMenuItem(tr("Tentar de novo"), symbol: "arrow.clockwise") { feeds.loadGithub() }])
+            return
+        }
+        var items: [NSMenuItem] = []
+        let review = feeds.prs.filter(\.review), mine = feeds.prs.filter { !$0.review }
+        for (title, list) in [(tr("Esperando sua revisão"), review), (tr("Seus PRs abertos"), mine)] where !list.isEmpty {
+            if !items.isEmpty { items.append(.separator()) }
+            items.append(BlockMenuItem(title, enabled: false) {})
+            for pr in list.prefix(8) { items.append(BlockMenuItem("\(pr.repo)  ·  \(pr.title)") { NSWorkspace.shared.open(pr.url) }) }
+        }
+        if items.isEmpty { items.append(BlockMenuItem(tr("Nenhum PR aberto"), enabled: false) {}) }
+        items.append(.separator())
+        items.append(BlockMenuItem(tr("Atualizar"), symbol: "arrow.clockwise") { feeds.loadGithub() })
+        popMenu(items)
+    }
+
+    /// Pega uma cor da tela com o conta-gotas do próprio macOS e copia em hex.
+    private func pickColor() {
+        NSColorSampler().show { color in
+            guard let c = color?.usingColorSpace(.sRGB) else { return }
+            let hex = String(format: "#%02X%02X%02X", Int((c.redComponent * 255).rounded()), Int((c.greenComponent * 255).rounded()), Int((c.blueComponent * 255).rounded()))
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(hex, forType: .string)
+            Task { @MainActor in
+                prefs.colors = Array(([hex] + prefs.colors.filter { $0 != hex }).prefix(8))
+                store.say(tr("Copiei %@.", hex))
+            }
+        }
+    }
+
     private func help(_ w: DockWidget) -> String {
         switch w {
         case .claude:
@@ -866,6 +1131,15 @@ struct DockWidgetsRow: View {
         case .agua: return "\(tr("Água")): \(prefs.water)/\(prefs.waterGoal) · " + tr("clique a cada copo")
         case .downloads: return feeds.newDownloads > 0 ? tr("Downloads: %@ novos", "\(feeds.newDownloads)") : tr("Downloads")
         case .lixeira: return feeds.trashFull == true ? tr("Lixeira com itens") : tr("Lixeira")
+        case .lembretes:
+            guard let next = pendingReminders.first else { return tr("Lembretes: clique para criar") }
+            let f = DateFormatter()
+            f.setLocalizedDateFormatFromTemplate("HH:mm")
+            return "\(f.string(from: next.at)) · \(next.text)"
+        case .tarefas: return tr("Tarefas: %@ por fazer", "\(prefs.tasks.filter { !$0.done }.count)")
+        case .nota: return prefs.note.isEmpty ? tr("Nota: clique para escrever") : String(prefs.note.prefix(80))
+        case .github: return feeds.githubProblem ?? tr("GitHub: %@ PRs", "\(feeds.prs.count)")
+        case .contagotas: return prefs.colors.first.map { tr("Conta-gotas · última: %@", $0) } ?? tr("Conta-gotas: pega uma cor da tela")
         default: return w.title
         }
     }
@@ -879,6 +1153,31 @@ struct DockWidgetsRow: View {
                     if t == prefs.theme { Label(t.title, systemImage: "checkmark") } else { Text(t.title) }
                 }
             }
+        }
+        if store.envs.count > 1 {
+            Menu(tr("Tema de %@", store.current.title)) {
+                Button { store.setStationTheme(nil) } label: {
+                    if store.current.theme == nil { Label(tr("O mesmo da Dock"), systemImage: "checkmark") } else { Text(tr("O mesmo da Dock")) }
+                }
+                Divider()
+                ForEach(DockTheme.allCases) { t in
+                    Button { store.setStationTheme(t) } label: {
+                        if store.current.theme == t.rawValue { Label(t.title, systemImage: "checkmark") } else { Text(t.title) }
+                    }
+                }
+            }
+        }
+        Menu(tr("Pacote de ícones")) {
+            Button { setPack(nil) } label: {
+                if prefs.iconPack == nil { Label(tr("Nenhum"), systemImage: "checkmark") } else { Text(tr("Nenhum")) }
+            }
+            ForEach(DockIconPacks.list(), id: \.self) { name in
+                Button { setPack(name) } label: {
+                    if prefs.iconPack == name { Label(name, systemImage: "checkmark") } else { Text(name) }
+                }
+            }
+            Divider()
+            Button(tr("Abrir a pasta dos pacotes")) { DockIconPacks.openFolder() }
         }
         Menu(tr("Widgets")) {
             ForEach(DockWidget.allCases) { w in
@@ -895,6 +1194,12 @@ struct DockWidgetsRow: View {
         }
     }
 
+    private func setPack(_ name: String?) {
+        prefs.iconPack = name
+        DockIconPacks.shared.select(name)
+        store.reloadIcons()
+    }
+
     private func emptyTrash() {
         NSApp.activate(ignoringOtherApps: true)
         let alert = NSAlert()
@@ -906,4 +1211,84 @@ struct DockWidgetsRow: View {
         NSAppleScript(source: "tell application \"Finder\" to empty trash")?.executeAndReturnError(nil)
         feeds.loadTrash()
     }
+}
+
+// MARK: Pacotes de ícones
+
+/// Uma pasta por pacote em Application Support/Oficina/icones, com uma imagem
+/// por app (PNG, JPG, ICNS, PDF ou SVG) e o nome do app como nome do arquivo.
+@MainActor
+final class DockIconPacks {
+    static let shared = DockIconPacks()
+    static let dir = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Library/Application Support/Oficina/icones")
+    private var files: [String: URL] = [:]
+
+    static func key(_ name: String) -> String {
+        String(name.lowercased().unicodeScalars.filter { CharacterSet.alphanumerics.contains($0) }.map(Character.init))
+    }
+
+    static func list() -> [String] {
+        let items = (try? FileManager.default.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles])) ?? []
+        return items.filter { (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true }.map(\.lastPathComponent).sorted()
+    }
+
+    static func openFolder() {
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        NSWorkspace.shared.open(dir)
+    }
+
+    func select(_ name: String?) {
+        files = [:]
+        guard let name, !name.contains("/"), !name.hasPrefix(".") else { return }
+        let folder = Self.dir.appendingPathComponent(name)
+        let ok: Set<String> = ["png", "jpg", "jpeg", "icns", "pdf", "svg", "tiff", "heic"]
+        for url in ((try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])) ?? []).prefix(800)
+        where ok.contains(url.pathExtension.lowercased()) {
+            files[Self.key(url.deletingPathExtension().lastPathComponent)] = url
+        }
+    }
+
+    /// Pelo nome do app ou pelo fim do identificador (com.spotify.client → client).
+    func icon(id: String, name: String) -> NSImage? {
+        guard !files.isEmpty else { return nil }
+        let keys = [Self.key(name), Self.key(id), Self.key(String(id.split(separator: ".").last ?? ""))]
+        for k in keys where !k.isEmpty {
+            if let url = files[k], let image = NSImage(contentsOf: url) { return image }
+        }
+        return nil
+    }
+}
+
+/// Pergunta um texto numa janelinha (uma linha, ou várias para a nota).
+@MainActor
+func promptText(_ title: String, _ initial: String, multiline: Bool = false) -> String? {
+    NSApp.activate(ignoringOtherApps: true)
+    let alert = NSAlert()
+    alert.messageText = title
+    alert.addButton(withTitle: tr("Salvar"))
+    alert.addButton(withTitle: tr("Cancelar"))
+    let read: () -> String
+    if multiline {
+        let scroll = NSScrollView(frame: NSRect(x: 0, y: 0, width: 320, height: 160))
+        scroll.hasVerticalScroller = true
+        scroll.borderType = .bezelBorder
+        let text = NSTextView(frame: scroll.bounds)
+        text.string = initial
+        text.font = .systemFont(ofSize: 13)
+        text.isRichText = false
+        text.autoresizingMask = [.width]
+        scroll.documentView = text
+        alert.accessoryView = scroll
+        alert.window.initialFirstResponder = text
+        read = { text.string }
+    } else {
+        let field = NSTextField(string: initial)
+        field.frame = NSRect(x: 0, y: 0, width: 280, height: 24)
+        alert.accessoryView = field
+        alert.window.initialFirstResponder = field
+        read = { field.stringValue }
+    }
+    guard alert.runModal() == .alertFirstButtonReturn else { return nil }
+    let value = read().trimmingCharacters(in: .whitespacesAndNewlines)
+    return multiline ? String(value.prefix(4000)) : (value.isEmpty ? nil : String(value.prefix(200)))
 }

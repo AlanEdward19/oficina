@@ -52,6 +52,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         let dockStore = DockStore(home: home)
         dockStore.openChat = { [weak self] in self?.openChat() }
         dockStore.say = { [weak self] text in self?.pet.say(text, force: true) }
+        dockStore.openClipboard = { [weak self] in self?.openClipboard() }
         dock = DockController(store: dockStore) { [weak self] title, initial, done in self?.askName(title, initial, done) }
         wirePetToDock()
         notch = NotchController()
