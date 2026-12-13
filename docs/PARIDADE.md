@@ -238,3 +238,4 @@ Feita em SwiftUI (`Dock.swift` e `DockWidgets.swift`), sem página web, para gas
 - A Dock é a casa de uma assistente: a Faísca mora no fim da barra, dorme, muda de humor e chama você quando tem uma iniciativa.
 - Uma Faísca só em todos os computadores (Mac, Windows, Linux) e na caixa de som.
 - Código aberto (MIT), sem licença, sem conta e sem telemetria.
+- Build nova a cada push na `main`, para macOS, Windows e Linux, e o app avisa com **Atualizar** quando sai uma (uma consulta à API pública do GitHub a cada 6 horas, sem dado de quem usa). O PrimoDock não tem versão para Linux.
