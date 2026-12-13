@@ -122,6 +122,53 @@ final class Tools: ObservableObject {
     private var assertion: IOPMAssertionID = 0
     private var awakeTimer: Timer?
 
+    /// Quando parar sozinho: "" (só pelo tempo), "tomada" ou "app:<identificador>".
+    @Published var awakeRule = UserDefaults.standard.string(forKey: "awakeRule") ?? "" {
+        didSet {
+            defaults.set(awakeRule, forKey: "awakeRule")
+            watchAwakeRule()
+        }
+    }
+    private var ruleTimer: Timer?
+    private var ruleObserver: NSObjectProtocol?
+
+    static func onPower() -> Bool {
+        guard let blob = IOPSCopyPowerSourcesInfo()?.takeRetainedValue(),
+              let type = IOPSGetProvidingPowerSourceType(blob)?.takeUnretainedValue() else { return true }
+        return (type as String) == kIOPMACPowerKey
+    }
+
+    /// Confere a condição só enquanto a Mac está sendo mantida acordada.
+    private func watchAwakeRule() {
+        ruleTimer?.invalidate()
+        ruleTimer = nil
+        if let o = ruleObserver { NSWorkspace.shared.notificationCenter.removeObserver(o) }
+        ruleObserver = nil
+        guard awake else { return }
+        if awakeRule == "tomada" {
+            guard Self.onPower() else { return endAwake("Saiu da tomada, deixei a Mac dormir") }
+            let t = Timer(timeInterval: 30, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated { if !Tools.onPower() { self?.endAwake("Saiu da tomada, deixei a Mac dormir") } }
+            }
+            t.tolerance = 10
+            RunLoop.main.add(t, forMode: .common)
+            ruleTimer = t
+        } else if awakeRule.hasPrefix("app:") {
+            let id = String(awakeRule.dropFirst(4))
+            guard NSWorkspace.shared.runningApplications.contains(where: { $0.bundleIdentifier == id }) else { return endAwake("O app já fechou, deixei a Mac dormir") }
+            ruleObserver = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didTerminateApplicationNotification, object: nil, queue: .main) { [weak self] note in
+                let app = note.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication
+                guard app?.bundleIdentifier == id else { return }
+                MainActor.assumeIsolated { self?.endAwake("O app fechou, deixei a Mac dormir") }
+            }
+        }
+    }
+
+    private func endAwake(_ why: String) {
+        stopAwake()
+        show(why)
+    }
+
     func keepAwake(minutes: Int?) {
         stopAwake()
         guard IOPMAssertionCreateWithName(kIOPMAssertionTypePreventUserIdleSystemSleep as CFString, IOPMAssertionLevel(kIOPMAssertionLevelOn), "Oficina: manter acordado" as CFString, &assertion) == kIOReturnSuccess else { return }
@@ -130,6 +177,7 @@ final class Tools: ObservableObject {
             awakeUntil = Date().addingTimeInterval(Double(minutes) * 60)
             awakeTimer = Timer.scheduledTimer(withTimeInterval: Double(minutes) * 60, repeats: false) { [weak self] _ in MainActor.assumeIsolated { self?.stopAwake() } }
         }
+        watchAwakeRule()
     }
 
     func stopAwake() {
@@ -138,6 +186,7 @@ final class Tools: ObservableObject {
         awakeUntil = nil
         if awake { IOPMAssertionRelease(assertion) }
         awake = false
+        watchAwakeRule()
     }
 
     // MARK: Área de transferência
@@ -940,6 +989,36 @@ struct MenuBarPanel: View {
         )
     }
 
+    private var awakeRuleTitle: String {
+        if tools.awakeRule == "tomada" { return loc("Só na Tomada") }
+        if tools.awakeRule.hasPrefix("app:") {
+            let id = String(tools.awakeRule.dropFirst(4))
+            let name = NSWorkspace.shared.runningApplications.first { $0.bundleIdentifier == id }?.localizedName
+                ?? NSWorkspace.shared.urlForApplication(withBundleIdentifier: id)?.deletingPathExtension().lastPathComponent ?? id
+            return loc("Enquanto %@ Abrir", name)
+        }
+        return loc("Sem Condição")
+    }
+
+    /// Condição extra para parar sozinho, além do tempo.
+    private var awakeRuleMenu: some View {
+        Menu {
+            Button(loc("Sem Condição")) { tools.awakeRule = "" }
+            Button(loc("Só na Tomada")) { tools.awakeRule = "tomada" }
+            Menu(loc("Enquanto um App Estiver Aberto")) {
+                ForEach(NSWorkspace.shared.runningApplications.filter { $0.activationPolicy == .regular && $0.bundleIdentifier != nil && $0.bundleIdentifier != Bundle.main.bundleIdentifier }, id: \.processIdentifier) { a in
+                    Button(a.localizedName ?? "App") { tools.awakeRule = "app:" + (a.bundleIdentifier ?? "") }
+                }
+            }
+        } label: {
+            Text(awakeRuleTitle).font(.system(size: 12)).foregroundStyle(tools.awakeRule.isEmpty ? Bench.faint : tint).lineLimit(1)
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help(loc("Para de manter acordado quando a condição deixar de valer"))
+    }
+
     private func switchRow(_ title: String, note: String? = nil, _ on: Binding<Bool>) -> some View {
         Toggle(isOn: on) {
             HStack(spacing: 6) {
@@ -960,7 +1039,11 @@ struct MenuBarPanel: View {
                 switchRow("Clique na Dock Oculta o App", $dockClickHide)
             }
             VStack(alignment: .leading, spacing: 6) {
-                Text(loc("Manter Acordado")).font(.system(size: 13))
+                HStack {
+                    Text(loc("Manter Acordado")).font(.system(size: 13))
+                    Spacer()
+                    awakeRuleMenu
+                }
                 WordPicker(options: [("0", "Desligado"), ("30", "30 min"), ("60", "1 h"), ("180", "3 h"), ("-1", "Sempre")], selection: awakeChoice, tint: tint)
             }
             Rectangle().fill(Bench.line).frame(height: 1)

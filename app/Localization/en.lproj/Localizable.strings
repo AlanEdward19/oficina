@@ -336,3 +336,11 @@
 "Nota %@" = "Note %@";
 "Apagar Nota" = "Delete Note";
 "Escreva o que quiser guardar aqui. Aceita Markdown." = "Write whatever you want to keep here. Markdown works.";
+"Saiu da tomada, deixei a Mac dormir" = "Unplugged, I let the Mac sleep";
+"O app já fechou, deixei a Mac dormir" = "The app already quit, I let the Mac sleep";
+"O app fechou, deixei a Mac dormir" = "The app quit, I let the Mac sleep";
+"Só na Tomada" = "Only When Plugged In";
+"Enquanto %@ Abrir" = "While %@ Is Open";
+"Sem Condição" = "No Condition";
+"Enquanto um App Estiver Aberto" = "While an App Is Open";
+"Para de manter acordado quando a condição deixar de valer" = "Stops keeping awake when the condition no longer holds";

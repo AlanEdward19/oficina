@@ -106,7 +106,7 @@ clean.oprimo.dev em 09/11/2026; dock.oprimo.dev (Mac 0.15.1, Windows 0.9.0-beta)
 ### Energia e tela
 | Recurso | Estado |
 |---|---|
-| Manter acordado | 🟡 por tempo. Falta tampa fechada e condições |
+| Manter acordado | 🟡 por tempo, para sozinho ao sair da tomada ou quando um app fecha. Falta tampa fechada |
 | Telas e brilho | ⬜ |
 | Brilho extra | ⬜ |
 | Bluetooth ao dormir | ⬜ |
