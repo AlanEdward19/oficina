@@ -263,6 +263,8 @@ final class DockPrefs: ObservableObject {
     @Published var colors: [String] { didSet { defaults.set(colors, forKey: "dockColors") } }
     @Published var iconPack: String? { didSet { defaults.set(iconPack, forKey: "dockIconPack") } }
     @Published var seasonal: Bool { didSet { defaults.set(seasonal, forKey: "dockSeasonal") } }
+    /// A estação troca sozinha com o Foco do macOS (pede Acesso Total ao Disco).
+    @Published var followFocus: Bool { didSet { defaults.set(followFocus, forKey: "dockFollowFocus") } }
     /// Miniaturas das janelas ao parar o mouse num app aberto (pede Gravação de Tela).
     @Published var previews: Bool { didSet { defaults.set(previews, forKey: "dockPreviews") } }
     /// Widgets empilhados num lugar só (a roda do mouse troca o da vez).
@@ -293,6 +295,7 @@ final class DockPrefs: ObservableObject {
         colors = defaults.stringArray(forKey: "dockColors") ?? []
         iconPack = defaults.string(forKey: "dockIconPack")
         seasonal = defaults.bool(forKey: "dockSeasonal")
+        followFocus = defaults.bool(forKey: "dockFollowFocus")
         previews = defaults.bool(forKey: "dockPreviews")
         stacks = ((defaults.array(forKey: "dockStacks") as? [[String]]) ?? []).map { $0.compactMap(DockWidget.init(rawValue:)) }.filter { $0.count > 1 }
         timerEnd = (defaults.object(forKey: "dockTimerEnd") as? Date).flatMap { $0 > Date() ? $0 : nil }
@@ -1430,6 +1433,9 @@ struct DockWidgetsRow: View {
             }
         }
         if store.envs.count > 1 {
+            Button { prefs.followFocus.toggle() } label: {
+                if prefs.followFocus { Label(tr("Estação segue o Foco do macOS"), systemImage: "checkmark") } else { Text(tr("Estação segue o Foco do macOS")) }
+            }
             Menu(tr("Tema de %@", store.current.title)) {
                 Button { store.setStationTheme(nil) } label: {
                     if store.current.theme == nil { Label(tr("O mesmo da Dock"), systemImage: "checkmark") } else { Text(tr("O mesmo da Dock")) }

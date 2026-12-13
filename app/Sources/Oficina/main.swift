@@ -29,6 +29,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     private var listener: CallListener!
 
     func applicationDidFinishLaunching(_ note: Notification) {
+        if let i = CommandLine.arguments.firstIndex(of: "--testar-foco") {
+            DockFocusFollow.selfTest(Array(CommandLine.arguments.dropFirst(i + 1)))
+            exit(0)
+        }
         if CommandLine.arguments.contains("--testar-dock-sistema") {
             SystemDock.selfTest()
             exit(0)

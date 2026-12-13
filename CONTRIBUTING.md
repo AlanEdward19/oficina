@@ -33,7 +33,7 @@ CI runs the first three on every pull request. The end-to-end script uses a fake
 |---|---|
 | Outfits (new pieces) | Vocabulary in `core/src/mind/outfit.rs` (`HEADS`, `FACES`, `NECKS`, `PROPS`); drawing in `app/Sources/Oficina/Pet.swift` (`wear`) |
 | Houses (beds, blankets, decorations) | Vocabulary in `core/src/mind/decor.rs` (`BEDS`, `BLANKETS`, `EXTRAS`); drawing in `Pet.swift` (`setDecor`) |
-| Dock widgets and themes (Mac) | `app/Sources/Oficina/DockWidgets.swift`; widget stack and converter in `DockExtras.swift`; window preview in `DockPeek.swift`; theme decorations, snow and the newer widgets (timer, countdown, network, shelf, AirDrop, keyboard lock, fans) in `DockMore.swift`; the bar itself in `Dock.swift` |
+| Dock widgets and themes (Mac) | `app/Sources/Oficina/DockWidgets.swift`; widget stack and converter in `DockExtras.swift`; window preview in `DockPeek.swift`; theme decorations, snow and the newer widgets (timer, countdown, network, shelf, AirDrop, keyboard lock, fans) in `DockMore.swift`; stations that follow the macOS Focus in `DockFocus.swift`; the bar itself in `Dock.swift` |
 | Faísca's behaviour and mood | Network and mind in `core/src/mind/` (`net.rs`, `mod.rs`); animations in `Pet.swift` (`PetFigure`) |
 | Initiatives (what she suggests) | `core/src/mind/mod.rs`, function `best` |
 | Conversation, agents and routing | `core/src/engine.rs` and `core/src/route.rs` |

@@ -232,7 +232,7 @@ Feita em SwiftUI (`Dock.swift` e `DockWidgets.swift`), sem página web, para gas
 | Ventoinhas | ✅ rotações lidas do SMC, só leitura (Mac sem ventoinha mostra só o ícone) |
 | Neve no Natal | ✅ nevadas de 20 s a cada minuto e pouco nos temas de Natal; nada se mexe com "Reduzir movimento" |
 | Prévia das janelas | ✅ opcional (botão direito › Prévia das janelas): miniaturas das janelas do app sob o mouse, clique traz a janela; pede Gravação de Tela e não guarda nada |
-| Estação que segue o Foco do macOS | ⬜ o macOS só conta o Foco a apps com Filtros de Foco, que pedem o app montado no Xcode; a Oficina é montada sem ele |
+| Estação que segue o Foco do macOS | ✅ opcional (botão direito › Estação segue o Foco do macOS): com um Foco ligado, a Dock vai para a estação de mesmo nome (os Focos Trabalho e Pessoal do sistema vão para Trabalho e Pessoal) e volta quando ele acaba. Sem Filtros de Foco (que pedem o app montado no Xcode), a Oficina lê os arquivos do próprio Foco a cada 15 s, o que pede Acesso Total ao Disco; nada é guardado nem enviado |
 
 ### O que só a Oficina tem
 - A Dock é a casa de uma assistente: a Faísca mora no fim da barra, dorme, muda de humor e chama você quando tem uma iniciativa.
