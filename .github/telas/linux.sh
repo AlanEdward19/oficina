@@ -53,4 +53,12 @@ PY
 yes > /dev/null & c1=$!; yes > /dev/null & c2=$!
 run mascote 30 60
 kill $c1 $c2
+# Tema Juízo Final: as faíscas sobem uns segundos a cada 90 s; a medida pega uma subida.
+python3 - "$HOME/.local/share/oficina/dock.json" <<'PY'
+import json, sys
+p = sys.argv[1]; d = json.load(open(p))
+d["look"] = dict(d.get("look") or {}, widgets=["relogio", "clima", "downloads", "lixeira"], theme="juizo-final", pet=None)
+json.dump(d, open(p, "w"))
+PY
+run juizo-final 30 95
 kill $xvfb

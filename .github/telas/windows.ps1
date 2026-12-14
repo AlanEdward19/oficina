@@ -223,3 +223,21 @@ Usage "com o mascote passeando (processador ocupado por outro programa)" 60
 Stop-Job $load -ErrorAction SilentlyContinue; Remove-Job $load -Force -ErrorAction SilentlyContinue
 Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
 Get-Process -Name oficinad, msedgewebview2 -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+
+# ---- Tema Juízo Final: as faíscas sobem uns segundos a cada 90 s ----
+if (Test-Path $cfg) {
+  $d = Get-Content -Raw $cfg | ConvertFrom-Json
+  $d.look | Add-Member -Force widgets @("iniciar", "relogio", "clima", "downloads", "lixeira")
+  $d.look | Add-Member -Force theme "juizo-final"
+  $d.look.PSObject.Properties.Remove('pet')
+  $d | ConvertTo-Json -Depth 30 | Set-Content -Encoding UTF8 $cfg
+}
+$p = Start-Process -FilePath "$App/Oficina.exe" -WorkingDirectory $App -PassThru `
+  -RedirectStandardError "$Out/oficina-erros-5.txt" -RedirectStandardOutput "$Out/oficina-saida-5.txt"
+Start-Sleep -Seconds 20
+[W]::SetCursorPos([int]($screen.Width / 2), 200) | Out-Null
+Start-Sleep -Seconds 2
+Shot "12-juizo-final"
+Usage "tema Juízo Final (pega uma subida das faíscas)" 95
+Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+Get-Process -Name oficinad, msedgewebview2 -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
