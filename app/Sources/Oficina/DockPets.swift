@@ -73,6 +73,8 @@ func petColor(_ s: String, coat: [String]) -> Color {
     @Published private(set) var saying: String?
     /// À toa: boceja, estica, lambe ou kata (quem tem espada), uns 2 s de cada vez.
     @Published private(set) var idle: String?
+    /// Quanto o bicho sobe para ficar na beirada da tela enquanto a Dock está escondida.
+    @Published private(set) var lift: CGFloat = 0
     private(set) var idleStart = Date()
     private var nextIdle = Date().addingTimeInterval(8)
     private var nextSay = Date()
@@ -153,6 +155,13 @@ func petColor(_ s: String, coat: [String]) -> Color {
         }
     }
 
+    /// A Dock escondeu (ou voltou): sobe junto, na mesma curva, o tanto que ela desceu.
+    func dock(lift new: CGFloat, duration: Double, showing: Bool) {
+        guard new != lift else { return }
+        let curve: Animation = showing ? .timingCurve(0.16, 0.9, 0.3, 1, duration: duration) : .timingCurve(0.5, 0, 0.8, 0.4, duration: duration)
+        if duration > 0 { withAnimation(curve) { lift = new } } else { lift = new }
+    }
+
     /// Um carinho: pulinho e coração.
     func pet() {
         withAnimation(.easeOut(duration: 0.18)) { hop = true; love = true }
@@ -223,7 +232,7 @@ struct DockPetView: View {
                     Button(tr("Colocar comida")) { model.feed() }
                     Button(tr("Guardar o mascote")) { hide() }
                 }
-                .offset(x: model.x + 6, y: -ph + 3 + (model.hop ? -10 : 0) + (species.id == "fantasma" && model.mode != .dorme ? -ph * 0.14 : 0))
+                .offset(x: model.x + 6, y: -ph + 3 - model.lift + (model.hop ? -10 : 0) + (species.id == "fantasma" && model.mode != .dorme ? -ph * 0.14 : 0))
             }
             .onAppear { model.update(load: load, width: g.size.width, pet: pw, near: near, kind: species.id, reduce: reduce) }
             .onChange(of: load) { model.update(load: load, width: g.size.width, pet: pw, near: near, kind: species.id, reduce: reduce) }

@@ -293,6 +293,8 @@ final class DockPrefs: ObservableObject {
     @Published var petNear: Bool { didSet { defaults.set(petNear, forKey: "dockPetNear") } }
     /// Mostra a medida (processador ou memória) em cima do bicho.
     @Published var petReading: Bool { didSet { defaults.set(petReading, forKey: "dockPetReading") } }
+    /// Com a Dock escondida, o mascote continua na beirada da tela.
+    @Published var petStays: Bool { didSet { defaults.set(petStays, forKey: "dockPetStays") } }
     @Published var petMemory: Bool { didSet { defaults.set(petMemory, forKey: "dockPetMemory") } }
     /// Widgets empilhados num lugar só (a roda do mouse troca o da vez).
     @Published var stacks: [[DockWidget]] { didSet { defaults.set(stacks.map { $0.map(\.rawValue) }, forKey: "dockStacks") } }
@@ -336,6 +338,7 @@ final class DockPrefs: ObservableObject {
         petSize = defaults.object(forKey: "dockPetSize") as? Double ?? (defaults.bool(forKey: "dockPetBig") ? 1.35 : 1)
         petNear = defaults.bool(forKey: "dockPetNear")
         petReading = defaults.bool(forKey: "dockPetReading")
+        petStays = defaults.object(forKey: "dockPetStays") as? Bool ?? true
         petMemory = defaults.bool(forKey: "dockPetMemory")
         stacks = ((defaults.array(forKey: "dockStacks") as? [[String]]) ?? []).map { $0.compactMap(DockWidget.init(rawValue:)) }.filter { $0.count > 1 }
         timerEnd = (defaults.object(forKey: "dockTimerEnd") as? Date).flatMap { $0 > Date() ? $0 : nil }
@@ -1724,6 +1727,7 @@ struct DockWidgetsRow: View {
                 Toggle(tr("Num cantinho"), isOn: $prefs.petNear)
                 Toggle(tr("Mostrar a medida"), isOn: $prefs.petReading)
                 Toggle(tr("Segue a memória"), isOn: $prefs.petMemory)
+                Toggle(tr("Fica na tela com a Dock escondida"), isOn: $prefs.petStays)
                 Button(tr("Colocar comida")) { DockPetModel.shared.feed() }
             }
         }

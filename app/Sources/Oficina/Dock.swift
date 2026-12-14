@@ -354,6 +354,7 @@ enum SystemDock {
         look.speed = min(max(modifier, 0), 5)
         // Só para testes: mantém a Dock à vista.
         if ProcessInfo.processInfo.environment["OFICINA_DOCK_FIXA"] != nil { look.autohide = false }
+        if ProcessInfo.processInfo.environment["OFICINA_DOCK_OCULTA"] != nil { look.autohide = true }
         return look
     }
 
@@ -1168,6 +1169,9 @@ final class DockController {
         }
         CATransaction.commit()
         onLayout(target, duration, curve)
+        // O mascote fica na beirada da tela: sobe o que a barra desceu, menos a altura dela.
+        let stays = store.look.edge == .bottom && store.prefs.pet != nil && store.prefs.petStays && !shown
+        DockPetModel.shared.dock(lift: stays ? dockHeadroom(store.look) + 8 : 0, duration: animated ? duration : 0, showing: shown)
 
         if store.look.autohide && !shown {
             let strip: NSRect

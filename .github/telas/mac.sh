@@ -73,6 +73,13 @@ sleep 6
 /tmp/mouse $((W / 2)) 200; sleep 1
 screencapture -x "$out/guerreiro.png"
 stop
+# A Dock se esconde e o mascote fica na beirada da tela.
+OFICINA_DOCK_OCULTA=1 "$app/Contents/MacOS/Oficina" >> "$out/oficina-saida.txt" 2>> "$out/oficina-erros.txt" &
+pid=$!
+sleep 14
+/tmp/mouse $((W / 2)) 200; sleep 4
+screencapture -x "$out/guerreiro-dock-escondida.png"
+stop
 kill $carga 2>/dev/null
 defaults delete $id dockPet; defaults delete $id dockPetCoat; defaults delete $id dockPetSize
 
