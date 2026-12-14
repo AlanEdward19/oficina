@@ -35,11 +35,6 @@ extension DockPrefs {
     }
 }
 
-/// Tokens curtinhos, como na Dock web: 850, 12k, 1,4M.
-func dockTokens(_ n: UInt64) -> String {
-    n >= 1_000_000 ? String(format: "%.1fM", Double(n) / 1_000_000).replacingOccurrences(of: ".", with: ",") : n >= 1000 ? "\((n + 500) / 1000)k" : "\(n)"
-}
-
 /// Cores do post-it: fundo e o texto.
 func dockNoteColors(_ id: String) -> (Color, Color) {
     switch id {
