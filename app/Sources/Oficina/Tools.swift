@@ -109,7 +109,7 @@ func toolsSelfTest() -> Bool {
         (dockTokens(2_340_000), "2,3 M"),
         (dockUSD(1.84), "$1,84"),
         // Onze bichos, três pelagens cada, todos dentro do quadro e com olhos e pernas.
-        ("\(dockPetTable.count) \(dockPetTable.allSatisfy { $0.coats.count == 3 && $0.coats.allSatisfy { $0.count == 3 } })", "11 true"),
+        ("\(dockPetTable.count) \(dockPetTable.allSatisfy { $0.coats.count == 3 && $0.coats.allSatisfy { $0.count == 3 } })", "13 true"),
         ("\(dockPetTable.allSatisfy { sp in sp.shapes.allSatisfy { $0.bounds.minX >= -2 && $0.bounds.maxX <= 32 && $0.bounds.minY >= 0 && $0.bounds.maxY <= 25 } && sp.shapes.contains { $0.tag == "eye" } && sp.shapes.contains { $0.tag == "1" } })", "true"),
     ]
     var ok = true

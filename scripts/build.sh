@@ -4,7 +4,13 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 
 (cd "$root/core" && cargo build --release --quiet)
-(cd "$root/app" && swift build -c release 2>&1 | tail -1)
+# Falhou: mostra os erros do compilador, não só a última linha.
+log="$(mktemp)"
+if ! (cd "$root/app" && swift build -c release > "$log" 2>&1); then
+  grep -A4 "error:" "$log" | head -120
+  exit 1
+fi
+tail -1 "$log"
 
 out="$root/build/Oficina.app/Contents"
 rm -rf "$root/build/Oficina.app"

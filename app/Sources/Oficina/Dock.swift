@@ -64,6 +64,8 @@ final class DockStore: ObservableObject {
         didSet { if look.tile != oldValue.tile || look.magnify != oldValue.magnify { icons.removeAll() } }
     }
     @Published var nudged: String?
+    /// Quantas vezes cada app foi aberto pela Dock: muda e o ícone pula (ou pulsa, ou treme).
+    @Published var launches: [String: Int] = [:]
     /// A casa da Faísca abre só quando ela está (ou está chegando) em casa.
     @Published var homeOpen = true
     var openChat: () -> Void = {}
@@ -201,7 +203,9 @@ final class DockStore: ObservableObject {
             front.hide()
             return
         }
-        NSRunningApplication.runningApplications(withBundleIdentifier: id).first?.unhide()
+        let running = NSRunningApplication.runningApplications(withBundleIdentifier: id)
+        running.first?.unhide()
+        if running.isEmpty { launches[id, default: 0] += 1 }
         let config = NSWorkspace.OpenConfiguration()
         config.activates = true
         NSWorkspace.shared.openApplication(at: url, configuration: config)
@@ -350,6 +354,7 @@ enum SystemDock {
         look.speed = min(max(modifier, 0), 5)
         // Só para testes: mantém a Dock à vista.
         if ProcessInfo.processInfo.environment["OFICINA_DOCK_FIXA"] != nil { look.autohide = false }
+        if ProcessInfo.processInfo.environment["OFICINA_DOCK_OCULTA"] != nil { look.autohide = true }
         return look
     }
 
@@ -607,12 +612,16 @@ struct DockView: View {
                 .rotationEffect(.degrees(wobble ? 8 : 0), anchor: .bottom)
                 .animation(.spring(response: 0.22, dampingFraction: 0.7), value: isHovered)
                 .animation(wobble ? .easeInOut(duration: 0.09).repeatCount(5, autoreverses: true) : .default, value: wobble)
+                .phaseAnimator([0, 1, 2, 3, 4], trigger: store.launches[app.id] ?? 0) { v, phase in
+                    v.offset(launchOffset(phase)).scaleEffect(launchScale(phase)).rotationEffect(.degrees(launchTurn(phase)), anchor: .bottom)
+                } animation: { _ in .easeInOut(duration: 0.13) }
         }
         .buttonStyle(.plain)
         .overlay(alignment: runningDotAlignment) {
-            Circle()
+            let line = prefs.indicator == "linha"
+            Capsule()
                 .fill(theme.ink.opacity(0.85))
-                .frame(width: 4, height: 4)
+                .frame(width: line && !vertical ? 14 : 4, height: line && vertical ? 14 : line ? 3 : 4)
                 .offset(runningDotOffset)
                 .opacity(app.running ? 1 : 0)
         }
@@ -631,6 +640,25 @@ struct DockView: View {
         }
         .accessibilityLabel(app.running ? "\(app.name), aberto" : app.name)
         .contextMenu { menu(for: app) }
+    }
+
+    /// Os quadros da animação ao abrir (o "pular" sobe para longe da borda).
+    private func launchOffset(_ phase: Int) -> CGSize {
+        guard prefs.launch == "pular" else { return .zero }
+        let h = [0, 0.5, 0, 0.12, 0][phase] * look.tile
+        switch look.edge {
+        case .bottom: return CGSize(width: 0, height: -h)
+        case .left: return CGSize(width: h, height: 0)
+        case .right: return CGSize(width: -h, height: 0)
+        }
+    }
+
+    private func launchScale(_ phase: Int) -> CGFloat {
+        prefs.launch == "pulsar" ? [1, 1.14, 1, 1.14, 1][phase] : 1
+    }
+
+    private func launchTurn(_ phase: Int) -> Double {
+        prefs.launch == "tremer" ? [0, -10, 9, -6, 0][phase] : 0
     }
 
     private var runningDotAlignment: Alignment {
@@ -920,8 +948,24 @@ final class DockController {
         let t = Timer(fire: end, interval: 0, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
-                self.store.prefs.focusEnd = nil
-                self.store.say(tr("Fim do foco! Que tal uma pausa de 5 minutos?"))
+                let prefs = self.store.prefs
+                prefs.focusEnd = nil
+                guard let done = prefs.pomodoro else {
+                    self.store.say(tr("Fim do foco! Que tal uma pausa de 5 minutos?"))
+                    return
+                }
+                // Pomodoro: foco → pausa (longa a cada 4) → foco…
+                if prefs.focusPause {
+                    prefs.focusPause = false
+                    prefs.focusMinutes = 25
+                    self.store.say(tr("A pausa acabou. Mais 25 minutos de foco!"))
+                } else {
+                    prefs.pomodoro = done + 1
+                    prefs.focusPause = true
+                    prefs.focusMinutes = (done + 1) % 4 == 0 ? 15 : 5
+                    self.store.say((done + 1) % 4 == 0 ? tr("Quatro focos! Pausa longa de 15 minutos.") : tr("Fim do foco! Pausa de 5 minutos."))
+                }
+                prefs.focusEnd = Date().addingTimeInterval(TimeInterval(prefs.focusMinutes * 60))
             }
         }
         t.tolerance = 2
@@ -1126,6 +1170,9 @@ final class DockController {
         }
         CATransaction.commit()
         onLayout(target, duration, curve)
+        // O mascote fica na beirada da tela: sobe o que a barra desceu, menos a altura dela.
+        let stays = store.look.edge == .bottom && store.prefs.pet != nil && store.prefs.petStays && !shown
+        DockPetModel.shared.dock(lift: stays ? dockHeadroom(store.look) + 8 : 0, duration: animated ? duration : 0, showing: shown)
 
         if store.look.autohide && !shown {
             let strip: NSRect

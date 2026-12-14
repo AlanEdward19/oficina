@@ -65,6 +65,24 @@ stop
 kill $carga 2>/dev/null
 defaults delete $id dockPet; defaults delete $id dockPetSize; defaults delete $id dockPetReading
 
+# Guerreiro com a espada de luz (vermelha), andando com o processador ocupado.
+defaults write $id dockPet -string guerreiro; defaults write $id dockPetCoat -int 1; defaults write $id dockPetSize -float 1.7
+yes > /dev/null & carga=$!
+start 18
+sleep 6
+/tmp/mouse $((W / 2)) 200; sleep 1
+screencapture -x "$out/guerreiro.png"
+stop
+# A Dock se esconde e o mascote fica na beirada da tela.
+OFICINA_DOCK_OCULTA=1 "$app/Contents/MacOS/Oficina" >> "$out/oficina-saida.txt" 2>> "$out/oficina-erros.txt" &
+pid=$!
+sleep 14
+/tmp/mouse $((W / 2)) 200; sleep 4
+screencapture -x "$out/guerreiro-dock-escondida.png"
+stop
+kill $carga 2>/dev/null
+defaults delete $id dockPet; defaults delete $id dockPetCoat; defaults delete $id dockPetSize
+
 # Neve que acumulou em cima da barra, com os dois bonecos de neve.
 defaults write $id dockTheme -string noite-de-neve
 defaults write $id dockSnowPile -array $(python3 -c 'import math; print(" ".join("%.1f" % max(0, min(13, 10.5 + math.sin(i * .7) * 2.2 + math.sin(i * 2.3) * 1.2)) for i in range(48)))')
@@ -92,6 +110,25 @@ pkill -x TextEdit; pkill -x Calculator
 defaults write com.apple.universalaccess reduceMotion -bool "$([ "$movimento" = 1 ] && echo true || echo false)" 2>/dev/null
 defaults delete $id dockScreenSnow; defaults delete $id dockSnowIntensity
 defaults write $id dockTheme -string doces
+
+# Estilos dos widgets (botão direito › Estilo), dois jeitos de cada.
+defaults write $id dockWidgets -array sistema rede clima agua agenda lembretes nota lixeira
+defaults write $id dockIndicator -string linha
+defaults write $id dockWidgetStyles -dict sistema barras rede grafico clima agora agua copo agenda data-proximo lembretes proximo nota rosa
+start 18
+/tmp/mouse $((W / 2)) 200; sleep 1
+screencapture -x "$out/estilos-a.png"
+stop
+defaults write $id dockWidgets -array claude sistema rede clima agua agenda lembretes nota lixeira
+defaults write $id dockWidgetStyles -dict claude tokens sistema numeros rede numeros clima previsao agua aquario agenda data-agenda lembretes contagem nota azul
+defaults write $id dockClaudeBudget -int 5000000
+start 18
+/tmp/mouse $((W / 2)) 200; sleep 1
+screencapture -x "$out/estilos-b.png"
+stop
+defaults delete $id dockWidgetStyles
+defaults delete $id dockClaudeBudget
+defaults delete $id dockIndicator
 
 # Música, conversor e uma pilha (Água + Foco, a roda do mouse troca).
 defaults write $id dockWidgets -array relogio midia agua foco conversor lixeira

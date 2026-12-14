@@ -84,6 +84,11 @@
   .bounce .face { animation: bounce .62s cubic-bezier(.3,.6,.4,1) 2; }
   @keyframes bounce { 0%, 100% { transform: translateY(0); } 40% { transform: translateY(calc(var(--s) * -.55)); } 70% { transform: translateY(0); } 82% { transform: translateY(calc(var(--s) * -.08)); } }
   .pulse .face { animation: pulse .5s ease-in-out 3; }
+  .it.gap { width: calc(var(--s) * .4); } .it.gap.big { width: var(--s); }
+  .it.gap .face { background: none !important; box-shadow: none !important; }
+  .vert .it.gap { height: calc(var(--s) * .4); width: var(--s); } .vert .it.gap.big { height: var(--s); }
+  .shake .face { animation: shake .42s ease-in-out 2; }
+  @keyframes shake { 0%, 100% { transform: rotate(0); } 20% { transform: rotate(-10deg); } 40% { transform: rotate(9deg); } 60% { transform: rotate(-6deg); } 80% { transform: rotate(4deg); } }
   @keyframes pulse { 50% { transform: scale(.82); opacity: .7; } }
   .poof { animation: poof .3s ease-in forwards; }
   @keyframes poof { to { transform: scale(.2) translateY(-30px); opacity: 0; } }
@@ -126,7 +131,41 @@
   .ring .lab small { display: block; font-weight: 600; font-size: calc(var(--s) * .115); color: var(--tile-faint); margin-top: 1px; text-transform: uppercase; letter-spacing: .04em; }
   .note .face { background: #ffe680; color: #3a3000; display: block; padding: 11% 12%; font-size: calc(var(--s) * .15); line-height: 1.22; text-align: left; overflow: hidden; word-break: break-word; font-weight: 500; }
   .note .face span.t { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
-  .note .face::after { content: ""; position: absolute; right: 0; bottom: 0; border: calc(var(--s) * .09) solid transparent; border-right-color: #e9c845; border-bottom-color: #e9c845; }
+  .note .face::after { content: ""; position: absolute; right: 0; bottom: 0; border: calc(var(--s) * .09) solid transparent; border-right-color: var(--fold, #e9c845); border-bottom-color: var(--fold, #e9c845); }
+  /* Estilos dos widgets (botão direito › Estilo). */
+  .batt .face { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4%; }
+  .batt .bt { width: 70%; height: auto; }
+  .batt.only .bt { width: 80%; }
+  .batt .lab, .glass .lab { font-weight: 700; font-size: calc(var(--s) * .19); line-height: 1; text-align: center; letter-spacing: -.02em; }
+  .batt .lab small { display: block; font-size: calc(var(--s) * .1); font-weight: 600; color: var(--tile-faint); text-transform: uppercase; letter-spacing: .04em; margin-top: 1px; }
+  .bars .face { display: flex; flex-direction: column; justify-content: center; gap: 10%; padding: 0 13%; }
+  .bars .br { display: flex; flex-direction: column; gap: 2px; }
+  .bars .br i { font-style: normal; display: flex; justify-content: space-between; font-size: calc(var(--s) * .12); font-weight: 700; letter-spacing: .02em; }
+  .bars .br i em { font-style: normal; color: var(--tile-faint); }
+  .bars .br b { display: block; height: calc(var(--s) * .09); border-radius: 99px; background: color-mix(in srgb, currentColor 14%, transparent); overflow: hidden; }
+  .bars .br u { display: block; height: 100%; border-radius: inherit; }
+  .netw.graph .face { flex-direction: row; align-items: center; gap: 6%; padding: 0 8%; }
+  .netw.graph .nums { display: flex; flex-direction: column; gap: 2px; flex: 0 0 46%; }
+  .netw.graph .ch { flex: 1; height: 62%; min-width: 0; }
+  .wx1 .face { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2%; }
+  .wx1 .face svg { width: 56%; height: auto; }
+  .wx1 .big { font-weight: 700; font-size: calc(var(--s) * .22); line-height: 1; }
+  .wx5 .face { display: flex; justify-content: space-around; align-items: center; padding: 0 4%; }
+  .wx5 .d { display: flex; flex-direction: column; align-items: center; gap: 1px; line-height: 1; }
+  .wx5 .d svg { width: calc(var(--s) * .32); height: auto; }
+  .wx5 .d i { font-style: normal; font-size: calc(var(--s) * .1); font-weight: 700; color: var(--tile-faint); text-transform: uppercase; }
+  .wx5 .d b { font-size: calc(var(--s) * .14); font-weight: 700; }
+  .glass .face { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 6% 0 4%; }
+  .glass .face svg { width: 74%; height: auto; flex: 1; min-height: 0; }
+  .glass .lab { font-size: calc(var(--s) * .14); margin-top: 1px; }
+  .ev .face { display: flex; align-items: center; gap: 7%; padding: 0 9%; text-align: left; }
+  .ev .dt { flex: 0 0 auto; width: calc(var(--s) * .62); height: calc(var(--s) * .7); border-radius: 18%; overflow: hidden; display: flex; flex-direction: column; background: #fff; color: #111; box-shadow: 0 0 0 .5px rgba(0,0,0,.18); }
+  .ev .dt i { font-style: normal; background: var(--tint); color: #fff; font-size: calc(var(--s) * .11); font-weight: 700; text-align: center; padding: 1px 0; }
+  .ev .dt b { flex: 1; display: grid; place-items: center; font-size: calc(var(--s) * .3); font-weight: 500; }
+  .ev .tx { min-width: 0; flex: 1; display: flex; flex-direction: column; gap: 1px; line-height: 1.15; }
+  .ev .tx em { font-style: normal; font-size: calc(var(--s) * .11); font-weight: 700; color: var(--tint); text-transform: uppercase; letter-spacing: .03em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ev .tx span { font-size: calc(var(--s) * .14); font-weight: 650; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; word-break: break-word; }
+  .ev .tx small { font-size: calc(var(--s) * .12); opacity: .75; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .stack .face, .trash .face { background: none; box-shadow: none; overflow: visible; }
   .stack svg, .trash svg { width: 92%; height: 92%; filter: drop-shadow(0 1px 2px rgba(0,0,0,.3)); }
 
@@ -262,7 +301,20 @@
   #pet.talk .say { opacity: 1; }
   #pet .fire { opacity: 0; transition: opacity .2s; }
   #pet.fire .fire { opacity: 1; }
-  #pet.k-fantasma svg, #pet.k-fantasma.dorme svg { transform: translateY(-14%) scaleX(var(--dir, 1)); }
+  #pet.k-fantasma svg { transform: translateY(-14%) scaleX(var(--dir, 1)); }
+  #pet .pot { opacity: 0; transition: opacity .4s; } #pet.dorme .pot { opacity: 1; } #pet.k-fantasma.dorme svg { transform: translateY(2%) scaleX(var(--dir, 1)); }
+  /* À toa: uma vez só, uns 2 s, e volta. A espada de luz se apaga quando ele dorme. */
+  #pet .saber { transform-box: view-box; transform-origin: 21px 13px; transition: opacity .3s; } #pet.dorme .saber { opacity: 0; }
+  @keyframes petYawn { 30%, 70% { transform: scaleX(var(--dir, 1)) scaleY(1.09); } }
+  @keyframes petStretch { 35%, 65% { transform: scaleX(calc(var(--dir, 1) * 1.14)) scaleY(.86) rotate(4deg); } }
+  @keyframes petGroom { 25%, 75% { transform: scaleX(var(--dir, 1)) rotate(9deg) translateY(1px); } 50% { transform: scaleX(var(--dir, 1)) rotate(4deg); } }
+  @keyframes petKata { 20% { transform: rotate(-70deg); } 45% { transform: rotate(100deg); } 70% { transform: rotate(-40deg); } 85% { transform: rotate(15deg); } }
+  #pet.boceja svg { transform-origin: 50% 100%; animation: petYawn 1.8s ease-in-out 1; }
+  #pet.estica svg { transform-origin: 50% 100%; animation: petStretch 1.8s ease-in-out 1; }
+  #pet.lambe svg { transform-origin: calc(50% + var(--dir, 1) * 22%) 80%; animation: petGroom .5s ease-in-out 4; }
+  #pet.boceja .eye, #pet.lambe .eye { transform: scaleY(.15); }
+  #pet.kata .saber { animation: petKata 1.6s ease-in-out 1; }
+  #pet.lnx.boceja svg, #pet.lnx.estica svg, #pet.lnx.lambe svg, #pet.lnx.kata .saber { animation-timing-function: steps(3); }
   #bowl { position: absolute; bottom: calc(100% - 3px); width: 16px; height: 9px; z-index: 1; pointer-events: none; }
   .vert #pet, .top #pet, .vert #bowl, .top #bowl { display: none; }
   .petpick { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin: 6px 0; }
@@ -506,6 +558,7 @@ const WIDGETS = [
   ["agenda", "Agenda", ""], ["temporizador", "Temporizador", ""], ["contagem", "Contagem regressiva", ""], ["rede", "Rede", ""],
   ["captura", "Captura de tela", ""], ["favoritos", "Favoritos", ""], ["colecao", "Coleção de apps", ""],
   ["codex", "Uso do Codex", ""], ["opencode", "Uso do OpenCode", ""], ["cronometro", "Cronômetro", ""], ["mundial", "Relógio mundial", "largo"], ["progresso", "Progresso do tempo", ""], ["layout", "Layout do teclado", ""], ["contribuicoes", "Contribuições no GitHub", "largo"],
+  ["espaco", "Espaço pequeno", ""], ["espaco-grande", "Espaço grande", ""],
   ["downloads", "Downloads", ""], ["lixeira", "Lixeira", ""],
 ];
 const ENV_COLORS = ["#0a84ff", "#ff375f", "#ff9f0a", "#30d158", "#bf5af2", "#8e8e93"];
@@ -600,6 +653,40 @@ const WD = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
 const MONTHS = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
 const MO = ["JAN", "FEV", "MAR", "ABR", "MAI", "JUN", "JUL", "AGO", "SET", "OUT", "NOV", "DEZ"];
 
+/// Estilos de cada widget, como no PrimoDock: botão direito › Estilo troca.
+const STYLES = {
+  bateria: [["anel", "Anel de porcentagem"], ["estado", "Estado"], ["icone", "Só o ícone"]],
+  sistema: [["aneis", "Anéis"], ["barras", "Barras"], ["numeros", "Números"]],
+  rede: [["numeros", "Só os números"], ["grafico", "Com gráfico"]],
+  clima: [["condicoes", "Condições"], ["agora", "Agora"], ["previsao", "Previsão de 5 dias"]],
+  agua: [["anel", "Anel"], ["copo", "Copo"], ["aquario", "Aquário"]],
+  agenda: [["icone", "Ícone"], ["proximo", "Próximo evento"], ["data-proximo", "Data + próximo evento"], ["data-agenda", "Data + agenda"]],
+  lembretes: [["sino", "Sino"], ["proximo", "Próximo lembrete"], ["contagem", "Contagem"]],
+  claude: [["limites", "Limites do plano"], ["tokens", "Tokens do dia"]],
+  nota: [["amarelo", "Amarela"], ["rosa", "Rosa"], ["azul", "Azul"], ["verde", "Verde"], ["roxo", "Roxa"], ["vermelho", "Vermelha"]],
+};
+function wstyle(id) {
+  const all = STYLES[id], s = (look().styles || {})[id];
+  return !all ? "" : all.some(x => x[0] === s) ? s : all[0][0];
+}
+const NOTE_COLORS = { amarelo: ["#ffe680", "#3a3000", "#e9c845"], rosa: ["#ffc6dc", "#4a0f26", "#f29bbb"], azul: ["#c2e1ff", "#0b2b4a", "#8fc4f5"], verde: ["#cdf1bd", "#173d0c", "#9edb88"], roxo: ["#ddcbff", "#2a1450", "#bca0f2"], vermelho: ["#ffb9ad", "#4a0d05", "#f28a7a"] };
+const battSvg = (p, charging, color) => `<svg class="bt" viewBox="0 0 36 20"><rect x="1" y="2" width="30" height="16" rx="4" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="1.6"/><rect x="32.2" y="7" width="2.6" height="6" rx="1.2" fill="currentColor" fill-opacity=".55"/><rect x="3.4" y="4.4" width="${(25.2 * clamp(p, 0, 100) / 100).toFixed(1)}" height="11.2" rx="2.2" fill="${color}"/>${charging ? `<path d="M17.6 3.2l-5.2 7.6h4.2l-1.6 6 5.8-8.2h-4.2z" fill="#fff" stroke="rgba(0,0,0,.35)" stroke-width=".5"/>` : ""}</svg>`;
+const bar = (name, v, color) => `<div class="br"><i>${name}<em>${Math.round(v)}%</em></i><b><u style="width:${clamp(v, 0, 100).toFixed(0)}%;background:${color}"></u></b></div>`;
+function netChart(h) {
+  const max = Math.max(1, ...h.map(n => Math.max(n.down, n.up)));
+  const pts = k => (h.length > 1 ? h : [h[0] || { down: 0, up: 0 }, h[0] || { down: 0, up: 0 }]).map((n, i, a) => `${(i / (a.length - 1) * 100).toFixed(1)},${(30 - n[k] / max * 26).toFixed(1)}`).join(" ");
+  return `<svg class="ch" viewBox="0 0 100 32" preserveAspectRatio="none"><polyline points="${pts("down")}" fill="none" stroke="#30d158" stroke-width="1.6" vector-effect="non-scaling-stroke" stroke-linejoin="round"/><polyline points="${pts("up")}" fill="none" stroke="#0a84ff" stroke-width="1.6" vector-effect="non-scaling-stroke" stroke-linejoin="round"/></svg>`;
+}
+function glassSvg(f) {
+  const y = (6 + 26 * (1 - clamp(f, 0, 1))).toFixed(1), cup = "M9 5h18l-2.4 26a2 2 0 0 1-2 1.8h-9.2a2 2 0 0 1-2-1.8z";
+  return `<svg viewBox="0 0 36 36"><defs><clipPath id="cupc"><path d="${cup}"/></clipPath></defs><g clip-path="url(#cupc)"><rect x="0" y="${y}" width="36" height="40" fill="#32ade6"/><path d="M0 ${y}q4.5-1.8 9 0t9 0t9 0t9 0v2H0z" fill="#7fd0f5"/></g><path d="${cup}" fill="none" stroke="currentColor" stroke-opacity=".55" stroke-width="1.4" stroke-linejoin="round"/><path d="M11.5 8l1.6 20" stroke="#fff" stroke-opacity=".5" stroke-width="1.2" stroke-linecap="round"/></svg>`;
+}
+function bowlSvg(f) {
+  const y = 32 - 22 * clamp(f, 0, 1), fish = f > .2 ? `<g transform="translate(${(12 + 7 * f).toFixed(1)} ${Math.min(29, y + 7).toFixed(1)})"><path d="M0 0c2-2.4 6.5-2.4 8.5 0-2 2.4-6.5 2.4-8.5 0z" fill="#ff9f0a"/><path d="M8.3 0l3.2-2.4v4.8z" fill="#ff9f0a"/><circle cx="2.2" cy="-.5" r=".7" fill="#222"/></g>` : "";
+  return `<svg viewBox="0 0 36 36"><defs><clipPath id="aqc"><circle cx="18" cy="20" r="13.2"/></clipPath></defs><g clip-path="url(#aqc)"><rect x="0" y="${y.toFixed(1)}" width="36" height="40" fill="#32ade6" fill-opacity=".85"/>${fish}<path d="M9 33c2-3 3-3 4 0M23 33c1-4 3-4 4 0" stroke="#30d158" stroke-width="1.4" fill="none" stroke-linecap="round"/></g><circle cx="18" cy="20" r="13.2" fill="none" stroke="currentColor" stroke-opacity=".5" stroke-width="1.4"/><path d="M11 7.2h14" stroke="currentColor" stroke-opacity=".5" stroke-width="1.4" stroke-linecap="round"/></svg>`;
+}
+const dateBox = d => `<div class="dt"><i>${MO[d.getMonth()]}</i><b class="num">${d.getDate()}</b></div>`;
+
 function widget(id) {
   const d = new Date();
   const L = S.live;
@@ -613,40 +700,55 @@ function widget(id) {
     case "clima": {
       const w = S.weather;
       if (!w) return { cls: "wx wide", tip: look().city ? "Carregando o clima…" : "Escolha sua cidade", html: `${wxIcon(2)}<div class="txt"><span class="big num">--°</span><span class="sub">${look().city ? esc(look().city.name) : "Escolha a cidade"}</span></div>` };
-      return { cls: "wx wide", tip: `${WX_NAME(w.code)} em ${w.city}`, html: `${wxIcon(w.code, w.day)}<div class="txt"><span class="big num">${Math.round(w.temp)}°</span><span class="sub">${esc(w.city)} · ${Math.round(w.max)}° ${Math.round(w.min)}°</span></div>` };
+      const tip = `${WX_NAME(w.code)} em ${w.city}`, st = wstyle("clima");
+      if (st === "agora") return { cls: "wx1", tip: `${tip}: ${Math.round(w.temp)}°`, html: `${wxIcon(w.code, w.day)}<div class="big num">${Math.round(w.temp)}°</div>` };
+      if (st === "previsao" && w.days) return { cls: "wx5 wide", tip: `Previsão em ${w.city}`, html: w.days.slice(0, 5).map(x => `<div class="d"><i>${x.label}</i>${wxIcon(x.code)}<b class="num">${Math.round(x.max)}°</b></div>`).join("") };
+      return { cls: "wx wide", tip, html: `${wxIcon(w.code, w.day)}<div class="txt"><span class="big num">${Math.round(w.temp)}°</span><span class="sub">${esc(w.city)} · ${Math.round(w.max)}° ${Math.round(w.min)}°</span></div>` };
     }
     case "claude": {
       const u = S.usage;
       const ses = u && u.limits.find(l => l.kind === "session");
       const wk = u && u.limits.find(l => l.kind === "weekly");
-      if (!ses && !wk) {
-        const t = u ? u.local.today : 0;
-        return { cls: "ring", tip: "Claude hoje", html: ring([[0, "#d97757"]], u ? compact(t) : "–", "hoje") };
+      // "Tokens do dia": quanto já foi hoje e, com uma meta, quanto dela.
+      if (wstyle("claude") === "tokens" || (!ses && !wk)) {
+        const t = u ? u.local.today : 0, goal = +look().claude_budget || 0, pct = goal ? t / goal * 100 : 0;
+        return { cls: "ring", tip: `Claude hoje: ${compact(t)} tokens${goal ? ` de ${compact(goal)} (${Math.round(pct)}%)` : ""}`, html: ring([[Math.min(pct, 100) / 100, level(pct) || "#d97757"]], u ? compact(t) : "–", "hoje") };
       }
       const p = ses ? ses.percent : 0;
       return { cls: "ring", tip: `Claude: sessão ${Math.round(p)}%` + (wk ? ` · semana ${Math.round(wk.percent)}%` : ""), html: ring([[p / 100, level(p) || "#d97757"], ...(wk ? [[wk.percent / 100, "#e8b38f"]] : [])], Math.round(p) + "%", "5h") };
     }
     case "sistema": {
       const c = L.cpu ?? 0, m = L.mem ?? 0;
-      return { cls: "ring", tip: `Processador ${Math.round(c)}% · Memória ${Math.round(m)}%`, html: ring([[c / 100, level(c) || "#30d158"], [m / 100, level(m) || "#0a84ff"]], Math.round(c) + "%", "cpu") };
+      const tip = `Processador ${Math.round(c)}% · Memória ${Math.round(m)}%`, st = wstyle("sistema");
+      if (st === "barras") return { cls: "bars", tip, html: bar("CPU", c, level(c) || "#30d158") + bar("MEM", m, level(m) || "#0a84ff") };
+      if (st === "numeros") return { cls: "netw", tip, html: `<span><i>CPU</i>${Math.round(c)}%</span><span><i>MEM</i>${Math.round(m)}%</span>` };
+      return { cls: "ring", tip, html: ring([[c / 100, level(c) || "#30d158"], [m / 100, level(m) || "#0a84ff"]], Math.round(c) + "%", "cpu") };
     }
     case "bateria": {
       const b = L.battery;
       if (!b) return null;
       const color = b.charging ? "#30d158" : b.percent <= 20 ? "#ff453a" : "#30d158";
-      return { cls: "ring", tip: `Bateria ${b.percent}%${b.charging ? " · carregando" : ""}`, html: ring([[b.percent / 100, color]], b.percent + "%", b.charging ? "carga" : "bat") };
+      const tip = `Bateria ${b.percent}%${b.charging ? " · carregando" : ""}`, st = wstyle("bateria");
+      if (st === "estado") return { cls: "batt", tip, html: battSvg(b.percent, b.charging, color) + `<div class="lab num">${b.percent}%<small>${b.charging ? "carregando" : "bateria"}</small></div>` };
+      if (st === "icone") return { cls: "batt only", tip, html: battSvg(b.percent, b.charging, color) };
+      return { cls: "ring", tip, html: ring([[b.percent / 100, color]], b.percent + "%", b.charging ? "carga" : "bat") };
     }
     case "foco": {
       const f = S.focus;
       if (!f) return { cls: "ring", tip: "Foco: clique para começar 25 min", html: ring([[0, "#ff453a"]], "25", "foco") };
       const left = Math.max(0, f.end - Date.now());
       const mins = Math.ceil(left / 60000);
-      return { cls: "ring", tip: `Foco: faltam ${mins} min`, html: ring([[1 - left / f.total, f.pause ? "#30d158" : "#ff453a"]], mins + "", f.pause ? "pausa" : "min") };
+      const pomo = f.pomo != null ? (f.pause ? "pausa" : `${f.pomo % 4 + 1}/4`) : null;
+      return { cls: "ring", tip: f.pomo != null ? `Pomodoro: ${f.pause ? "pausa" : `foco ${f.pomo % 4 + 1} de 4`} · faltam ${mins} min` : `Foco: faltam ${mins} min`,
+        html: ring([[1 - left / f.total, f.pause ? "#30d158" : "#ff453a"]], mins + "", pomo || (f.pause ? "pausa" : "min")) };
     }
     case "nota": {
       const t = look().note || "";
-      return { cls: "note", tip: t ? "Nota" : "Nota: clique para escrever", html: t ? `<span class="t">${esc(t.slice(0, 80))}</span>` : `<span class="t" style="opacity:.55">Escreva…</span>` };
+      const [bg, ink, fold] = NOTE_COLORS[wstyle("nota")];
+      return { cls: "note", tip: t ? "Nota" : "Nota: clique para escrever", style: `background:${bg};color:${ink};--fold:${fold}`, html: t ? `<span class="t">${esc(t.slice(0, 80))}</span>` : `<span class="t" style="opacity:.55">Escreva…</span>` };
     }
+    case "espaco": case "espaco-grande":
+      return { cls: id === "espaco" ? "gap" : "gap big", tip: "", html: "" };
     case "downloads":
       return { cls: "stack", tip: "Downloads", html: folderSvg(), badge: L.downloads || 0 };
     case "iniciar":
@@ -659,7 +761,9 @@ function widget(id) {
     }
     case "agua": {
       const a = water();
-      const done = a.ml >= a.goal;
+      const done = a.ml >= a.goal, st = wstyle("agua");
+      if (st !== "anel") return { cls: "glass", tip: `Água: ${(a.ml / 1000).toFixed(2).replace(".", ",")} de ${(a.goal / 1000).toFixed(1).replace(".", ",")} L · clique para um copo de ${a.glass} ml`,
+        html: (st === "copo" ? glassSvg(a.ml / a.goal) : bowlSvg(a.ml / a.goal)) + `<div class="lab num">${done ? "meta!" : (a.ml / 1000).toFixed(1).replace(".", ",") + " L"}</div>` };
       return { cls: "ring", tip: `Água: ${(a.ml / 1000).toFixed(2).replace(".", ",")} de ${(a.goal / 1000).toFixed(1).replace(".", ",")} L · clique para um copo de ${a.glass} ml`,
         html: ring([[a.ml / a.goal, done ? "#30d158" : "#32ade6"]], (a.ml / 1000).toFixed(1).replace(".", ","), done ? "meta!" : "litros") };
     }
@@ -683,7 +787,10 @@ function widget(id) {
     }
     case "lembretes": {
       const r = reminders();
-      const next = r[0];
+      const next = r[0], st = wstyle("lembretes");
+      if (st === "proximo") return { cls: "ev wide", tip: next ? `Próximo lembrete: ${next.t}` : "Lembretes: clique para criar um",
+        html: `<div class="tx">${next ? `<em>${esc(whenText(next.at))}</em><span>${esc(next.t)}</span>${r.length > 1 ? `<small>mais ${r.length - 1}</small>` : ""}` : `<em>Lembretes</em><span>Nada pendente</span>`}</div>` };
+      if (st === "contagem") return { cls: "kbd", tip: `${r.length} ${r.length === 1 ? "lembrete pendente" : "lembretes pendentes"}`, html: `<b class="num">${r.length}</b><small>${r.length === 1 ? "lembrete" : "lembretes"}</small>` };
       return { cls: "todo", tip: next ? `Próximo lembrete: ${whenText(next.at)} · ${next.t}` : "Lembretes: clique para criar um", badge: r.length,
         html: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/>${next && next.at - Date.now() < 3600000 ? `<circle cx="18" cy="6" r="2.6" fill="#ff9f0a" stroke="none"/>` : ""}</svg>` };
     }
@@ -693,7 +800,15 @@ function widget(id) {
       const today = a && a.ok ? a.events.filter(e => e.end > now && new Date(e.start).toDateString() === new Date().toDateString()).length : 0;
       const tip = !look().ics ? "Agenda: clique para conectar" : !a ? "Agenda: carregando…" : !a.ok ? "Agenda: " + a.reason
         : ev ? `${ev.start <= now ? "Agora" : evWhen(ev)} · ${ev.t}` : "Agenda livre nos próximos 7 dias";
-      const soon = ev && !ev.allDay && ev.start - now < 15 * 60000;
+      const soon = ev && !ev.allDay && ev.start - now < 15 * 60000, st = wstyle("agenda");
+      if (st !== "icone") {
+        const evLine = e => `<em>${e.start <= now ? "agora" : esc(evWhen(e))}</em><span>${esc(e.t)}</span>`;
+        const none = `<em>${!look().ics ? "Agenda" : "Livre"}</em><span>${!look().ics ? "Clique para conectar" : !a ? "Carregando…" : "Nada nos próximos dias"}</span>`;
+        if (st === "proximo") return { cls: "ev wide", tip, html: `<div class="tx">${ev ? evLine(ev) : none}</div>` };
+        if (st === "data-proximo") return { cls: "ev wide", tip, html: dateBox(new Date()) + `<div class="tx">${ev ? evLine(ev) : none}</div>` };
+        const list = a && a.ok ? a.events.filter(e => e.end > now).slice(0, 2) : [];
+        return { cls: "ev wide", tip, html: dateBox(new Date()) + `<div class="tx">${list.length ? list.map(e => `<small><b>${e.allDay ? "dia todo" : fmtTime(new Date(e.start))}</b> ${esc(e.t)}</small>`).join("") : none}</div>` };
+      }
       return { cls: "cal", tip, badge: today,
         html: `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="15.5" rx="2.6"/><path d="M3.5 9.5h17M8 3v4M16 3v4"/></svg><span class="day num"${soon ? ' style="color:#ff9f0a"' : ""}>${new Date().getDate()}</span>` };
     }
@@ -745,6 +860,8 @@ function widget(id) {
     }
     case "rede": {
       const n = L.net;
+      if (wstyle("rede") === "grafico") return { cls: "netw wide graph", tip: n ? `Rede: baixando ${rate(n.down)}/s · enviando ${rate(n.up)}/s` : "Rede: medindo…",
+        html: `<div class="nums"><span><i>↓</i>${n ? rate(n.down) : "–"}</span><span><i>↑</i>${n ? rate(n.up) : "–"}</span></div>${netChart(S.netHist || [])}` };
       return { cls: "netw", tip: n ? `Rede: baixando ${rate(n.down)}/s · enviando ${rate(n.up)}/s` : "Rede: medindo…",
         html: `<span><i>↓</i>${n ? rate(n.down) : "–"}</span><span><i>↑</i>${n ? rate(n.up) : "–"}</span>` };
     }
@@ -1110,10 +1227,10 @@ function measure() {
 function launchFx(el) {
   const kind = look().launch;
   if (kind === "nada") return;
-  el.classList.remove("bounce", "pulse");
+  el.classList.remove("bounce", "pulse", "shake");
   void el.offsetWidth;
-  el.classList.add(kind === "pulsar" ? "pulse" : "bounce");
-  setTimeout(() => el.classList.remove("bounce", "pulse"), 1400);
+  el.classList.add(kind === "pulsar" ? "pulse" : kind === "tremer" ? "shake" : "bounce");
+  setTimeout(() => el.classList.remove("bounce", "pulse", "shake"), 1400);
 }
 
 function click(el, e) {
@@ -1195,8 +1312,9 @@ function context(el) {
     const id = el.dataset.w;
     const name = WIDGETS.find(w => w[0] === id)[1];
     items = [["t", name]];
+    if (STYLES[id]) items.push([id === "nota" ? "Cor…" : "Estilo…", () => showPop(menu(STYLES[id].map(([k, n]) => [n + (wstyle(id) === k ? " ✓" : ""), () => setLook({ styles: { ...(look().styles || {}), [id]: k } })])), el)]);
     if (id === "clima") items.push(["Trocar cidade…", () => showPop(cityPanel(), el)]);
-    if (id === "foco") items.push(...[5, 15, 25, 45].map(m => [`Foco de ${m} min`, () => startFocus(m)]), ...(S.focus ? [["Parar", () => stopFocus()]] : []));
+    if (id === "foco") items.push(...[5, 15, 25, 45].map(m => [`Foco de ${m} min`, () => startFocus(m)]), ["Pomodoro (25 + 5, pausa longa a cada 4)", () => startFocus(25, false, 0)], ...(S.focus ? [["Parar", () => stopFocus()]] : []));
     if (id === "lixeira") items.push(["Abrir", () => ipc("trash:open")], ["Esvaziar Lixeira…", () => ipc("trash:empty"), "", "danger"]);
     if (id === "downloads") items.push(["Abrir pasta", () => ipc("folder:downloads")]);
     if (id === "claude") items.push(["Atualizar", () => loadUsage(true)]);
@@ -1298,7 +1416,7 @@ function settingsPanel(tab = "aparencia") {
       <div class="setrow"><span>Tamanho</span><input type="range" min="36" max="80" value="${lk.size}" data-ev="input" data-h="${on((e) => { S.state.look.size = +e.target.value; render(); clearTimeout(S.sizeT); S.sizeT = setTimeout(() => ipc("look:" + JSON.stringify(S.state.look)), 300); })}"></div>
       <div class="setrow"><span>Posição</span>${seg("position", [["baixo", "Embaixo"], ["topo", "Em cima"], ["esquerda", "À esquerda"], ["direita", "À direita"]])}</div>
       <div class="setrow"><span>Ao passar o mouse</span>${seg("effect", [["ampliar", "Ampliar"], ["crescer", "Crescer"], ["nada", "Nada"]])}</div>
-      <div class="setrow"><span>Ao abrir um app</span>${seg("launch", [["pular", "Pular"], ["pulsar", "Pulsar"], ["nada", "Nada"]])}</div>
+      <div class="setrow"><span>Ao abrir um app</span>${seg("launch", [["pular", "Pular"], ["pulsar", "Pulsar"], ["tremer", "Tremer"], ["nada", "Nada"]])}</div>
       <div class="setrow"><span>App aberto</span>${seg("indicator", [["ponto", "Ponto"], ["linha", "Linha"]])}</div>
       <div class="setrow"><span>Estilo dos ícones</span>${seg("pack", [["original", "Original"], ["placas", "Placas"], ["mono", "Mono"], ["faisca", "Na cor dela"]], lk.pack || (lk.plates ? "placas" : "original"))}</div>
       <div class="setrow packrow"><span>Pacote de ícones</span>${S.packs && S.packs.length ? seg("iconpack", [[null, "Nenhum"], ...S.packs.slice(0, 6).map(n => [n, esc(n)])], lk.iconpack || null) : `<span class="muted" style="font-size:12px">Nenhum ainda</span>`}<button class="link" title="Cada pasta lá dentro é um pacote; cada imagem tem o nome do app (code.png, spotify.svg)" data-h="${on(() => { ipc("packdir"); S.packs = undefined; })}">Abrir pasta</button></div>
@@ -1392,10 +1510,12 @@ function claudePanel() {
   if (!u) return `<div class="panel" style="width:320px"><h2>Uso do Claude</h2><p class="muted">${C.mode === "casa" ? "Ainda sem dados do Claude Code." : "O uso aparece no computador onde a Faísca mora."}</p></div>`;
   const names = { session: "Sessão (5 h)", weekly: "Semana", weekly_scoped: "Semana · modelo" };
   const reset = t => t ? "volta " + new Date(t).toLocaleString("pt-BR", { weekday: "short", hour: "2-digit", minute: "2-digit" }) : "";
+  const goal = +look().claude_budget || 0;
   const bars = u.limits.map(l => `<div class="bar"><div class="row2"><span>${names[l.kind] || l.kind}${l.scope ? " · " + esc(l.scope) : ""}</span><b class="num">${Math.round(l.percent)}%</b></div><div class="track"><i style="width:${clamp(l.percent, 0, 100)}%;${level(l.percent) ? "background:" + level(l.percent) : ""}"></i></div><div class="muted">${reset(l.resets_at)}</div></div>`).join("");
   return `<div class="panel bars" style="width:340px"><h2>Uso do Claude</h2>${bars || `<p class="muted">${esc(u.limits_note || "Limites aparecem depois da próxima resposta do Claude Code.")}</p>`}
-    <div class="setrow" style="margin-top:8px"><span>Tokens hoje</span><b class="num">${compact(u.local.today)}</b></div><div class="setrow"><span>Na semana</span><b class="num">${compact(u.local.week)}</b></div>
-    ${u.local.projects && u.local.projects[0] ? `<div class="setrow"><span>Projeto do dia</span><span>${esc(u.local.projects[0].name)}</span></div>` : ""}</div>`;
+    <div class="setrow" style="margin-top:8px"><span>Tokens hoje</span><b class="num">${compact(u.local.today)}${goal ? ` de ${compact(goal)}` : ""}</b></div>${goal ? `<div class="bar"><div class="track"><i style="width:${clamp(u.local.today / goal * 100, 0, 100)}%;${level(u.local.today / goal * 100) ? "background:" + level(u.local.today / goal * 100) : ""}"></i></div></div>` : ""}<div class="setrow"><span>Na semana</span><b class="num">${compact(u.local.week)}</b></div>
+    ${u.local.projects && u.local.projects[0] ? `<div class="setrow"><span>Projeto do dia</span><span>${esc(u.local.projects[0].name)}</span></div>` : ""}
+    <div class="setrow"><span>Meta por dia</span><div class="seg">${[[0, "Sem"], [1e6, "1M"], [5e6, "5M"], [2e7, "20M"]].map(([v, n]) => `<button class="${goal === v ? "on" : ""}" data-h="${on(() => { setLook({ claude_budget: v || undefined }); showPop(claudePanel(), document.querySelector('[data-w="claude"]')); })}">${n}</button>`).join("")}</div></div></div>`;
 }
 function codexPanel() {
   const c = S.agents && S.agents.codex;
@@ -1442,13 +1562,13 @@ function focusPanel() {
   const f = S.focus;
   if (f) {
     const left = Math.max(0, f.end - Date.now());
-    return `<div class="panel" style="width:280px"><h2>${f.pause ? "Pausa" : "Foco"}</h2><div class="countdown num">${String(Math.floor(left / 60000)).padStart(2, "0")}:${String(Math.floor(left / 1000) % 60).padStart(2, "0")}</div>
+    return `<div class="panel" style="width:280px"><h2>${f.pause ? "Pausa" : "Foco"}${f.pomo != null ? ` <small class="muted">Pomodoro ${f.pause ? "" : `${f.pomo % 4 + 1}/4`}</small>` : ""}</h2><div class="countdown num">${String(Math.floor(left / 60000)).padStart(2, "0")}:${String(Math.floor(left / 1000) % 60).padStart(2, "0")}</div>
       <div class="muted">A Faísca avisa quando acabar.</div><div class="foot"><button data-h="${on(() => { stopFocus(); closePop(); })}">Parar</button><button class="solid" data-h="${on(closePop)}">Ok</button></div></div>`;
   }
   const pick = S.focusPick || 25;
   return `<div class="panel" style="width:280px"><h2>Foco</h2><div class="muted">Um bloco sem interrupções. A Faísca fica quietinha e avisa no fim.</div>
     <div class="times">${[5, 15, 25, 45, 60].map(m => `<button class="${m === pick ? "on" : ""}" data-h="${on(() => { S.focusPick = m; showPop(focusPanel(), document.querySelector('[data-w="foco"]')); })}">${m} min</button>`).join("")}</div>
-    <div class="foot"><span></span><button class="solid" data-h="${on(() => { startFocus(pick); closePop(); })}">Começar</button></div></div>`;
+    <div class="foot"><button data-h="${on(() => { startFocus(25, false, 0); closePop(); })}">Pomodoro</button><button class="solid" data-h="${on(() => { startFocus(pick); closePop(); })}">Começar</button></div></div>`;
 }
 function notePanel() {
   return `<div class="panel" style="width:320px"><h2>Nota</h2><textarea id="notetext" rows="6" style="resize:none;font-size:13px;margin-top:6px" placeholder="Escreva aqui…" data-ev="input" data-h="${on(e => { S.state.look.note = e.target.value; clearTimeout(S.noteT); S.noteT = setTimeout(() => { ipc("look:" + JSON.stringify(S.state.look)); refreshWidgets(); }, 400); })}">${esc(look().note || "")}</textarea></div>`;
@@ -1579,8 +1699,8 @@ function removeWidget(id) {
 
 // MARK: Foco
 
-function startFocus(mins, pause = false) {
-  S.focus = { end: Date.now() + mins * 60000, total: mins * 60000, pause };
+function startFocus(mins, pause = false, pomo = null) {
+  S.focus = { end: Date.now() + mins * 60000, total: mins * 60000, pause, pomo };
   if (!pause) ipc("focus:" + mins);
   refreshWidgets();
   tick();
@@ -2006,10 +2126,16 @@ function startTimer(min) {
 function tickFocus() {
   if (!S.focus) return;
   if (Date.now() >= S.focus.end) {
-    const was = S.focus.pause;
+    const was = S.focus.pause, pomo = S.focus.pomo;
     S.focus = null;
     const el = document.querySelector('[data-w="foco"]');
     if (el) launchFx(el);
+    if (pomo != null) {
+      // Pomodoro: foco de 25, pausa de 5 e, a cada 4 focos, uma pausa longa de 15.
+      if (was) { ipc("say:A pausa acabou. Mais 25 minutos de foco!"); startFocus(25, false, pomo); }
+      else { const done = pomo + 1, long = done % 4 === 0; ipc(long ? "say:Quatro focos! Pausa longa de 15 minutos." : "say:Fim do foco! Pausa de 5 minutos."); startFocus(long ? 15 : 5, true, done); }
+      return refreshWidgets();
+    }
     ipc(was ? "say:A pausa acabou. Bora voltar?" : "say:Acabou o foco! Levanta um pouco, toma uma água.");
     if (!was) startFocus(5, true);
   }
@@ -2059,7 +2185,7 @@ async function loadMind() {
 // MARK: Mascote
 
 /// Os bichos, de formas simples (a mesma tabela desenha a Dock do Mac).
-const PETS = {"gato":{"name":"Gato","coats":[["#f0a04b","#c26d1f","#ffe2bf"],["#5b5b66","#33333a","#a6a6b3"],["#f4efe6","#c9bfae","#ffffff"]],"shapes":[["p",[6,15,2,7,4,6,8,13],"b",""],["r",[8,18,2.6,6,1.2],"d","1"],["r",[16,18,2.6,6,1.2],"d","1"],["e",[14,16,9,5],"b",""],["r",[11,18,2.6,6,1.2],"b","2"],["r",[19,18,2.6,6,1.2],"b","2"],["p",[20,8,21,2.5,24,6.5],"b",""],["p",[25,6.5,28,2.5,28.5,8],"b",""],["c",[24.5,11,5],"b",""],["e",[25,13.2,2.6,1.6],"l",""],["c",[22.8,10.3,0.9],"k","eye"],["c",[26.2,10.3,0.9],"k","eye"],["c",[27.5,12.4,0.6],"#ff8fa3",""]]},"cachorro":{"name":"Cachorro","coats":[["#c98b52","#8a5a2b","#f3dcc0"],["#2f2f35","#17171a","#d9d9df"],["#f7f1e3","#d8b98c","#ffffff"]],"shapes":[["p",[6,14,3,7,5,6.5,8,12],"b",""],["r",[8,18,2.8,6,1.2],"d","1"],["r",[16,18,2.8,6,1.2],"d","1"],["e",[14,16,9,5.2],"b",""],["e",[15,17.5,5,2.5],"l",""],["r",[11,18,2.8,6,1.2],"b","2"],["r",[19,18,2.8,6,1.2],"b","2"],["c",[23.5,10.5,5.2],"b",""],["e",[27.8,12.6,3.2,2.3],"l",""],["e",[20.6,10.5,1.8,3.6],"d",""],["c",[30.6,11.9,1],"k",""],["c",[23.8,9.4,0.9],"k","eye"],["c",[26.6,9.6,0.9],"k","eye"]]},"raposa":{"name":"Raposa","coats":[["#f2762e","#b44d14","#fff3e6"],["#d8d4cf","#9c958d","#ffffff"],["#6b4a3a","#3d2a20","#e9d5c4"]],"shapes":[["e",[5,13,4.6,2.8],"b",""],["c",[1.6,12.2,1.6],"l",""],["r",[9,18,2.4,6,1.1],"k","1"],["r",[17,18,2.4,6,1.1],"k","1"],["e",[14,16,8.5,4.8],"b",""],["e",[16,18,4.5,2.2],"l",""],["r",[12,18,2.4,6,1.1],"d","2"],["r",[20,18,2.4,6,1.1],"d","2"],["p",[20.5,8.5,21,2,24.5,7],"b",""],["p",[25,7,28.5,2,28.5,9],"b",""],["p",[20,10,30.5,12.5,24,15.5],"l",""],["c",[24.5,10.5,4.6],"b",""],["p",[24,12,31,12.8,25.5,15.2],"l",""],["c",[31,12.6,0.8],"k",""],["c",[23.2,9.8,0.85],"k","eye"],["c",[26.4,9.8,0.85],"k","eye"]]},"dino":{"name":"Dino","coats":[["#5cc96b","#2e8a3b","#c9f2c9"],["#8f7cf0","#5340b8","#ddd6ff"],["#f2b84b","#b67c12","#ffeac0"]],"shapes":[["p",[7,13,0,19,7,18.5],"b",""],["r",[9,18,3.2,6,1.4],"d","1"],["p",[8,11,9.5,8,11,11,12.5,8,14,11,15.5,8,17,11],"d",""],["e",[13,15.5,8,5.5],"b",""],["e",[14,17.5,5,3],"l",""],["r",[14.5,18,3.2,6,1.4],"b","2"],["r",[18,4.5,10,8,3.4],"b",""],["r",[18.5,10.5,7,6,2.5],"b",""],["r",[21,14,3,1.4,0.7],"d",""],["c",[24.5,7.6,1],"k","eye"],["r",[25,10.4,2.6,0.8,0.4],"d",""]]},"dragao":{"name":"Dragão","coats":[["#e5484d","#a3242a","#ffd4a8"],["#3aa5ff","#1d63b8","#d4ecff"],["#a05cf0","#6930b8","#f1d9ff"]],"shapes":[["p",[7,13,0,17,3,18.5,7,17],"b",""],["p",[0,17,-1,14.5,2,15.5],"d",""],["p",[10,11,13,2.5,15.5,7,19,4,17,12],"d",""],["r",[9,18,3,6,1.4],"d","1"],["e",[13.5,15.5,7.5,5.2],"b",""],["e",[14,17.6,4.6,2.6],"l",""],["r",[15,18,3,6,1.4],"b","2"],["r",[19,6,9.5,7.5,3.2],"b",""],["r",[18.5,11,6,5.5,2.4],"b",""],["p",[20,6.5,19.5,2.5,22.5,6],"l",""],["p",[24,6,25,2.2,26.5,6.2],"l",""],["c",[24.6,8.8,1],"k","eye"],["c",[28,10.6,0.5],"d",""]]},"passarinho":{"name":"Passarinho","coats":[["#3aa5ff","#1d63b8","#fff1c9"],["#ffcc00","#c79400","#fff8d9"],["#e5484d","#a3242a","#ffe0d6"]],"shapes":[["p",[9,15,3,13,4,17],"d",""],["r",[14,19.5,1.1,4.5,0.5],"#ff9f0a","1"],["r",[17.5,19.5,1.1,4.5,0.5],"#ff9f0a","2"],["c",[16,15,6.2],"b",""],["e",[17,17,4,3.2],"l",""],["e",[13.5,15,3.6,2.4],"d",""],["c",[20.5,10,4.2],"b",""],["p",[24,9,28,10.4,24,11.8],"#ff9f0a",""],["c",[21.6,9.2,0.95],"k","eye"]]},"pinguim":{"name":"Pinguim","coats":[["#2b2f3a","#151820","#ffffff"],["#3d5a80","#22344d","#f4f7fb"],["#6b6f7a","#41444c","#ffffff"]],"shapes":[["e",[13.5,22.6,2.6,1.2],"#ff9f0a","1"],["e",[19,22.6,2.6,1.2],"#ff9f0a","2"],["e",[16,14.5,6.6,8.4],"b",""],["e",[17,15.6,4.4,6.6],"l",""],["e",[9.8,15,1.6,4.6],"d",""],["c",[18.2,8.6,1],"k","eye"],["p",[20.5,9.6,24.5,10.5,20.5,11.6],"#ff9f0a",""],["c",[15.2,8.6,1],"k","eye"]]},"fantasma":{"name":"Fantasma","coats":[["#f4f6ff","#c9cfe8","#ffffff"],["#d8f7e4","#9fd9b6","#ffffff"],["#ffe1f0","#f2a9cc","#ffffff"]],"shapes":[["r",[8,3,16,17,8],"b",""],["c",[10,20,2.2],"b","1"],["c",[14.4,20.6,2.2],"b","2"],["c",[18.8,20,2.2],"b","1"],["c",[22,20.4,2],"b","2"],["e",[13,10,1.4,2],"k","eye"],["e",[19,10,1.4,2],"k","eye"],["e",[16,14.6,1.6,1.2],"d",""],["e",[11,13,1.3,0.8],"#ff8fa3",""],["e",[21,13,1.3,0.8],"#ff8fa3",""]]},"noel":{"name":"Papai Noel","coats":[["#e5484d","#a3242a","#ffffff"],["#30a46c","#1b6b44","#ffffff"],["#3e63dd","#253f99","#ffffff"]],"shapes":[["r",[11,18,3,6,1.2],"k","1"],["e",[15,14.5,7.5,6.5],"b",""],["e",[15,20,7,1.6],"l",""],["r",[17,18,3,6,1.2],"k","2"],["r",[7.6,13.6,14.8,2.2,0.6],"k",""],["r",[13.8,13.2,3,3,0.6],"#ffcc00",""],["e",[19.5,14,1.8,3],"d",""],["c",[19,7.5,4.5],"#ffd9b8",""],["p",[16.5,10,24,8.5,23,13.5,19,15.5,16,12.5],"l",""],["p",[14.5,6.2,13,1.6,24,5.8],"b",""],["c",[13,1.8,1.7],"l",""],["r",[14,4.8,10.5,2.4,1.2],"l",""],["c",[21,7.6,0.8],"k","eye"],["c",[23.4,9,0.9],"#ff8fa3",""]]},"cavaleiro":{"name":"Cavaleiro","coats":[["#aeb6bf","#6b7480","#e5484d"],["#d4af37","#8a6d12","#3e63dd"],["#5b5f6b","#33363d","#30a46c"]],"shapes":[["p",[10,11,5.5,21,11,19.5],"l",""],["r",[11,18,2.8,6,1],"d","1"],["r",[9.5,10.5,11,9,3],"b",""],["r",[9.5,14,11,1.6,0.6],"d",""],["r",[16.5,18,2.8,6,1],"d","2"],["r",[22,5,1.3,10.5,0.6],"#e8ecf1",""],["r",[20.3,15.2,4.7,1.4,0.6],"#ffcc00",""],["r",[22,16.4,1.3,2.6,0.5],"#8a5a2b",""],["e",[19.8,15.5,1.8,2.4],"d",""],["p",[12,3.5,8.5,0.5,15.5,1.8],"l",""],["r",[10,2.5,10,9,4],"b",""],["r",[14.5,5.4,6,2.2,0.9],"k",""],["c",[17.6,6.5,0.75],"w","eye"],["c",[19.4,6.5,0.75],"w","eye"]]},"robo":{"name":"Robô","coats":[["#b8c2cc","#6d7885","#5ee0ff"],["#ffb020","#b87300","#fff1b8"],["#7d8cff","#4251c9","#c9ffde"]],"shapes":[["r",[15.4,1,1.2,4,0.6],"d",""],["c",[16,1.4,1.4],"#ff453a",""],["r",[11,18,3,6,1],"d","1"],["r",[18,18,3,6,1],"d","2"],["r",[9,11,14,9,2.5],"b",""],["r",[13,13.5,6,3.5,1.2],"l",""],["r",[10,4,12,8,3],"b",""],["r",[11.5,5.5,9,5,2],"#1c2430",""],["c",[14,8,1.2],"l","eye"],["c",[18,8,1.2],"l","eye"]]}};
+const PETS = {"gato":{"name":"Gato","coats":[["#f0a04b","#c26d1f","#ffe2bf"],["#5b5b66","#33333a","#a6a6b3"],["#f4efe6","#c9bfae","#ffffff"]],"shapes":[["p",[6,15,2,7,4,6,8,13],"b",""],["r",[8,18,2.6,6,1.2],"d","1"],["r",[16,18,2.6,6,1.2],"d","1"],["e",[14,16,9,5],"b",""],["r",[11,18,2.6,6,1.2],"b","2"],["r",[19,18,2.6,6,1.2],"b","2"],["p",[20,8,21,2.5,24,6.5],"b",""],["p",[25,6.5,28,2.5,28.5,8],"b",""],["c",[24.5,11,5],"b",""],["e",[25,13.2,2.6,1.6],"l",""],["c",[22.8,10.3,0.9],"k","eye"],["c",[26.2,10.3,0.9],"k","eye"],["c",[27.5,12.4,0.6],"#ff8fa3",""]]},"cachorro":{"name":"Cachorro","coats":[["#c98b52","#8a5a2b","#f3dcc0"],["#2f2f35","#17171a","#d9d9df"],["#f7f1e3","#d8b98c","#ffffff"]],"shapes":[["p",[6,14,3,7,5,6.5,8,12],"b",""],["r",[8,18,2.8,6,1.2],"d","1"],["r",[16,18,2.8,6,1.2],"d","1"],["e",[14,16,9,5.2],"b",""],["e",[15,17.5,5,2.5],"l",""],["r",[11,18,2.8,6,1.2],"b","2"],["r",[19,18,2.8,6,1.2],"b","2"],["c",[23.5,10.5,5.2],"b",""],["e",[27.8,12.6,3.2,2.3],"l",""],["e",[20.6,10.5,1.8,3.6],"d",""],["c",[30.6,11.9,1],"k",""],["c",[23.8,9.4,0.9],"k","eye"],["c",[26.6,9.6,0.9],"k","eye"]]},"raposa":{"name":"Raposa","coats":[["#f2762e","#b44d14","#fff3e6"],["#d8d4cf","#9c958d","#ffffff"],["#6b4a3a","#3d2a20","#e9d5c4"]],"shapes":[["e",[5,13,4.6,2.8],"b",""],["c",[1.6,12.2,1.6],"l",""],["r",[9,18,2.4,6,1.1],"k","1"],["r",[17,18,2.4,6,1.1],"k","1"],["e",[14,16,8.5,4.8],"b",""],["e",[16,18,4.5,2.2],"l",""],["r",[12,18,2.4,6,1.1],"d","2"],["r",[20,18,2.4,6,1.1],"d","2"],["p",[20.5,8.5,21,2,24.5,7],"b",""],["p",[25,7,28.5,2,28.5,9],"b",""],["p",[20,10,30.5,12.5,24,15.5],"l",""],["c",[24.5,10.5,4.6],"b",""],["p",[24,12,31,12.8,25.5,15.2],"l",""],["c",[31,12.6,0.8],"k",""],["c",[23.2,9.8,0.85],"k","eye"],["c",[26.4,9.8,0.85],"k","eye"]]},"dino":{"name":"Dino","coats":[["#5cc96b","#2e8a3b","#c9f2c9"],["#8f7cf0","#5340b8","#ddd6ff"],["#f2b84b","#b67c12","#ffeac0"]],"shapes":[["p",[7,13,0,19,7,18.5],"b",""],["r",[9,18,3.2,6,1.4],"d","1"],["p",[8,11,9.5,8,11,11,12.5,8,14,11,15.5,8,17,11],"d",""],["e",[13,15.5,8,5.5],"b",""],["e",[14,17.5,5,3],"l",""],["r",[14.5,18,3.2,6,1.4],"b","2"],["r",[18,4.5,10,8,3.4],"b",""],["r",[18.5,10.5,7,6,2.5],"b",""],["r",[21,14,3,1.4,0.7],"d",""],["c",[24.5,7.6,1],"k","eye"],["r",[25,10.4,2.6,0.8,0.4],"d",""]]},"dragao":{"name":"Dragão","coats":[["#e5484d","#a3242a","#ffd4a8"],["#3aa5ff","#1d63b8","#d4ecff"],["#a05cf0","#6930b8","#f1d9ff"]],"shapes":[["p",[7,13,0,17,3,18.5,7,17],"b",""],["p",[0,17,-1,14.5,2,15.5],"d",""],["p",[10,11,13,2.5,15.5,7,19,4,17,12],"d",""],["r",[9,18,3,6,1.4],"d","1"],["e",[13.5,15.5,7.5,5.2],"b",""],["e",[14,17.6,4.6,2.6],"l",""],["r",[15,18,3,6,1.4],"b","2"],["r",[19,6,9.5,7.5,3.2],"b",""],["r",[18.5,11,6,5.5,2.4],"b",""],["p",[20,6.5,19.5,2.5,22.5,6],"l",""],["p",[24,6,25,2.2,26.5,6.2],"l",""],["c",[24.6,8.8,1],"k","eye"],["c",[28,10.6,0.5],"d",""]]},"passarinho":{"name":"Passarinho","coats":[["#3aa5ff","#1d63b8","#fff1c9"],["#ffcc00","#c79400","#fff8d9"],["#e5484d","#a3242a","#ffe0d6"]],"shapes":[["p",[9,15,3,13,4,17],"d",""],["r",[14,19.5,1.1,4.5,0.5],"#ff9f0a","1"],["r",[17.5,19.5,1.1,4.5,0.5],"#ff9f0a","2"],["c",[16,15,6.2],"b",""],["e",[17,17,4,3.2],"l",""],["e",[13.5,15,3.6,2.4],"d",""],["c",[20.5,10,4.2],"b",""],["p",[24,9,28,10.4,24,11.8],"#ff9f0a",""],["c",[21.6,9.2,0.95],"k","eye"]]},"pinguim":{"name":"Pinguim","coats":[["#2b2f3a","#151820","#ffffff"],["#3d5a80","#22344d","#f4f7fb"],["#6b6f7a","#41444c","#ffffff"]],"shapes":[["e",[13.5,22.6,2.6,1.2],"#ff9f0a","1"],["e",[19,22.6,2.6,1.2],"#ff9f0a","2"],["e",[16,14.5,6.6,8.4],"b",""],["e",[17,15.6,4.4,6.6],"l",""],["e",[9.8,15,1.6,4.6],"d",""],["c",[18.2,8.6,1],"k","eye"],["p",[20.5,9.6,24.5,10.5,20.5,11.6],"#ff9f0a",""],["c",[15.2,8.6,1],"k","eye"]]},"fantasma":{"name":"Fantasma","coats":[["#f4f6ff","#c9cfe8","#ffffff"],["#d8f7e4","#9fd9b6","#ffffff"],["#ffe1f0","#f2a9cc","#ffffff"]],"shapes":[["r",[8,3,16,17,8],"b",""],["c",[10,20,2.2],"b","1"],["c",[14.4,20.6,2.2],"b","2"],["c",[18.8,20,2.2],"b","1"],["c",[22,20.4,2],"b","2"],["e",[13,10,1.4,2],"k","eye"],["e",[19,10,1.4,2],"k","eye"],["e",[16,14.6,1.6,1.2],"d",""],["e",[11,13,1.3,0.8],"#ff8fa3",""],["e",[21,13,1.3,0.8],"#ff8fa3",""]]},"noel":{"name":"Papai Noel","coats":[["#e5484d","#a3242a","#ffffff"],["#30a46c","#1b6b44","#ffffff"],["#3e63dd","#253f99","#ffffff"]],"shapes":[["r",[11,18,3,6,1.2],"k","1"],["e",[15,14.5,7.5,6.5],"b",""],["e",[15,20,7,1.6],"l",""],["r",[17,18,3,6,1.2],"k","2"],["r",[7.6,13.6,14.8,2.2,0.6],"k",""],["r",[13.8,13.2,3,3,0.6],"#ffcc00",""],["e",[19.5,14,1.8,3],"d",""],["c",[19,7.5,4.5],"#ffd9b8",""],["p",[16.5,10,24,8.5,23,13.5,19,15.5,16,12.5],"l",""],["p",[14.5,6.2,13,1.6,24,5.8],"b",""],["c",[13,1.8,1.7],"l",""],["r",[14,4.8,10.5,2.4,1.2],"l",""],["c",[21,7.6,0.8],"k","eye"],["c",[23.4,9,0.9],"#ff8fa3",""]]},"cavaleiro":{"name":"Cavaleiro","coats":[["#aeb6bf","#6b7480","#e5484d"],["#d4af37","#8a6d12","#3e63dd"],["#5b5f6b","#33363d","#30a46c"]],"shapes":[["p",[10,11,5.5,21,11,19.5],"l",""],["r",[11,18,2.8,6,1],"d","1"],["r",[9.5,10.5,11,9,3],"b",""],["r",[9.5,14,11,1.6,0.6],"d",""],["r",[16.5,18,2.8,6,1],"d","2"],["r",[22,5,1.3,10.5,0.6],"#e8ecf1",""],["r",[20.3,15.2,4.7,1.4,0.6],"#ffcc00",""],["r",[22,16.4,1.3,2.6,0.5],"#8a5a2b",""],["e",[19.8,15.5,1.8,2.4],"d",""],["p",[12,3.5,8.5,0.5,15.5,1.8],"l",""],["r",[10,2.5,10,9,4],"b",""],["r",[14.5,5.4,6,2.2,0.9],"k",""],["c",[17.6,6.5,0.75],"w","eye"],["c",[19.4,6.5,0.75],"w","eye"]]},"robo":{"name":"Robô","coats":[["#b8c2cc","#6d7885","#5ee0ff"],["#ffb020","#b87300","#fff1b8"],["#7d8cff","#4251c9","#c9ffde"]],"shapes":[["r",[15.4,1,1.2,4,0.6],"d",""],["c",[16,1.4,1.4],"#ff453a",""],["r",[11,18,3,6,1],"d","1"],["r",[18,18,3,6,1],"d","2"],["r",[9,11,14,9,2.5],"b",""],["r",[13,13.5,6,3.5,1.2],"l",""],["r",[10,4,12,8,3],"b",""],["r",[11.5,5.5,9,5,2],"#1c2430",""],["c",[14,8,1.2],"l","eye"],["c",[18,8,1.2],"l","eye"]]},"guerreiro":{"name":"Guerreiro","coats":[["#a87b4f","#5a3d22","#4fb8ff"],["#2b2b30","#121214","#ff453a"],["#e8e1d4","#9a8a70","#30d158"]],"shapes":[["r",[20.1,0.6,1.9,11.2,0.95],"l","saber"],["r",[20.65,1.2,0.8,10.2,0.4],"w","saber"],["r",[20.4,11.5,1.3,3.6,0.5],"#9aa3ad","saber"],["r",[12,18,2.8,6,1],"d","1"],["r",[16,18,2.8,6,1],"d","2"],["p",[11.5,9.5,18.5,9.5,20.5,20,9.5,20],"b",""],["p",[14.2,9.5,16.2,9.5,15.6,13.6,14.8,13.6],"#f1e6d2",""],["r",[10.6,14,9.2,1.6,0.6],"d",""],["r",[17.5,11,3.6,1.9,0.9],"b",""],["c",[21,12.6,1.2],"#ffd9b8",""],["c",[15.5,6,3.7],"#ffd9b8",""],["p",[11.7,6.2,12.3,2.8,15,1.8,18.6,2.6,19.3,4.8,16,4,13.6,4.6,13,7.5],"#4a3020",""],["c",[16.8,6.3,0.7],"k","eye"],["c",[18.5,6.3,0.7],"k","eye"]]},"guerreira":{"name":"Guerreira","coats":[["#e8e1d4","#9a8a70","#4fb8ff"],["#5b4a8a","#2f2550","#bf5af2"],["#2b2b30","#121214","#ff453a"]],"shapes":[["r",[20.1,0.6,1.9,11.2,0.95],"l","saber"],["r",[20.65,1.2,0.8,10.2,0.4],"w","saber"],["r",[20.4,11.5,1.3,3.6,0.5],"#9aa3ad","saber"],["r",[12,18,2.8,6,1],"d","1"],["r",[16,18,2.8,6,1],"d","2"],["p",[11.5,9.5,18.5,9.5,20.5,20,9.5,20],"b",""],["p",[14.2,9.5,16.2,9.5,15.6,13.6,14.8,13.6],"#f1e6d2",""],["r",[10.6,14,9.2,1.6,0.6],"d",""],["r",[17.5,11,3.6,1.9,0.9],"b",""],["c",[21,12.6,1.2],"#ffd9b8",""],["p",[11.4,6,12.6,10.8,14,10.4,13.4,6],"#6b3a1f",""],["c",[15.5,6,3.7],"#ffd9b8",""],["p",[11.7,6.2,12.3,2.8,15,1.7,18.6,2.5,19.3,4.8,16,4,13.6,4.4,13,7.5],"#6b3a1f",""],["c",[11.6,3.4,1.9],"#6b3a1f",""],["c",[16.8,6.3,0.7],"k","eye"],["c",[18.5,6.3,0.7],"k","eye"],["e",[18.6,8,0.9,0.5],"#ff8fa3",""]]}};
 /// O mascote mora em cima da barra (só com a Dock embaixo). Anda conforme o
 /// processador ou a memória: dorme, senta, anda, corre. Cada passo é um movimento
 /// por batida do relógio da página; parado, a página volta às batidas de 5 s.
@@ -2070,13 +2196,15 @@ function petSvg(kind, coat) {
   const sp = PETS[kind], c = sp.coats[(coat || 0) % sp.coats.length];
   const col = v => ({ b: c[0], d: c[1], l: c[2], k: "#1c1c1e", w: "#ffffff" })[v] || v;
   const fire = kind === "dragao" ? `<g class="fire"><polygon points="28.5,10 36,7.6 34,10.4 37.5,11.6 33.6,12.6 28.5,12.2" fill="#ff9f0a"/><polygon points="28.5,10.6 33.4,9.6 32.4,11.2 28.5,11.7" fill="#ffd60a"/></g>` : "";
+  // O fantasma dorme dentro de um caldeirão.
+  const pot = kind === "fantasma" ? `<g class="pot"><ellipse cx="16" cy="20.6" rx="8.6" ry="4" fill="#2a2a32"/><rect x="6.6" y="15.4" width="18.8" height="2.4" rx="1.2" fill="#4a4a56"/><ellipse cx="16" cy="15.6" rx="8" ry=".9" fill="#7cf29a"/><rect x="9" y="23.6" width="2" height="1.4" rx=".5" fill="#2a2a32"/><rect x="21" y="23.6" width="2" height="1.4" rx=".5" fill="#2a2a32"/></g>` : "";
   return `<svg viewBox="-2 0 34 25">${sp.shapes.map(([t, a, f, tag]) => {
-    const at = `fill="${col(f)}"${tag === "eye" ? ' class="eye"' : tag ? ` data-t="${tag}"` : ""}`;
+    const at = `fill="${col(f)}"${tag === "eye" || tag === "saber" ? ` class="${tag}"` : tag ? ` data-t="${tag}"` : ""}`;
     if (t === "c") return `<circle cx="${a[0]}" cy="${a[1]}" r="${a[2]}" ${at}/>`;
     if (t === "e") return `<ellipse cx="${a[0]}" cy="${a[1]}" rx="${a[2]}" ry="${a[3]}" ${at}/>`;
     if (t === "r") return `<rect x="${a[0]}" y="${a[1]}" width="${a[2]}" height="${a[3]}" rx="${a[4]}" ${at}/>`;
     return `<polygon points="${a.join(" ")}" ${at}/>`;
-  }).join("")}${fire}</svg>`;
+  }).join("")}${fire}${pot}</svg>`;
 }
 const BOWL = `<svg viewBox="0 0 16 9"><circle cx="5" cy="3" r="1.6" fill="#a0522d"/><circle cx="8" cy="2.4" r="1.6" fill="#8b4513"/><circle cx="11" cy="3" r="1.6" fill="#a0522d"/><path d="M1 3.5h14l-1.6 5H2.6z" fill="#ff375f"/><rect x="1" y="3.5" width="14" height="1.3" rx=".6" fill="#ff8fa3"/></svg>`;
 function renderPet() {
@@ -2160,6 +2288,13 @@ function petTick(redraw) {
     el.querySelector(".say").textContent = PET_SAYS[cfg.kind] || "";
   }
   const talking = now < (PET.sayUntil || 0);
+  // Parado, de vez em quando: boceja, se espreguiça, se lambe; quem tem espada treina.
+  if (!redraw && mode === "senta" && !still() && !talking && now > (PET.idleUntil || 0) + 7000 && Math.random() < .1) {
+    const opts = PET_IDLE[cfg.kind] || ["boceja", "estica", "lambe"];
+    PET.idle = opts[Math.floor(Math.random() * opts.length)];
+    PET.idleUntil = now + 2100;
+  }
+  const idle = mode === "senta" && now < (PET.idleUntil || 0) ? " " + PET.idle : "";
   // Só mexe no que mudou: no Linux cada mudança redesenha a janela.
   const say = el.querySelector(".say"), side = PET.dir > 0 ? "left" : "right";
   if (say.dataset.side !== side) { say.dataset.side = side; say.style.left = side === "left" ? "55%" : "auto"; say.style.right = side === "left" ? "auto" : "55%"; }
@@ -2168,7 +2303,7 @@ function petTick(redraw) {
   PET.mode = mode;
   const steppy = STEPS && (mode === "anda" || mode === "corre") && tickFast && !still();
   const legs = steppy ? (el.classList.contains("p2") ? " passo p2" : " passo p1") : ` ${PET.flip ? "s1" : "s2"}`;
-  const cls = `${mode}${legs} k-${cfg.kind}${now < PET.loveUntil ? " love" : ""}${talking ? (cfg.kind === "dragao" ? " fire" : " talk") : ""}${el.classList.contains("hop") ? " hop" : ""}`;
+  const cls = `${mode}${legs} k-${cfg.kind}${now < PET.loveUntil ? " love" : ""}${talking ? (cfg.kind === "dragao" ? " fire" : " talk") : ""}${el.classList.contains("hop") ? " hop" : ""}${idle}${STEPS ? " lnx" : ""}`;
   if (el.className !== cls) el.className = cls;
   const stepMove = STEPS && !redraw && x0 != null && Math.round(PET.x) !== x0;
   if (steppy || stepMove) {
@@ -2201,7 +2336,9 @@ function petSteps(el, from, to) {
   step();
 }
 /// O que cada um diz de vez em quando (o dragão, em vez de falar, solta fogo).
-const PET_SAYS = { gato: "miau", cachorro: "au au!", raposa: "yip!", dino: "RAWR!", passarinho: "piu piu", pinguim: "quá!", fantasma: "buu!", noel: "Ho ho ho!", cavaleiro: "Avante!", robo: "bip bop" };
+const PET_SAYS = { gato: "miau", cachorro: "au au!", raposa: "yip!", dino: "RAWR!", passarinho: "piu piu", pinguim: "quá!", fantasma: "buu!", noel: "Ho ho ho!", cavaleiro: "Avante!", robo: "bip bop", guerreiro: "Hyah!", guerreira: "Hyah!" };
+/// O que cada um faz quando está à toa (os outros bocejam, se espreguiçam e se lambem).
+const PET_IDLE = { guerreiro: ["kata", "kata", "estica"], guerreira: ["kata", "kata", "estica"], cavaleiro: ["boceja", "estica"], robo: ["boceja", "estica"], noel: ["boceja", "estica"], fantasma: ["boceja", "estica"] };
 /// A escolha do bicho nos Ajustes da Dock.
 function petSettings(tab) {
   const p = look().pet || null;
@@ -2292,11 +2429,33 @@ const saveMen = () => localStorage.setItem("bonecos", JSON.stringify(men));
 function buildMen() {
   const avg = pileAvg();
   let made = false;
-  for (const [fx, need] of SNOWMEN) if (avg >= need && !men.some(b => b.x === fx)) { men.push({ x: fx, hat: Math.floor(Math.random() * HATS.length), scarf: Math.floor(Math.random() * SCARVES.length) }); made = true; }
+  for (const [fx, need] of SNOWMEN) if (avg >= need && !men.some(b => (b.slot ?? b.x) === fx)) { men.push({ x: fx, slot: fx, hat: Math.floor(Math.random() * HATS.length), scarf: Math.floor(Math.random() * SCARVES.length) }); made = true; }
   if (made) saveMen();
 }
 function dressMen() { for (const b of men) { b.hat = (b.hat + 1) % HATS.length; b.scarf = (b.scarf + 1) % SCARVES.length; } saveMen(); paintPile(); }
 function meltMen() { men.length = 0; saveMen(); paintPile(); }
+/// Os bonecos são de mexer: arraste para levar um pela barra; dois cliques trocam a roupa dele.
+function manAt(e) {
+  if (!pileOn() || !men.length) return null;
+  const g = pileGeo();
+  return men.find(b => { const x = g.left + b.x * g.w, y = g.base - pileAt(g, x) + 2; return Math.abs(e.clientX - x) < 10 && e.clientY < y + 2 && e.clientY > y - 34; }) || null;
+}
+document.addEventListener("pointerdown", e => {
+  const b = manAt(e);
+  if (!b || e.button !== 0) return;
+  e.preventDefault(); e.stopPropagation();
+  const g = pileGeo(), x0 = e.clientX, bx = b.x;
+  const move = ev => { b.x = clamp(bx + (ev.clientX - x0) / g.w, .04, .96); paintPile(); };
+  const up = () => { removeEventListener("pointermove", move); removeEventListener("pointerup", up); saveMen(); };
+  addEventListener("pointermove", move); addEventListener("pointerup", up);
+}, true);
+document.addEventListener("dblclick", e => {
+  const b = manAt(e);
+  if (!b) return;
+  e.stopPropagation();
+  b.hat = (b.hat + 1) % HATS.length; b.scarf = (b.scarf + 1) % SCARVES.length;
+  saveMen(); paintPile();
+}, true);
 function drawSnowman(ctx, x, y, s, man = { hat: 0, scarf: 0 }) {
   ctx.save();
   ctx.translate(x, y); ctx.scale(s, s);
@@ -2447,6 +2606,7 @@ window.Dock = {
   live(l) {
     const before = JSON.stringify([S.live.run, S.live.open, !!S.live.battery, S.live.trash > 0, S.live.downloads]);
     S.live = { ...S.live, ...l };
+    if (l.net) S.netHist = [...(S.netHist || []), { down: +l.net.down || 0, up: +l.net.up || 0 }].slice(-30);
     if (before !== JSON.stringify([S.live.run, S.live.open, !!S.live.battery, S.live.trash > 0, S.live.downloads])) render(); else refreshWidgets();
     if (l.cpu !== undefined || l.mem !== undefined) { petTick(true); petPace(); }
   },

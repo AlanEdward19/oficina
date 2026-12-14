@@ -158,16 +158,31 @@ struct DockSnow: View {
     /// A pilha chegou na altura: nasce o boneco daquele lugar, com roupa sorteada.
     private func buildMen() {
         var made = false
-        for spot in Self.menAt where average >= spot.need && !men.contains(where: { $0.x == spot.x }) {
-            men.append(DockSnowman(x: spot.x, hat: Int.random(in: 0..<3), scarf: Int.random(in: 0..<4)))
+        for spot in Self.menAt where average >= spot.need && !men.contains(where: { ($0.slot ?? $0.x) == spot.x }) {
+            men.append(DockSnowman(x: spot.x, hat: Int.random(in: 0..<3), scarf: Int.random(in: 0..<4), slot: spot.x))
             made = true
         }
         if made { saveMen() }
     }
 
     func dressMen() {
-        men = men.map { DockSnowman(x: $0.x, hat: ($0.hat + 1) % 3, scarf: ($0.scarf + 1) % 4) }
+        for i in men.indices { dress(i, save: false) }
         saveMen()
+    }
+
+    /// Dois cliques num boneco: chapéu e cachecol seguintes.
+    func dress(_ i: Int, save: Bool = true) {
+        guard men.indices.contains(i) else { return }
+        men[i].hat = (men[i].hat + 1) % 3
+        men[i].scarf = (men[i].scarf + 1) % 4
+        if save { saveMen() }
+    }
+
+    /// Arrastando um boneco pela barra; solto, fica guardado onde parou.
+    func move(_ i: Int, to x: CGFloat, done: Bool) {
+        guard men.indices.contains(i) else { return }
+        men[i].x = min(max(x, 0.04), 0.96)
+        if done { saveMen() }
     }
 
     func meltMen() {
@@ -229,6 +244,8 @@ struct DockSnowman: Codable, Equatable {
     var x: CGFloat
     var hat: Int
     var scarf: Int
+    /// Onde nasceu (o lugar dele na lista), mesmo depois de arrastado.
+    var slot: CGFloat? = nil
 }
 
 /// Desenha a pilha, os bonecos de neve e o limpa-neve logo acima da barra.
@@ -264,6 +281,24 @@ struct DockSnowCap: View {
             }
         }
         .allowsHitTesting(false)
+        .overlay {
+            // Os bonecos são de mexer: arraste pela barra, dois cliques trocam a roupa.
+            GeometryReader { geo in
+                let w = geo.size.width - 16, n = DockSnowPile.count
+                ForEach(Array(pile.men.enumerated()), id: \.offset) { i, man in
+                    let h = pile.heights[min(n - 1, max(0, Int(man.x * CGFloat(n))))]
+                    Color.white.opacity(0.001)
+                        .frame(width: 22, height: 34)
+                        .position(x: 8 + man.x * w, y: geo.size.height - h - 15)
+                        .gesture(DragGesture(minimumDistance: 3, coordinateSpace: .named("neve"))
+                            .onChanged { pile.move(i, to: ($0.location.x - 8) / w, done: false) }
+                            .onEnded { pile.move(i, to: ($0.location.x - 8) / w, done: true) })
+                        .simultaneousGesture(TapGesture(count: 2).onEnded { pile.dress(i) })
+                        .help(tr("Arraste para levar; dois cliques trocam a roupa"))
+                }
+            }
+            .coordinateSpace(name: "neve")
+        }
     }
 
     private func snowman(_ g: GraphicsContext, at p: CGPoint, scale s: CGFloat, man: DockSnowman) {
@@ -587,8 +622,10 @@ extension DockWidgetsRow {
     }
 
     var netTile: some View {
-        button({ openSettings("x-apple.systempreferences:com.apple.Network-Settings.extension") }) {
-            WidgetTile(theme: theme, size: size) {
+        let chart = prefs.style(.rede, vertical: vertical) == "grafico"
+        return button({ openSettings("x-apple.systempreferences:com.apple.Network-Settings.extension") }) {
+            WidgetTile(theme: theme, size: size, wide: chart) {
+                HStack(spacing: size * 0.08) {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 2) {
                         Image(systemName: "arrow.down").foregroundStyle(.green)
@@ -603,6 +640,9 @@ extension DockWidgetsRow {
                 .monospacedDigit()
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
+                if chart { DockNetChart(history: feeds.netHistory).frame(height: size * 0.6) }
+                }
+                .padding(.horizontal, chart ? size * 0.12 : 0)
             }
         }
     }

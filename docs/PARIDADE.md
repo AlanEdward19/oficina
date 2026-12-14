@@ -162,7 +162,7 @@ o Linux num Xvfb, sem placa de vídeo), tira prints e mede CPU e memória parada
 | Clique traz a janela; clique no da frente minimiza | ✅ |
 | Shift+clique e botão do meio abrem janela nova | ✅ |
 | Ampliação como no Mac (vizinhos abrem espaço) | ✅ ampliar, crescer ou nada; widgets ampliam junto |
-| Animação ao abrir | ✅ pular, pulsar ou nada |
+| Animação ao abrir | ✅ pular, pulsar, tremer ou nada (no Mac também, em Ajustes › Ao abrir um app) |
 | Arrastar para reordenar, arrastar para fora para tirar | ✅ |
 | Menu do app (mostrar na pasta, manter, tirar, fechar janelas) | ✅ |
 | Ícones nítidos | ✅ ícone grande do Windows (até 128 px) e opção de placas |
@@ -188,10 +188,10 @@ o Linux num Xvfb, sem placa de vídeo), tira prints e mede CPU e memória parada
 |---|---|
 | Relógio digital e analógico, data | ✅ clique abre a central do Windows (agenda e notificações) |
 | Clima com previsão de 5 dias | ✅ Open-Meteo, cidade escolhida, sem pedir localização |
-| Uso do Claude | ✅ sessão e semana no anel, tokens do dia e da semana, projeto do dia |
+| Uso do Claude | ✅ sessão e semana no anel, tokens do dia e da semana, projeto do dia; estilo "Tokens do dia" com meta por dia (1M, 5M ou 20M), o anel enche até a meta |
 | Sistema (processador e memória) | ✅ clique abre o Gerenciador de Tarefas |
 | Bateria | ✅ |
-| Foco / Pomodoro | ✅ 5 a 60 min, pausa de 5 depois; **a Faísca avisa** no fim |
+| Foco / Pomodoro | ✅ 5 a 60 min, pausa de 5 depois; Pomodoro de verdade (25 + 5, pausa longa de 15 a cada 4, o anel mostra 1/4…4/4); **a Faísca avisa** no fim |
 | Nota | ✅ |
 | Downloads em pilha, com contagem de novos | ✅ |
 | Lixeira cheia/vazia, esvaziar com a confirmação do Windows | ✅ |
@@ -213,6 +213,8 @@ o Linux num Xvfb, sem placa de vídeo), tira prints e mede CPU e memória parada
 | Captura de tela | ✅ o recorte do próprio sistema (Win+Shift+S; no Linux, a ferramenta instalada) |
 | Favoritos | ✅ até 24 sites; só abre endereços http e https |
 | Coleção de apps | ✅ até 12 apps num ícone só, os quatro primeiros no desenho |
+| Estilos de cada widget | ✅ botão direito › Estilo: bateria (anel, estado, só o ícone), sistema (anéis, barras, números), rede (números ou com gráfico), clima (condições, agora, previsão de 5 dias), água (anel, copo, aquário), agenda (ícone, próximo evento, data + próximo, data + agenda), lembretes (sino, próximo, contagem), nota em seis cores e Claude (limites ou tokens do dia). No Mac, no Windows e no Linux |
+| Espaços entre widgets | ✅ Espaço pequeno e Espaço grande, para separar grupos |
 | Uso do Codex | ✅ janela de 5 h, semana ou mês no anel com a hora em que volta; tokens de hoje, da semana e de 30 dias, e o modelo mais usado; lê os registros do próprio Codex (`~/.codex/sessions`), sem login e sem internet |
 | Uso do OpenCode | ✅ tokens e custo em dólar de hoje, da semana e de 30 dias, por provedor, e o modelo mais usado; lê o armazenamento do próprio OpenCode (`~/.local/share/opencode`) |
 | Cronômetro | ✅ começar, pausar, voltas e zerar; sobrevive a fechar o app; só atualiza a cada segundo enquanto corre |
@@ -238,8 +240,8 @@ Feita em SwiftUI (`Dock.swift` e `DockWidgets.swift`), sem página web, para gas
 | Atalhos | ✅ widget que lista os Atalhos do macOS e roda o escolhido, pelo `shortcuts` do sistema |
 | Bandeja ao arrastar arquivos (Drop Zone) | ✅ ao arrastar arquivos de qualquer app, uma bandeja de vidro aparece no canto de baixo à esquerda; soltou, vão para a Prateleira. Desliga no botão direito da Dock |
 | Cópias automáticas dos ambientes, exportar e importar | ✅ uma cópia ao abrir e outra ao sair (só quando mudou), as 20 mais novas; botão direito › Cópias dos ambientes restaura, exporta e importa. Antes de trocar, a atual vira cópia |
-| Mascote com espécies (gato, cachorro, dragão…) que reage ao processador | ✅ onze bichos (gato, cachorro, raposa, dino, dragão, passarinho, pinguim, fantasma, Papai Noel, cavaleiro, robô), três pelagens e três tamanhos (Pequeno, Médio, Grande); dorme, senta, anda e corre conforme o processador ou a memória; clique faz carinho e o menu põe comida. "Num cantinho" deixa ele passear só perto de casa, "Mostrar a medida" põe o número em cima dele, e cada bicho tem o seu jeito: o dragão solta fogo, o fantasma flutua, o dino diz RAWR! e o Papai Noel, Ho ho ho!. No Mac, no Windows e no Linux, sem relógio próprio; no Linux anda em passinhos, perto de 2% de um núcleo andando |
-| Neve que acumula na tela e bonecos de neve (Xtreme Xmas) | ✅ no tema de Natal a neve acumula em cima da barra e fica guardada; funda, aparecem bonecos de neve que ficam, de cartola, gorro e cachecol ("Trocar a roupa dos bonecos", "Desmanchar os bonecos de neve"); cheia, passa um limpa-neve que desvia dos bonecos. Neve leve, normal ou nevasca. No Mac, "Neve na tela toda" faz a neve cair por cima de tudo e assentar em cima das janelas (some da janela que você mexe). Grátis, nos três sistemas; entre nevadas a tela fica parada |
+| Mascote com espécies (gato, cachorro, dragão…) que reage ao processador | ✅ treze bichos (gato, cachorro, raposa, dino, dragão, passarinho, pinguim, fantasma, Papai Noel, cavaleiro, robô, guerreiro e guerreira com espada de luz), três pelagens e três tamanhos (Pequeno, Médio, Grande); dorme, senta, anda e corre conforme o processador ou a memória; clique faz carinho e o menu põe comida. "Num cantinho" deixa ele passear só perto de casa, "Mostrar a medida" põe o número em cima dele, e cada bicho tem o seu jeito: o dragão solta fogo, o fantasma flutua, o dino diz RAWR! e o Papai Noel, Ho ho ho!. À toa, eles bocejam, se espreguiçam e se lambem; o guerreiro e a guerreira treinam golpes com a espada, que se apaga quando dormem; o fantasma dorme num caldeirão. No Mac, com a Dock escondida, o mascote fica na beirada da tela. No Mac, no Windows e no Linux, sem relógio próprio; no Linux anda em passinhos, perto de 2% de um núcleo andando |
+| Neve que acumula na tela e bonecos de neve (Xtreme Xmas) | ✅ no tema de Natal a neve acumula em cima da barra e fica guardada; funda, aparecem bonecos de neve que ficam, de cartola, gorro e cachecol ("Trocar a roupa dos bonecos", "Desmanchar os bonecos de neve"); arraste um boneco para levá-lo pela barra e dê dois cliques para trocar a roupa só dele; cheia, passa um limpa-neve que desvia dos bonecos. Neve leve, normal ou nevasca. No Mac, "Neve na tela toda" faz a neve cair por cima de tudo e assentar em cima das janelas (some da janela que você mexe). Grátis, nos três sistemas; entre nevadas a tela fica parada |
 | Histórico da área de transferência cifrado no disco | ✅ AES-GCM com uma chave deste Mac (sal aleatório só seu + o identificador do Mac): a cópia levada a outro computador não abre. Sem pedir o Keychain a cada atualização |
 | Layout do teclado | ✅ a fonte de entrada do macOS, pelo aviso do próprio sistema quando muda; o clique lista os layouts ligados para trocar |
 | AirDrop e Prateleira | ✅ solte arquivos no AirDrop para mandar; na Prateleira eles ficam guardados à mão, e arrastar o ícone leva o mais novo |
