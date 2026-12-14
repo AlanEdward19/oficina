@@ -35,7 +35,7 @@ done
 echo "Dock do macOS some sozinha: $(defaults read com.apple.dock autohide 2>&1), atraso: $(defaults read com.apple.dock autohide-delay 2>&1)" >> "$out/relatorio.txt"
 
 start() {
-  OFICINA_DOCK_FIXA=1 "$app/Contents/MacOS/Oficina" >> "$out/oficina-saida.txt" 2>> "$out/oficina-erros.txt" &
+  OFICINA_DOCK_FIXA=1 OFICINA_ENFEITE=1.4 "$app/Contents/MacOS/Oficina" >> "$out/oficina-saida.txt" 2>> "$out/oficina-erros.txt" &
   pid=$!
   sleep "$1"
   kill -0 $pid 2>/dev/null || echo "A Oficina fechou sozinha" >> "$out/relatorio.txt"
@@ -45,13 +45,22 @@ stop() { kill $pid 2>/dev/null; pkill -f "$app/Contents/MacOS/oficinad"; sleep 2
 read -r W H < <(swift -e 'import AppKit; let f = NSScreen.main!.frame; print(Int(f.width), Int(f.height))' 2>/dev/null || echo "1024 768")
 echo "tela: ${W}x${H}" >> "$out/relatorio.txt"
 
-for theme in vidro claro grafite faisca neon papel canarinho meia-noite cristal foguete natal noite-de-neve bengala halloween noite-assombrada doces; do
+for theme in vidro claro grafite faisca flutuante neon papel canarinho meia-noite cristal foguete natal noite-de-neve bengala halloween noite-assombrada doces juizo-final armadura mutante galaxia lado-sombrio magia-escarlate magia-esmeralda magia-safira magia-ambar; do
   defaults write $id dockTheme -string $theme
   start 18
   /tmp/mouse $((W / 2)) 200; sleep 1
   screencapture -x "$out/tema-$theme.png"
   stop
 done
+
+# Tema ajustado: vidro tingido de roxo, cantos redondos e contorno na cor de destaque.
+defaults write $id dockTheme -string vidro
+defaults write $id dockBarTint -string "#bf5af2"; defaults write $id dockCorners -string redondos; defaults write $id dockOutline -string cor
+start 18
+/tmp/mouse $((W / 2)) 200; sleep 1
+screencapture -x "$out/tema-ajustado.png"
+stop
+defaults delete $id dockBarTint; defaults delete $id dockCorners; defaults delete $id dockOutline
 
 # Mascote: com o processador ocupado ele sai passeando pela barra.
 defaults write $id dockPet -string raposa
@@ -225,7 +234,7 @@ defaults write $id rascunhos -string '[{"id":"6F1D0C2A-3B4E-4C5D-8E9F-0A1B2C3D4E
 defaults write $id rascunhoPrevia -bool true
 for tab in sistema acoes clipboard notas apps; do
   extra=""; [ $tab = apps ] && extra="--fixar=/tmp/amostra.png"
-  OFICINA_DOCK_FIXA=1 "$app/Contents/MacOS/Oficina" --abrir-barra=$tab $extra >> "$out/oficina-saida.txt" 2>> "$out/oficina-erros.txt" &
+  OFICINA_DOCK_FIXA=1 OFICINA_ENFEITE=1.4 "$app/Contents/MacOS/Oficina" --abrir-barra=$tab $extra >> "$out/oficina-saida.txt" 2>> "$out/oficina-erros.txt" &
   pid=$!
   sleep 10
   if [ $tab = acoes ]; then

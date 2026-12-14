@@ -38,8 +38,170 @@ struct DockThemeArt: View {
                     ctx.fill(Path(ellipseIn: CGRect(x: x, y: y, width: r * 2, height: r * 2)), with: .color(.white.opacity(0.35 + DockSnow.noise(i, 4) * 0.5)))
                 }
             }
+        case .galaxia, .ladoSombrio:
+            // Estrelas e uma lâmina de luz na beirada de cima.
+            Canvas { ctx, size in
+                for i in 0..<Int(max(size.width, size.height) / 30) {
+                    let x = DockSnow.noise(i, 11) * size.width, y = DockSnow.noise(i, 12) * size.height
+                    let r = 0.5 + DockSnow.noise(i, 13) * 0.7
+                    ctx.fill(Path(ellipseIn: CGRect(x: x, y: y, width: r * 2, height: r * 2)), with: .color(.white.opacity(0.3 + DockSnow.noise(i, 14) * 0.6)))
+                }
+                let c = theme.stroke
+                if vertical {
+                    var glow = ctx
+                    glow.addFilter(.blur(radius: 3))
+                    glow.fill(Path(CGRect(x: 0, y: 0, width: 5, height: size.height)), with: .color(c.opacity(0.9)))
+                    ctx.fill(Path(CGRect(x: 0, y: 0, width: 1.5, height: size.height)), with: .color(.white))
+                } else {
+                    var glow = ctx
+                    glow.addFilter(.blur(radius: 3))
+                    glow.fill(Path(CGRect(x: 0, y: 0, width: size.width, height: 5)), with: .color(c.opacity(0.9)))
+                    ctx.fill(Path(CGRect(x: 0, y: 0, width: size.width, height: 1.5)), with: .color(.white))
+                }
+            }
+        case .mutante:
+            // Painéis amarelos nas pontas e um cinto embaixo.
+            Canvas { ctx, size in
+                let y = Color(red: 1, green: 0.8, blue: 0), k = Color(red: 0.06, green: 0.08, blue: 0.11)
+                let len = vertical ? size.height : size.width, cross = vertical ? size.width : size.height
+                let rect = { (a: CGFloat, b: CGFloat, c: CGFloat, d: CGFloat) in vertical ? CGRect(x: c, y: a, width: d, height: b) : CGRect(x: a, y: c, width: b, height: d) }
+                ctx.fill(Path(rect(0, 12, 0, cross)), with: .color(y))
+                ctx.fill(Path(rect(12, 2, 0, cross)), with: .color(k))
+                ctx.fill(Path(rect(len - 14, 2, 0, cross)), with: .color(k))
+                ctx.fill(Path(rect(len - 12, 12, 0, cross)), with: .color(y))
+                ctx.fill(Path(rect(14, len - 28, cross - 9, 1)), with: .color(k.opacity(0.9)))
+                ctx.fill(Path(rect(14, len - 28, cross - 8, 3)), with: .color(y.opacity(0.9)))
+            }
+        case .armadura:
+            // Faixas douradas em cima e embaixo, e o brilho do metal.
+            Canvas { ctx, size in
+                let gold = theme.stroke
+                ctx.fill(Path(CGRect(x: 0, y: 0, width: size.width, height: size.height * 0.4)),
+                         with: .linearGradient(Gradient(colors: [.white.opacity(0.28), .clear]), startPoint: .zero, endPoint: CGPoint(x: 0, y: size.height * 0.4)))
+                if vertical {
+                    ctx.fill(Path(CGRect(x: 0, y: 0, width: 2, height: size.height)), with: .color(gold))
+                    ctx.fill(Path(CGRect(x: size.width - 2, y: 0, width: 2, height: size.height)), with: .color(gold))
+                } else {
+                    ctx.fill(Path(CGRect(x: 0, y: 0, width: size.width, height: 2)), with: .color(gold))
+                    ctx.fill(Path(CGRect(x: 0, y: size.height - 2, width: size.width, height: 2)), with: .color(gold))
+                }
+            }
+        case .juizoFinal:
+            // Placas de ferro com rebites e um brilho verde por baixo.
+            Canvas { ctx, size in
+                let len = vertical ? size.height : size.width, cross = vertical ? size.width : size.height
+                let at = { (a: CGFloat, c: CGFloat) in vertical ? CGPoint(x: c, y: a) : CGPoint(x: a, y: c) }
+                var a: CGFloat = 103
+                while a < len {
+                    let p = at(a, 0)
+                    ctx.fill(Path(CGRect(x: p.x, y: p.y, width: vertical ? cross : 1, height: vertical ? 1 : cross)), with: .color(.black.opacity(0.6)))
+                    a += 104
+                }
+                a = 7
+                while a < len {
+                    for c in [6, cross - 6] {
+                        let p = at(a, c)
+                        ctx.fill(Path(ellipseIn: CGRect(x: p.x - 1.7, y: p.y - 1.7, width: 3.4, height: 3.4)), with: .color(Color(red: 0.16, green: 0.18, blue: 0.19)))
+                        ctx.fill(Path(ellipseIn: CGRect(x: p.x - 1.3, y: p.y - 1.3, width: 2.6, height: 2.6)), with: .color(Color(red: 0.6, green: 0.64, blue: 0.66)))
+                    }
+                    a += 52
+                }
+                let green = Color(red: 0.18, green: 0.82, blue: 0.42)
+                let band = vertical ? CGRect(x: 0, y: 0, width: 8, height: size.height) : CGRect(x: 0, y: size.height - 8, width: size.width, height: 8)
+                ctx.fill(Path(band), with: .linearGradient(Gradient(colors: [.clear, green.opacity(0.8)]),
+                                                           startPoint: vertical ? CGPoint(x: 8, y: 0) : CGPoint(x: 0, y: band.minY),
+                                                           endPoint: vertical ? .zero : CGPoint(x: 0, y: band.maxY)))
+            }
         default:
             EmptyView()
+        }
+    }
+}
+
+/// Velas (Magia), o núcleo brilhante (Armadura) e as faíscas verdes (Juízo
+/// Final) em cima da barra. As chamas tremulam e as faíscas sobem só uns
+/// segundos, de tempos em tempos, a 24 quadros por segundo; no resto do
+/// tempo (e com "Reduzir movimento") nada é redesenhado.
+struct DockThemeFx: View {
+    let theme: DockTheme
+    @Environment(\.accessibilityReduceMotion) private var reduce
+    @State private var live = false
+    @State private var start = Date()
+    /// Para os prints de teste: o desenho parado neste segundo da animação.
+    private let still = ProcessInfo.processInfo.environment["OFICINA_ENFEITE"].flatMap(Double.init)
+
+    static let height: CGFloat = 60
+
+    var body: some View {
+        if theme == .armadura {
+            Circle()
+                .fill(RadialGradient(colors: [.white, Color(red: 0.72, green: 0.96, blue: 1), Color(red: 0.16, green: 0.82, blue: 1), Color(red: 0.04, green: 0.35, blue: 0.48)],
+                                     center: .center, startRadius: 0, endRadius: 8))
+                .overlay(Circle().strokeBorder(theme.stroke, lineWidth: 2))
+                .frame(width: 18, height: 18)
+                .shadow(color: Color(red: 0.35, green: 0.86, blue: 1).opacity(0.7), radius: 6)
+                .offset(y: -9)
+                .allowsHitTesting(false)
+        } else if theme.magic || theme == .juizoFinal {
+            TimelineView(.animation(minimumInterval: 1.0 / 24, paused: !live || reduce || still != nil)) { ctx in
+                Canvas { g, size in
+                    let t: Double? = still ?? (live && !reduce ? ctx.date.timeIntervalSince(start) : nil)
+                    if theme.magic { candles(&g, size, t: t) } else if let t { embers(&g, size, t: t) }
+                }
+            }
+            .frame(height: Self.height)
+            .offset(y: -Self.height)
+            .allowsHitTesting(false)
+            .task(id: theme) { await loop() }
+        }
+    }
+
+    private func loop() async {
+        guard still == nil else { return }
+        let (rest, run) = theme.magic ? (50.0, 8.0) : (40.0, 7.6)
+        while !Task.isCancelled {
+            start = Date()
+            live = true
+            try? await Task.sleep(for: .seconds(run))
+            live = false
+            try? await Task.sleep(for: .seconds(rest))
+        }
+    }
+
+    private func candles(_ g: inout GraphicsContext, _ size: CGSize, t: Double?) {
+        let n = max(5, Int(size.width / 64))
+        let wax = Gradient(colors: [Color(red: 0.9, green: 0.86, blue: 0.78), Color(red: 1, green: 0.98, blue: 0.94), Color(red: 0.82, green: 0.78, blue: 0.67)])
+        let fire = Gradient(colors: [Color(red: 1, green: 0.98, blue: 0.88), Color(red: 1, green: 0.79, blue: 0.29), Color(red: 1, green: 0.54, blue: 0.12), .clear])
+        for i in 0..<n {
+            let x = (CGFloat(i) + 0.5) / CGFloat(n) * size.width
+            let top = size.height - 26 - CGFloat((i * 7) % 13)
+            let body = CGRect(x: x - 2.5, y: top, width: 5, height: 13)
+            g.fill(Path(roundedRect: body, cornerRadius: 1), with: .linearGradient(wax, startPoint: CGPoint(x: body.minX, y: 0), endPoint: CGPoint(x: body.maxX, y: 0)))
+            let k = t.map { 0.86 + 0.14 * CGFloat(sin($0 * 22 + Double(i) * 1.7)) } ?? 1
+            let fh = 8 * k, fw = 6 * (0.88 + 0.12 * k)
+            let flame = CGRect(x: x - fw / 2, y: top - fh - 1, width: fw, height: fh)
+            var glow = g
+            glow.addFilter(.blur(radius: 4))
+            glow.fill(Path(ellipseIn: flame.insetBy(dx: -3, dy: -3)), with: .color(Color(red: 1, green: 0.75, blue: 0.31).opacity(0.55)))
+            g.fill(Path(ellipseIn: flame), with: .radialGradient(fire, center: CGPoint(x: flame.midX, y: flame.maxY - fh * 0.3), startRadius: 0, endRadius: fh * 0.75))
+        }
+    }
+
+    private func embers(_ g: inout GraphicsContext, _ size: CGSize, t: Double) {
+        let green = Color(red: 0.18, green: 0.82, blue: 0.42), core = Color(red: 0.62, green: 1, blue: 0.75)
+        for i in 0..<12 {
+            let d = (Double(i) * 0.53).truncatingRemainder(dividingBy: 2.4)
+            guard t >= d, t < d + 5.2 else { continue }
+            let p = CGFloat((t - d).truncatingRemainder(dividingBy: 2.6) / 2.6)
+            let rise = 1 - (1 - p) * (1 - p)
+            let a = p < 0.15 ? p / 0.15 : 1 - (p - 0.15) / 0.85
+            let dx = CGFloat(i % 2 == 1 ? 1 : -1) * CGFloat(4 + (i * 5) % 12)
+            let x = CGFloat(4 + (i * 37) % 92) / 100 * size.width + dx * rise
+            let y = size.height - 2 - 46 * rise
+            var glow = g
+            glow.addFilter(.blur(radius: 3))
+            glow.fill(Path(ellipseIn: CGRect(x: x - 4, y: y - 4, width: 8, height: 8)), with: .color(green.opacity(0.85 * a)))
+            g.fill(Path(ellipseIn: CGRect(x: x - 1.5, y: y - 1.5, width: 3, height: 3)), with: .color(core.opacity(a)))
         }
     }
 }

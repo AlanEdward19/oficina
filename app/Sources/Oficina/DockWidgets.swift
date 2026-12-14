@@ -10,10 +10,12 @@ import SwiftUI
 // MARK: Temas
 
 enum DockTheme: String, CaseIterable, Identifiable {
-    case vidro, claro, grafite, faisca, neon, papel, canarinho
+    case vidro, claro, grafite, faisca, flutuante, neon, papel, canarinho
     case meiaNoite = "meia-noite", cristal, foguete
     case natal, noiteDeNeve = "noite-de-neve", bengala
     case halloween, noiteAssombrada = "noite-assombrada", doces
+    case juizoFinal = "juizo-final", armadura, mutante, galaxia, ladoSombrio = "lado-sombrio"
+    case magiaEscarlate = "magia-escarlate", magiaEsmeralda = "magia-esmeralda", magiaSafira = "magia-safira", magiaAmbar = "magia-ambar"
 
     var id: String { rawValue }
 
@@ -23,6 +25,7 @@ enum DockTheme: String, CaseIterable, Identifiable {
         case .claro: return tr("Vidro claro")
         case .grafite: return tr("Grafite")
         case .faisca: return tr("Faísca")
+        case .flutuante: return tr("Flutuante")
         case .neon: return tr("Neon")
         case .papel: return tr("Papel")
         case .canarinho: return tr("Canarinho")
@@ -35,6 +38,15 @@ enum DockTheme: String, CaseIterable, Identifiable {
         case .halloween: return tr("Halloween")
         case .noiteAssombrada: return tr("Noite assombrada")
         case .doces: return tr("Doces")
+        case .juizoFinal: return tr("Juízo Final")
+        case .armadura: return tr("Armadura")
+        case .mutante: return tr("Mutante")
+        case .galaxia: return tr("Galáxia")
+        case .ladoSombrio: return tr("Lado sombrio")
+        case .magiaEscarlate: return tr("Magia escarlate")
+        case .magiaEsmeralda: return tr("Magia esmeralda")
+        case .magiaSafira: return tr("Magia safira")
+        case .magiaAmbar: return tr("Magia âmbar")
         }
     }
 
@@ -57,7 +69,9 @@ enum DockTheme: String, CaseIterable, Identifiable {
         }
     }
 
-    var dark: Bool { ![.claro, .papel, .canarinho, .cristal, .bengala, .doces].contains(self) }
+    var dark: Bool { ![.claro, .papel, .canarinho, .cristal, .bengala, .doces, .magiaAmbar].contains(self) }
+    /// As quatro casas da Magia: velas flutuando em cima da barra.
+    var magic: Bool { [.magiaEscarlate, .magiaEsmeralda, .magiaSafira, .magiaAmbar].contains(self) }
     /// Fundo de vidro do sistema (os outros são cor sólida).
     var glass: Bool { [.vidro, .claro, .faisca, .cristal].contains(self) }
 
@@ -69,6 +83,7 @@ enum DockTheme: String, CaseIterable, Identifiable {
         case .cristal: return Color(red: 0.1, green: 0.14, blue: 0.2)
         case .bengala: return Color(red: 0.48, green: 0.05, blue: 0.08)
         case .doces: return Color(red: 0.23, green: 0.1, blue: 0)
+        case .magiaAmbar: return Color(red: 0.12, green: 0.09, blue: 0)
         default: return .white
         }
     }
@@ -87,6 +102,16 @@ enum DockTheme: String, CaseIterable, Identifiable {
         case .doces:
             let w = Color(red: 1, green: 0.98, blue: 0.93), y = Color(red: 1, green: 0.73, blue: 0.12), o = Color(red: 1, green: 0.45, blue: 0.09)
             return down([.init(color: w, location: 0), .init(color: w, location: 0.32), .init(color: y, location: 0.32), .init(color: y, location: 0.64), .init(color: o, location: 0.64), .init(color: o, location: 1)])
+        case .juizoFinal: return down([.init(color: Color(red: 0.28, green: 0.31, blue: 0.33), location: 0), .init(color: Color(red: 0.12, green: 0.13, blue: 0.15), location: 1)])
+        case .armadura:
+            return down([.init(color: Color(red: 0.8, green: 0.17, blue: 0.16), location: 0), .init(color: Color(red: 0.59, green: 0.07, blue: 0.07), location: 0.48), .init(color: Color(red: 0.41, green: 0.03, blue: 0.04), location: 1)])
+        case .mutante: return down([.init(color: Color(red: 0.1, green: 0.24, blue: 0.58), location: 0), .init(color: Color(red: 0.04, green: 0.11, blue: 0.31), location: 1)])
+        case .galaxia: return down([.init(color: Color(red: 0.02, green: 0.03, blue: 0.07), location: 0), .init(color: Color(red: 0, green: 0, blue: 0.02), location: 1)])
+        case .ladoSombrio: return down([.init(color: Color(red: 0.1, green: 0.02, blue: 0.03), location: 0), .init(color: Color(red: 0.02, green: 0, blue: 0), location: 1)])
+        case .magiaEscarlate: return down([.init(color: Color(red: 0.43, green: 0.07, blue: 0.1), location: 0), .init(color: Color(red: 0.2, green: 0.02, blue: 0.04), location: 1)])
+        case .magiaEsmeralda: return down([.init(color: Color(red: 0.06, green: 0.27, blue: 0.17), location: 0), .init(color: Color(red: 0.02, green: 0.1, blue: 0.06), location: 1)])
+        case .magiaSafira: return down([.init(color: Color(red: 0.09, green: 0.17, blue: 0.39), location: 0), .init(color: Color(red: 0.03, green: 0.06, blue: 0.17), location: 1)])
+        case .magiaAmbar: return down([.init(color: Color(red: 0.96, green: 0.78, blue: 0.2), location: 0), .init(color: Color(red: 0.84, green: 0.63, blue: 0.07), location: 1)])
         default: return AnyShapeStyle(bar)
         }
     }
@@ -97,6 +122,7 @@ enum DockTheme: String, CaseIterable, Identifiable {
         case .vidro: return .black.opacity(0.12)
         case .claro: return .white.opacity(0.35)
         case .faisca: return Color(red: 1, green: 0.55, blue: 0.1).opacity(0.10)
+        case .flutuante: return .clear
         case .grafite: return Color(red: 0.16, green: 0.17, blue: 0.19)
         case .neon: return Color(red: 0.05, green: 0.04, blue: 0.11)
         case .papel: return Color(red: 0.96, green: 0.93, blue: 0.87)
@@ -110,6 +136,15 @@ enum DockTheme: String, CaseIterable, Identifiable {
         case .bengala: return Color(red: 1, green: 0.98, blue: 0.98)
         case .noiteAssombrada: return Color(red: 0.04, green: 0.1, blue: 0.11)
         case .doces: return Color(red: 1, green: 0.73, blue: 0.12)
+        case .juizoFinal: return Color(red: 0.18, green: 0.2, blue: 0.22)
+        case .armadura: return Color(red: 0.59, green: 0.07, blue: 0.07)
+        case .mutante: return Color(red: 0.06, green: 0.16, blue: 0.42)
+        case .galaxia: return Color(red: 0.01, green: 0.01, blue: 0.04)
+        case .ladoSombrio: return Color(red: 0.06, green: 0.01, blue: 0.01)
+        case .magiaEscarlate: return Color(red: 0.31, green: 0.05, blue: 0.07)
+        case .magiaEsmeralda: return Color(red: 0.04, green: 0.18, blue: 0.11)
+        case .magiaSafira: return Color(red: 0.06, green: 0.11, blue: 0.28)
+        case .magiaAmbar: return Color(red: 0.9, green: 0.7, blue: 0.13)
         }
     }
 
@@ -118,6 +153,7 @@ enum DockTheme: String, CaseIterable, Identifiable {
         case .vidro, .grafite: return .white.opacity(0.14)
         case .claro: return .white.opacity(0.7)
         case .faisca: return Color(red: 1, green: 0.62, blue: 0.16).opacity(0.65)
+        case .flutuante: return .clear
         case .neon: return Color(red: 1, green: 0.2, blue: 0.85)
         case .papel: return Color(red: 0.55, green: 0.45, blue: 0.33).opacity(0.35)
         case .canarinho: return Color(red: 0, green: 0.61, blue: 0.23)
@@ -130,6 +166,15 @@ enum DockTheme: String, CaseIterable, Identifiable {
         case .bengala: return Color(red: 0.84, green: 0.13, blue: 0.17)
         case .noiteAssombrada: return Color(red: 0.49, green: 1, blue: 0.69)
         case .doces: return Color(red: 0.65, green: 0.29, blue: 0)
+        case .juizoFinal: return Color(red: 0.12, green: 0.42, blue: 0.23)
+        case .armadura: return Color(red: 0.94, green: 0.76, blue: 0.29)
+        case .mutante: return Color(red: 1, green: 0.8, blue: 0)
+        case .galaxia: return Color(red: 0.5, green: 0.83, blue: 1)
+        case .ladoSombrio: return Color(red: 1, green: 0.16, blue: 0.16)
+        case .magiaEscarlate: return Color(red: 0.85, green: 0.68, blue: 0.24)
+        case .magiaEsmeralda: return Color(red: 0.79, green: 0.82, blue: 0.85)
+        case .magiaSafira: return Color(red: 0.75, green: 0.54, blue: 0.29)
+        case .magiaAmbar: return Color(red: 0.11, green: 0.11, blue: 0.12)
         }
     }
 
@@ -144,6 +189,14 @@ enum DockTheme: String, CaseIterable, Identifiable {
         case .noiteAssombrada: return Color(red: 0.49, green: 1, blue: 0.69).opacity(0.35)
         case .noiteDeNeve: return Color.white.opacity(0.2)
         case .meiaNoite: return Color(red: 0.55, green: 0.63, blue: 1).opacity(0.25)
+        case .juizoFinal: return Color(red: 0.18, green: 0.82, blue: 0.42).opacity(0.4)
+        case .armadura: return Color(red: 0.94, green: 0.76, blue: 0.29).opacity(0.3)
+        case .mutante: return Color(red: 1, green: 0.8, blue: 0).opacity(0.3)
+        case .galaxia: return Color(red: 0.31, green: 0.71, blue: 1).opacity(0.55)
+        case .ladoSombrio: return Color(red: 1, green: 0.16, blue: 0.16).opacity(0.55)
+        case .magiaEscarlate: return Color(red: 0.85, green: 0.68, blue: 0.24).opacity(0.3)
+        case .magiaEsmeralda: return Color(red: 0.79, green: 0.82, blue: 0.85).opacity(0.25)
+        case .magiaSafira: return Color(red: 0.75, green: 0.54, blue: 0.29).opacity(0.3)
         default: return nil
         }
     }
@@ -152,6 +205,7 @@ enum DockTheme: String, CaseIterable, Identifiable {
     var tile: Color {
         switch self {
         case .claro: return .white.opacity(0.55)
+        case .flutuante: return Color(red: 0.08, green: 0.08, blue: 0.09).opacity(0.5)
         case .papel: return .white.opacity(0.6)
         case .canarinho: return Color(red: 0, green: 0.61, blue: 0.23).opacity(0.14)
         case .neon: return Color(red: 0.2, green: 0.9, blue: 1).opacity(0.10)
@@ -161,6 +215,13 @@ enum DockTheme: String, CaseIterable, Identifiable {
         case .doces: return .white.opacity(0.42)
         case .foguete: return Color(red: 1, green: 0.47, blue: 0.16).opacity(0.1)
         case .noiteAssombrada: return Color(red: 0.49, green: 1, blue: 0.69).opacity(0.1)
+        case .juizoFinal: return Color(red: 0.18, green: 0.82, blue: 0.42).opacity(0.1)
+        case .armadura: return Color(red: 1, green: 0.84, blue: 0.47).opacity(0.14)
+        case .mutante: return Color(red: 1, green: 0.8, blue: 0).opacity(0.12)
+        case .galaxia: return Color(red: 0.5, green: 0.83, blue: 1).opacity(0.1)
+        case .ladoSombrio: return Color(red: 1, green: 0.16, blue: 0.16).opacity(0.1)
+        case .magiaEscarlate, .magiaSafira: return Color(red: 0.85, green: 0.68, blue: 0.24).opacity(0.12)
+        case .magiaAmbar: return .black.opacity(0.1)
         default: return .white.opacity(0.10)
         }
     }
@@ -178,6 +239,15 @@ enum DockTheme: String, CaseIterable, Identifiable {
         case .bengala: return Color(red: 0.84, green: 0.13, blue: 0.17)
         case .noiteAssombrada: return Color(red: 0.49, green: 1, blue: 0.69)
         case .doces: return Color(red: 1, green: 0.45, blue: 0.09)
+        case .juizoFinal: return Color(red: 0.18, green: 0.82, blue: 0.42)
+        case .armadura: return Color(red: 1, green: 0.84, blue: 0.42)
+        case .mutante: return Color(red: 1, green: 0.8, blue: 0)
+        case .galaxia: return Color(red: 0.5, green: 0.83, blue: 1)
+        case .ladoSombrio: return Color(red: 1, green: 0.16, blue: 0.16)
+        case .magiaEscarlate: return Color(red: 0.95, green: 0.79, blue: 0.3)
+        case .magiaEsmeralda: return Color(red: 0.84, green: 0.87, blue: 0.89)
+        case .magiaSafira: return Color(red: 0.88, green: 0.66, blue: 0.41)
+        case .magiaAmbar: return Color(red: 0.11, green: 0.11, blue: 0.12)
         default: return Color(red: 1, green: 0.62, blue: 0.16)
         }
     }
@@ -312,6 +382,10 @@ final class DockPrefs: ObservableObject {
     @Published var claudeBudget: Int { didSet { defaults.set(claudeBudget, forKey: "dockClaudeBudget") } }
     /// Animação ao abrir um app: pular, pulsar, tremer ou nada.
     @Published var launch: String { didSet { defaults.set(launch, forKey: "dockLaunch") } }
+    /// Ajustes por cima do tema: cantos, cor da barra (vidro tingido) e contorno. Vazio: o do tema.
+    @Published var corners: String { didSet { defaults.set(corners, forKey: "dockCorners") } }
+    @Published var barTint: String { didSet { defaults.set(barTint, forKey: "dockBarTint") } }
+    @Published var outline: String { didSet { defaults.set(outline, forKey: "dockOutline") } }
     /// Marca de app aberto: ponto ou linha.
     @Published var indicator: String { didSet { defaults.set(indicator, forKey: "dockIndicator") } }
     let waterGoal = 8
@@ -351,6 +425,9 @@ final class DockPrefs: ObservableObject {
         styles = defaults.dictionary(forKey: "dockWidgetStyles") as? [String: String] ?? [:]
         claudeBudget = defaults.integer(forKey: "dockClaudeBudget")
         launch = defaults.string(forKey: "dockLaunch") ?? "pular"
+        corners = defaults.string(forKey: "dockCorners") ?? ""
+        barTint = defaults.string(forKey: "dockBarTint") ?? ""
+        outline = defaults.string(forKey: "dockOutline") ?? ""
         indicator = defaults.string(forKey: "dockIndicator") ?? "ponto"
         bookmarks = Self.load("dockBookmarks") ?? []
         collection = defaults.stringArray(forKey: "dockCollection") ?? []
@@ -1671,6 +1748,23 @@ struct DockWidgetsRow: View {
             Divider()
             Button { prefs.seasonal.toggle() } label: {
                 if prefs.seasonal { Label(tr("Tema da época (Natal, Halloween)"), systemImage: "checkmark") } else { Text(tr("Tema da época (Natal, Halloween)")) }
+            }
+        }
+        Menu(tr("Ajustar o tema")) {
+            Picker(tr("Cantos"), selection: $prefs.corners) {
+                Text(tr("Do tema")).tag("")
+                Text(tr("Retos")).tag("retos")
+                Text(tr("Suaves")).tag("suaves")
+                Text(tr("Redondos")).tag("redondos")
+            }
+            Picker(tr("Cor da barra"), selection: $prefs.barTint) {
+                Text(tr("Do tema")).tag("")
+                ForEach(dockBarTints, id: \.hex) { c in Text(c.name).tag(c.hex) }
+            }
+            Picker(tr("Contorno"), selection: $prefs.outline) {
+                Text(tr("Do tema")).tag("")
+                Text(tr("Fino")).tag("fino")
+                Text(tr("Na cor de destaque")).tag("cor")
             }
         }
         if store.envs.count > 1 {
