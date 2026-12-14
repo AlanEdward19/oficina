@@ -266,6 +266,10 @@ final class DockPrefs: ObservableObject {
     @Published private(set) var water = 0
     @Published var focusEnd: Date? { didSet { defaults.set(focusEnd, forKey: "dockFocusEnd") } }
     @Published var focusMinutes: Int { didSet { defaults.set(focusMinutes, forKey: "dockFocusMinutes") } }
+    /// Pomodoro: quantos focos já fechou nesta rodada (nil: foco avulso).
+    @Published var pomodoro: Int? { didSet { defaults.set(pomodoro, forKey: "dockPomodoro") } }
+    /// O bloco que está correndo é uma pausa do Pomodoro.
+    @Published var focusPause: Bool { didSet { defaults.set(focusPause, forKey: "dockFocusPause") } }
     @Published var note: String { didSet { defaults.set(note, forKey: "dockNote") } }
     @Published var tasks: [DockTask] { didSet { store(tasks, "dockTasks") } }
     @Published var reminders: [DockReminder] { didSet { store(reminders, "dockReminders") } }
@@ -299,6 +303,8 @@ final class DockPrefs: ObservableObject {
     @Published var shelf: [String] { didSet { defaults.set(shelf, forKey: "dockShelf") } }
     /// Estilo de cada widget (bateria → "estado", nota → "rosa"…).
     @Published var styles: [String: String] { didSet { defaults.set(styles, forKey: "dockWidgetStyles") } }
+    /// Animação ao abrir um app: pular, pulsar, tremer ou nada.
+    @Published var launch: String { didSet { defaults.set(launch, forKey: "dockLaunch") } }
     let waterGoal = 8
 
     private let defaults = UserDefaults.standard
@@ -310,6 +316,8 @@ final class DockPrefs: ObservableObject {
         city = (defaults.data(forKey: "dockCity")).flatMap { try? JSONDecoder().decode(DockCity.self, from: $0) }
         focusEnd = (defaults.object(forKey: "dockFocusEnd") as? Date).flatMap { $0 > Date() ? $0 : nil }
         focusMinutes = defaults.object(forKey: "dockFocusMinutes") as? Int ?? 25
+        pomodoro = defaults.object(forKey: "dockPomodoro") as? Int
+        focusPause = defaults.bool(forKey: "dockFocusPause")
         water = defaults.string(forKey: "dockWaterDay") == Self.today ? defaults.integer(forKey: "dockWater") : 0
         note = defaults.string(forKey: "dockNote") ?? ""
         tasks = Self.load("dockTasks") ?? []
@@ -331,6 +339,7 @@ final class DockPrefs: ObservableObject {
         timerMinutes = defaults.object(forKey: "dockTimerMinutes") as? Int ?? 5
         countdown = Self.load("dockCountdown")
         styles = defaults.dictionary(forKey: "dockWidgetStyles") as? [String: String] ?? [:]
+        launch = defaults.string(forKey: "dockLaunch") ?? "pular"
         bookmarks = Self.load("dockBookmarks") ?? []
         collection = defaults.stringArray(forKey: "dockCollection") ?? []
         shelf = (defaults.stringArray(forKey: "dockShelf") ?? []).filter { FileManager.default.fileExists(atPath: $0) }
@@ -1330,7 +1339,8 @@ struct DockWidgetsRow: View {
                 TimelineView(.everyMinute) { ctx in
                     if let end = prefs.focusEnd, end > ctx.date {
                         let left = end.timeIntervalSince(ctx.date)
-                        DockRing(value: left / Double(prefs.focusMinutes * 60), color: theme.accent, track: track, label: "\(Int((left / 60).rounded(.up)))", caption: "MIN")
+                        DockRing(value: left / Double(prefs.focusMinutes * 60), color: prefs.focusPause ? .green : theme.accent, track: track, label: "\(Int((left / 60).rounded(.up)))",
+                                 caption: prefs.focusPause ? tr("PAUSA") : prefs.pomodoro.map { "\($0 % 4 + 1)/4" } ?? "MIN")
                     } else {
                         Image(systemName: "timer").font(.system(size: size * 0.4, weight: .medium))
                     }
@@ -1447,15 +1457,27 @@ struct DockWidgetsRow: View {
 
     private func focusClick() {
         if let end = prefs.focusEnd, end > Date() {
-            popMenu([BlockMenuItem(tr("Parar o foco"), symbol: "stop.fill") { prefs.focusEnd = nil }])
+            popMenu([BlockMenuItem(prefs.pomodoro == nil ? tr("Parar o foco") : tr("Parar o Pomodoro"), symbol: "stop.fill") {
+                prefs.pomodoro = nil
+                prefs.focusPause = false
+                prefs.focusEnd = nil
+            }])
         } else {
             popMenu([15, 25, 45, 60].map { m in
                 BlockMenuItem(tr("Focar por %@ min", "\(m)"), symbol: "timer") {
+                    prefs.pomodoro = nil
+                    prefs.focusPause = false
                     prefs.focusMinutes = m
                     prefs.focusEnd = Date().addingTimeInterval(TimeInterval(m * 60))
                     store.say(tr("Foco de %@ minutos. Eu aviso quando acabar.", "\(m)"))
                 }
-            })
+            } + [BlockMenuItem(tr("Pomodoro (25 + 5, pausa longa a cada 4)"), symbol: "repeat") {
+                prefs.pomodoro = 0
+                prefs.focusPause = false
+                prefs.focusMinutes = 25
+                prefs.focusEnd = Date().addingTimeInterval(25 * 60)
+                store.say(tr("Pomodoro começando: 25 minutos de foco."))
+            }])
         }
     }
 
@@ -1581,7 +1603,10 @@ struct DockWidgetsRow: View {
             return tr("Processador %@%", "\(Int((feeds.cpu ?? 0).rounded()))") + " · " + tr("Memória %@%", "\(Int((feeds.memory ?? 0).rounded()))")
         case .bateria:
             return feeds.battery.map { tr("Bateria %@%", "\($0.percent)") + ($0.charging ? " · " + tr("carregando") : "") } ?? tr("Sem bateria")
-        case .foco: return prefs.focusEnd == nil ? tr("Foco: clique para começar") : tr("Foco")
+        case .foco:
+            if prefs.focusEnd == nil { return tr("Foco: clique para começar") }
+            guard let n = prefs.pomodoro else { return tr("Foco") }
+            return prefs.focusPause ? tr("Pomodoro: pausa") : tr("Pomodoro: foco %@ de 4", "\(n % 4 + 1)")
         case .agua: return "\(tr("Água")): \(prefs.water)/\(prefs.waterGoal) · " + tr("clique a cada copo")
         case .downloads: return feeds.newDownloads > 0 ? tr("Downloads: %@ novos", "\(feeds.newDownloads)") : tr("Downloads")
         case .lixeira: return feeds.trashFull == true ? tr("Lixeira com itens") : tr("Lixeira")
@@ -1649,6 +1674,12 @@ struct DockWidgetsRow: View {
             Divider()
             Button(tr("Exportar…")) { DockBackup.export() }
             Button(tr("Importar…")) { DockBackup.importFile() }
+        }
+        Picker(tr("Ao abrir um app"), selection: $prefs.launch) {
+            Text(tr("Pular")).tag("pular")
+            Text(tr("Pulsar")).tag("pulsar")
+            Text(tr("Tremer")).tag("tremer")
+            Text(tr("Nada")).tag("nada")
         }
         if theme.family == .natal {
             Menu(tr("Neve")) {

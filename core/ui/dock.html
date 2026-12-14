@@ -84,6 +84,8 @@
   .bounce .face { animation: bounce .62s cubic-bezier(.3,.6,.4,1) 2; }
   @keyframes bounce { 0%, 100% { transform: translateY(0); } 40% { transform: translateY(calc(var(--s) * -.55)); } 70% { transform: translateY(0); } 82% { transform: translateY(calc(var(--s) * -.08)); } }
   .pulse .face { animation: pulse .5s ease-in-out 3; }
+  .shake .face { animation: shake .42s ease-in-out 2; }
+  @keyframes shake { 0%, 100% { transform: rotate(0); } 20% { transform: rotate(-10deg); } 40% { transform: rotate(9deg); } 60% { transform: rotate(-6deg); } 80% { transform: rotate(4deg); } }
   @keyframes pulse { 50% { transform: scale(.82); opacity: .7; } }
   .poof { animation: poof .3s ease-in forwards; }
   @keyframes poof { to { transform: scale(.2) translateY(-30px); opacity: 0; } }
@@ -717,7 +719,9 @@ function widget(id) {
       if (!f) return { cls: "ring", tip: "Foco: clique para começar 25 min", html: ring([[0, "#ff453a"]], "25", "foco") };
       const left = Math.max(0, f.end - Date.now());
       const mins = Math.ceil(left / 60000);
-      return { cls: "ring", tip: `Foco: faltam ${mins} min`, html: ring([[1 - left / f.total, f.pause ? "#30d158" : "#ff453a"]], mins + "", f.pause ? "pausa" : "min") };
+      const pomo = f.pomo != null ? (f.pause ? "pausa" : `${f.pomo % 4 + 1}/4`) : null;
+      return { cls: "ring", tip: f.pomo != null ? `Pomodoro: ${f.pause ? "pausa" : `foco ${f.pomo % 4 + 1} de 4`} · faltam ${mins} min` : `Foco: faltam ${mins} min`,
+        html: ring([[1 - left / f.total, f.pause ? "#30d158" : "#ff453a"]], mins + "", pomo || (f.pause ? "pausa" : "min")) };
     }
     case "nota": {
       const t = look().note || "";
@@ -1202,10 +1206,10 @@ function measure() {
 function launchFx(el) {
   const kind = look().launch;
   if (kind === "nada") return;
-  el.classList.remove("bounce", "pulse");
+  el.classList.remove("bounce", "pulse", "shake");
   void el.offsetWidth;
-  el.classList.add(kind === "pulsar" ? "pulse" : "bounce");
-  setTimeout(() => el.classList.remove("bounce", "pulse"), 1400);
+  el.classList.add(kind === "pulsar" ? "pulse" : kind === "tremer" ? "shake" : "bounce");
+  setTimeout(() => el.classList.remove("bounce", "pulse", "shake"), 1400);
 }
 
 function click(el, e) {
@@ -1289,7 +1293,7 @@ function context(el) {
     items = [["t", name]];
     if (STYLES[id]) items.push([id === "nota" ? "Cor…" : "Estilo…", () => showPop(menu(STYLES[id].map(([k, n]) => [n + (wstyle(id) === k ? " ✓" : ""), () => setLook({ styles: { ...(look().styles || {}), [id]: k } })])), el)]);
     if (id === "clima") items.push(["Trocar cidade…", () => showPop(cityPanel(), el)]);
-    if (id === "foco") items.push(...[5, 15, 25, 45].map(m => [`Foco de ${m} min`, () => startFocus(m)]), ...(S.focus ? [["Parar", () => stopFocus()]] : []));
+    if (id === "foco") items.push(...[5, 15, 25, 45].map(m => [`Foco de ${m} min`, () => startFocus(m)]), ["Pomodoro (25 + 5, pausa longa a cada 4)", () => startFocus(25, false, 0)], ...(S.focus ? [["Parar", () => stopFocus()]] : []));
     if (id === "lixeira") items.push(["Abrir", () => ipc("trash:open")], ["Esvaziar Lixeira…", () => ipc("trash:empty"), "", "danger"]);
     if (id === "downloads") items.push(["Abrir pasta", () => ipc("folder:downloads")]);
     if (id === "claude") items.push(["Atualizar", () => loadUsage(true)]);
@@ -1391,7 +1395,7 @@ function settingsPanel(tab = "aparencia") {
       <div class="setrow"><span>Tamanho</span><input type="range" min="36" max="80" value="${lk.size}" data-ev="input" data-h="${on((e) => { S.state.look.size = +e.target.value; render(); clearTimeout(S.sizeT); S.sizeT = setTimeout(() => ipc("look:" + JSON.stringify(S.state.look)), 300); })}"></div>
       <div class="setrow"><span>Posição</span>${seg("position", [["baixo", "Embaixo"], ["topo", "Em cima"], ["esquerda", "À esquerda"], ["direita", "À direita"]])}</div>
       <div class="setrow"><span>Ao passar o mouse</span>${seg("effect", [["ampliar", "Ampliar"], ["crescer", "Crescer"], ["nada", "Nada"]])}</div>
-      <div class="setrow"><span>Ao abrir um app</span>${seg("launch", [["pular", "Pular"], ["pulsar", "Pulsar"], ["nada", "Nada"]])}</div>
+      <div class="setrow"><span>Ao abrir um app</span>${seg("launch", [["pular", "Pular"], ["pulsar", "Pulsar"], ["tremer", "Tremer"], ["nada", "Nada"]])}</div>
       <div class="setrow"><span>App aberto</span>${seg("indicator", [["ponto", "Ponto"], ["linha", "Linha"]])}</div>
       <div class="setrow"><span>Estilo dos ícones</span>${seg("pack", [["original", "Original"], ["placas", "Placas"], ["mono", "Mono"], ["faisca", "Na cor dela"]], lk.pack || (lk.plates ? "placas" : "original"))}</div>
       <div class="setrow packrow"><span>Pacote de ícones</span>${S.packs && S.packs.length ? seg("iconpack", [[null, "Nenhum"], ...S.packs.slice(0, 6).map(n => [n, esc(n)])], lk.iconpack || null) : `<span class="muted" style="font-size:12px">Nenhum ainda</span>`}<button class="link" title="Cada pasta lá dentro é um pacote; cada imagem tem o nome do app (code.png, spotify.svg)" data-h="${on(() => { ipc("packdir"); S.packs = undefined; })}">Abrir pasta</button></div>
@@ -1535,13 +1539,13 @@ function focusPanel() {
   const f = S.focus;
   if (f) {
     const left = Math.max(0, f.end - Date.now());
-    return `<div class="panel" style="width:280px"><h2>${f.pause ? "Pausa" : "Foco"}</h2><div class="countdown num">${String(Math.floor(left / 60000)).padStart(2, "0")}:${String(Math.floor(left / 1000) % 60).padStart(2, "0")}</div>
+    return `<div class="panel" style="width:280px"><h2>${f.pause ? "Pausa" : "Foco"}${f.pomo != null ? ` <small class="muted">Pomodoro ${f.pause ? "" : `${f.pomo % 4 + 1}/4`}</small>` : ""}</h2><div class="countdown num">${String(Math.floor(left / 60000)).padStart(2, "0")}:${String(Math.floor(left / 1000) % 60).padStart(2, "0")}</div>
       <div class="muted">A Faísca avisa quando acabar.</div><div class="foot"><button data-h="${on(() => { stopFocus(); closePop(); })}">Parar</button><button class="solid" data-h="${on(closePop)}">Ok</button></div></div>`;
   }
   const pick = S.focusPick || 25;
   return `<div class="panel" style="width:280px"><h2>Foco</h2><div class="muted">Um bloco sem interrupções. A Faísca fica quietinha e avisa no fim.</div>
     <div class="times">${[5, 15, 25, 45, 60].map(m => `<button class="${m === pick ? "on" : ""}" data-h="${on(() => { S.focusPick = m; showPop(focusPanel(), document.querySelector('[data-w="foco"]')); })}">${m} min</button>`).join("")}</div>
-    <div class="foot"><span></span><button class="solid" data-h="${on(() => { startFocus(pick); closePop(); })}">Começar</button></div></div>`;
+    <div class="foot"><button data-h="${on(() => { startFocus(25, false, 0); closePop(); })}">Pomodoro</button><button class="solid" data-h="${on(() => { startFocus(pick); closePop(); })}">Começar</button></div></div>`;
 }
 function notePanel() {
   return `<div class="panel" style="width:320px"><h2>Nota</h2><textarea id="notetext" rows="6" style="resize:none;font-size:13px;margin-top:6px" placeholder="Escreva aqui…" data-ev="input" data-h="${on(e => { S.state.look.note = e.target.value; clearTimeout(S.noteT); S.noteT = setTimeout(() => { ipc("look:" + JSON.stringify(S.state.look)); refreshWidgets(); }, 400); })}">${esc(look().note || "")}</textarea></div>`;
@@ -1672,8 +1676,8 @@ function removeWidget(id) {
 
 // MARK: Foco
 
-function startFocus(mins, pause = false) {
-  S.focus = { end: Date.now() + mins * 60000, total: mins * 60000, pause };
+function startFocus(mins, pause = false, pomo = null) {
+  S.focus = { end: Date.now() + mins * 60000, total: mins * 60000, pause, pomo };
   if (!pause) ipc("focus:" + mins);
   refreshWidgets();
   tick();
@@ -2099,10 +2103,16 @@ function startTimer(min) {
 function tickFocus() {
   if (!S.focus) return;
   if (Date.now() >= S.focus.end) {
-    const was = S.focus.pause;
+    const was = S.focus.pause, pomo = S.focus.pomo;
     S.focus = null;
     const el = document.querySelector('[data-w="foco"]');
     if (el) launchFx(el);
+    if (pomo != null) {
+      // Pomodoro: foco de 25, pausa de 5 e, a cada 4 focos, uma pausa longa de 15.
+      if (was) { ipc("say:A pausa acabou. Mais 25 minutos de foco!"); startFocus(25, false, pomo); }
+      else { const done = pomo + 1, long = done % 4 === 0; ipc(long ? "say:Quatro focos! Pausa longa de 15 minutos." : "say:Fim do foco! Pausa de 5 minutos."); startFocus(long ? 15 : 5, true, done); }
+      return refreshWidgets();
+    }
     ipc(was ? "say:A pausa acabou. Bora voltar?" : "say:Acabou o foco! Levanta um pouco, toma uma água.");
     if (!was) startFocus(5, true);
   }
