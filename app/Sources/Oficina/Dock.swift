@@ -538,6 +538,8 @@ struct DockView: View {
         }
         .padding(vertical ? .vertical : .horizontal, 12)
         .padding(vertical ? .horizontal : .vertical, 8)
+        // Flutuante: uma folga embaixo para o reflexo dos ícones aparecer.
+        .padding(.bottom, theme == .flutuante && !vertical ? 8 : 0)
         .background(bar)
         .padding(headroomEdge, headroom)
         .overlay { if theme.family == .natal { DockSnow().onAppear { ScreenSnow.shared.update(on: ScreenSnow.wanted) }.onDisappear { ScreenSnow.shared.update(on: false) } } }
@@ -630,7 +632,7 @@ struct DockView: View {
                             .frame(width: look.tile, height: look.tile)
                             .scaleEffect(x: 1, y: -1)
                             .mask(LinearGradient(colors: [.white.opacity(0.3), .clear], startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.35)))
-                            .offset(y: look.tile + 2)
+                            .offset(y: look.tile + 1)
                             .allowsHitTesting(false)
                     }
                 }
