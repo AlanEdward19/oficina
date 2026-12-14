@@ -180,6 +180,7 @@ o Linux num Xvfb, sem placa de vídeo), tira prints e mede CPU e memória parada
 | Recurso | Estado |
 |---|---|
 | Temas | ✅ Vidro (claro e escuro), Grafite, Faísca (brilho que segue o mouse), Flutuante (com reflexo), Neon, Papel, Canarinho, Meia-noite (com estrelas), Cristal (prateleira de vidro com reflexo) e Foguete |
+| Temas de cinema | ✅ Juízo Final (placas de ferro com rebites e faíscas verdes que sobem), Armadura (metal vermelho e dourado com núcleo brilhante), Mutante (azul com painéis amarelos), Galáxia e Lado sombrio (estrelas e lâmina de luz azul ou vermelha) e Magia em quatro casas (escarlate, esmeralda, safira e âmbar, com velas flutuando que tremulam). As animações rodam uns segundos de tempos em tempos e param com o movimento mínimo. No Mac, no Windows e no Linux |
 | Temas de época | ✅ Natal, Noite de neve e Bengala doce (neve caindo e pisca-pisca); Halloween, Noite assombrada e Doces (abóboras, teia e morcegos). "Tema da época" liga o Natal e o Halloween sozinho na data |
 | Ajustar cores, borda e cantos de cada tema | ✅ cantos, cor da barra e contorno por cima de qualquer tema |
 
@@ -231,7 +232,7 @@ Feita em SwiftUI (`Dock.swift` e `DockWidgets.swift`), sem página web, para gas
 |---|---|
 | Estações com apps próprios, segue os Ajustes de Mesa e Dock, substitui a Dock do macOS | ✅ |
 | Barra cabe na tela | ✅ ícones encolhem até 16 pt e voltam ao tamanho dos Ajustes |
-| Temas | ✅ Vidro escuro e claro, Grafite, Faísca, Neon, Papel, Canarinho, Meia-noite, Cristal, Foguete, Natal, Noite de neve, Bengala doce, Halloween, Noite assombrada e Doces; tema próprio por estação; tema da época liga sozinho |
+| Temas | ✅ Vidro escuro e claro, Grafite, Faísca, Flutuante (com reflexo dos ícones), Neon, Papel, Canarinho, Meia-noite, Cristal, Foguete, Natal, Noite de neve, Bengala doce, Halloween, Noite assombrada, Doces, Juízo Final, Armadura, Mutante, Galáxia, Lado sombrio e as quatro Magias; tema próprio por estação; tema da época liga sozinho. "Ajustar o tema" troca cantos, cor da barra e contorno |
 | Pacotes de ícones | ✅ a mesma pasta do Windows (`Application Support/Oficina/icones`) |
 | Widgets | ✅ 38: uso do Claude, do Codex e do OpenCode, cronômetro, relógio mundial, progresso do tempo, layout do teclado, contribuições no GitHub, Atalhos, relógio digital e analógico, clima, agenda, lembretes, tarefas, nota, sistema, bateria, foco, água, GitHub, conta-gotas, área de transferência, emojis, música, conversor, temporizador, contagem regressiva, rede, captura de tela, favoritos, coleção de apps, AirDrop, prateleira, travar o teclado, ventoinhas, Downloads e Lixeira. Botão direito troca tema e widgets |
 | Pilha de widgets, conversor, música | ✅ a roda do mouse troca o widget da pilha; música do app Música e do Spotify, pelo aviso do próprio player |

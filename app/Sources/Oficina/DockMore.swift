@@ -158,7 +158,7 @@ struct DockThemeFx: View {
 
     private func loop() async {
         guard still == nil else { return }
-        let (rest, run) = theme.magic ? (50.0, 8.0) : (40.0, 7.6)
+        let (rest, run) = theme.magic ? (60.0, 4.0) : (90.0, 4.6)
         while !Task.isCancelled {
             start = Date()
             live = true
@@ -189,14 +189,14 @@ struct DockThemeFx: View {
 
     private func embers(_ g: inout GraphicsContext, _ size: CGSize, t: Double) {
         let green = Color(red: 0.18, green: 0.82, blue: 0.42), core = Color(red: 0.62, green: 1, blue: 0.75)
-        for i in 0..<12 {
-            let d = (Double(i) * 0.53).truncatingRemainder(dividingBy: 2.4)
-            guard t >= d, t < d + 5.2 else { continue }
-            let p = CGFloat((t - d).truncatingRemainder(dividingBy: 2.6) / 2.6)
+        for i in 0..<8 {
+            let d = ((Double(i) * 0.53).truncatingRemainder(dividingBy: 2.4) / 0.4).rounded() * 0.4
+            guard t >= d, t < d + 2.4 else { continue }
+            let p = CGFloat((t - d) / 2.4)
             let rise = 1 - (1 - p) * (1 - p)
             let a = p < 0.15 ? p / 0.15 : 1 - (p - 0.15) / 0.85
             let dx = CGFloat(i % 2 == 1 ? 1 : -1) * CGFloat(4 + (i * 5) % 12)
-            let x = CGFloat(4 + (i * 37) % 92) / 100 * size.width + dx * rise
+            let x = CGFloat(6 + (i * 37) % 88) / 100 * size.width + dx * rise
             let y = size.height - 2 - 46 * rise
             var glow = g
             glow.addFilter(.blur(radius: 3))

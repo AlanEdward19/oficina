@@ -285,17 +285,19 @@
   @keyframes flap { to { transform: scaleY(.45); } }
   /* Magia: velas flutuando sobre a barra; de vez em quando a chama tremula. */
   .candle { position: absolute; width: 5px; height: 13px; border-radius: 1px; background: linear-gradient(90deg, #e6dcc6, #fffaf0 45%, #d2c6ac); box-shadow: 0 2px 6px rgba(0,0,0,.25); }
-  .candle::before { content: ""; position: absolute; left: -.5px; top: -9px; width: 6px; height: 8px; border-radius: 50% 50% 45% 45% / 62% 62% 38% 38%; transform-origin: 50% 100%;
-    background: radial-gradient(circle at 50% 72%, #fffbe0 0 22%, #ffc94a 48%, #ff8a1f 64%, transparent 70%); box-shadow: 0 -2px 10px 3px rgba(255,190,80,.55); }
+  .candle::before { content: ""; position: absolute; left: -5.5px; top: -17px; width: 16px; height: 20px; transform-origin: 50% 85%; will-change: transform;
+    background: radial-gradient(3.2px 4.6px at 50% 62%, #fffbe0 0 30%, #ffc94a 60%, #ff8a1f 85%, transparent 100%), radial-gradient(circle at 50% 62%, rgba(255,190,80,.5), rgba(255,190,80,0) 62%); }
   @keyframes flick { to { transform: scale(.82, .9) translateX(.4px); opacity: .8; } }
-  .flick .candle::before { animation: flick .28s ease-in-out 28 alternate; }
+  .flick .candle::before { animation: flick .28s ease-in-out 14 alternate; }
   /* Armadura: o núcleo brilhante no meio da beirada de cima. */
   .core { position: absolute; left: calc(50% - 9px); top: -9px; width: 18px; height: 18px; border-radius: 50%; border: 2px solid #c9a63c;
     background: radial-gradient(circle, #fff 0 22%, #b8f6ff 36%, #2ad0ff 62%, #0a5a7a 74%); box-shadow: 0 0 12px 4px rgba(90,220,255,.65); }
   /* Juízo Final: faíscas verdes sobem da barra de tempos em tempos. */
-  .ember { position: absolute; top: -2px; width: 3px; height: 3px; border-radius: 50%; background: #9dffbf; box-shadow: 0 0 6px 2px rgba(47,209,106,.85); opacity: 0; }
+  .ember { position: absolute; top: -6px; width: 11px; height: 11px; margin-left: -5px; border-radius: 50%; background: radial-gradient(circle, #f0fff4 0 18%, #9dffbf 30%, rgba(47,209,106,.8) 42%, rgba(47,209,106,0) 70%); opacity: 0; will-change: transform, opacity; }
   @keyframes faisca { 0% { opacity: 0; transform: translate(0, 0); } 15% { opacity: 1; } 100% { opacity: 0; transform: translate(var(--dx), -46px); } }
-  .embers .ember { animation: faisca 2.6s ease-out 2 both; }
+  .embers .ember { animation: faisca 2.4s ease-out 1 both; }
+  /* No WebKitGTK cada quadro custa caro: velas e faíscas andam em passos. */
+  .stepfx .embers .ember { animation-timing-function: steps(6); } .stepfx .flick .candle::before { animation-timing-function: steps(2); }
   /* Mascote: anda em cima da barra. Cada passo é uma transição de 1 s puxada pelo
      relógio da página; as perninhas mexem por um número contado de vezes. */
   #pet { position: absolute; left: 6px; bottom: calc(100% - 3px); width: calc(var(--pw) * 1px); height: calc(var(--pw) * 25px / 34); z-index: 2; cursor: pointer; transition: transform 1s linear; will-change: transform; }
@@ -2130,6 +2132,8 @@ function everySecond() {
   if (document.hidden) return;
   petTick();
   ticks += step;
+  // Passou de um múltiplo de n segundos (o passo é de 1 ou 5 s, e às vezes 6).
+  const every = n => Math.floor(ticks / n) !== Math.floor((ticks - step) / n);
   const d = new Date();
   for (const el of document.querySelectorAll(".sec")) el.style.transform = `rotate(${d.getSeconds() * 6}deg)`;
   if (REDUCE.matches) return;
@@ -2137,10 +2141,11 @@ function everySecond() {
   // O pisca-pisca só pisca durante a nevada (ou o voo dos morcegos); fora dela, fica aceso.
   const party = !still() && ((snowRun && Date.now() < snowRun.until) || root.classList.contains("batfly"));
   if ((t === "natal" || t === "halloween") && (party ? ticks % 2 === 0 : root.classList.contains("tw"))) root.classList.toggle("tw");
-  if (t === "halloween" && !still() && ticks % 45 === 0) { root.classList.add("batfly"); setTimeout(() => root.classList.remove("batfly"), 15000); }
+  if (t === "halloween" && !still() && every(45)) { root.classList.add("batfly"); setTimeout(() => root.classList.remove("batfly"), 15000); }
   // Velas que tremulam e faíscas que sobem: uns segundos, de tempos em tempos.
-  if (t === "magia" && !still() && ticks % 50 === 0) { root.classList.add("flick"); setTimeout(() => root.classList.remove("flick"), 8000); }
-  if (t === "juizo-final" && !still() && ticks % 40 === 0) { root.classList.add("embers"); setTimeout(() => root.classList.remove("embers"), 7600); }
+  // Os atrasos das faíscas caem nos mesmos passos, e assim no Linux todas mudam no mesmo quadro.
+  if (t === "magia" && !still() && every(60)) { root.classList.add("flick"); setTimeout(() => root.classList.remove("flick"), 4000); }
+  if (t === "juizo-final" && !still() && every(90)) { root.classList.add("embers"); setTimeout(() => root.classList.remove("embers"), 4600); }
   if (ticks >= nextBlink) {
     // De vez em quando: cada piscada redesenha a barra, e isso custa no Linux.
     nextBlink = ticks + 10 + Math.floor(Math.random() * 15);
@@ -2403,6 +2408,7 @@ function petSettings(tab) {
 
 function effects() {
   const fx = $("fx");
+  document.documentElement.classList.toggle("stepfx", STEPS);
   const id = theme(), t = fam(id);
   const v = !!side(), at = v ? "top" : "left";
   if (t === "natal") {
@@ -2425,7 +2431,7 @@ function effects() {
     fx.innerHTML = Array.from({ length: n }, (_, i) => `<i class="candle" style="left:${((i + .5) / n * 100).toFixed(2)}%;top:${-30 - (i * 7) % 15}px"></i>`).join("");
   } else if (id === "armadura") fx.innerHTML = v ? "" : `<i class="core"></i>`;
   else if (id === "juizo-final") {
-    fx.innerHTML = Array.from({ length: 12 }, (_, i) => `<i class="ember" style="${at}:${(4 + ((i * 37) % 92)).toFixed(0)}%;--dx:${(i % 2 ? 1 : -1) * (4 + (i * 5) % 12)}px;animation-delay:${((i * .53) % 2.4).toFixed(2)}s"></i>`).join("");
+    fx.innerHTML = Array.from({ length: 8 }, (_, i) => `<i class="ember" style="${at}:${(6 + ((i * 37) % 88)).toFixed(0)}%;--dx:${(i % 2 ? 1 : -1) * (4 + (i * 5) % 12)}px;animation-delay:${(Math.round(((i * .53) % 2.4) / .4) * .4).toFixed(2)}s"></i>`).join("");
   } else fx.innerHTML = "";
   snow(t === "natal" && !still());
 }
