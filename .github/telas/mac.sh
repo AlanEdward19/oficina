@@ -35,7 +35,7 @@ done
 echo "Dock do macOS some sozinha: $(defaults read com.apple.dock autohide 2>&1), atraso: $(defaults read com.apple.dock autohide-delay 2>&1)" >> "$out/relatorio.txt"
 
 start() {
-  OFICINA_DOCK_FIXA=1 OFICINA_ENFEITE=1.4 "$app/Contents/MacOS/Oficina" >> "$out/oficina-saida.txt" 2>> "$out/oficina-erros.txt" &
+  OFICINA_DOCK_FIXA=1 OFICINA_ENFEITE=1.5 "$app/Contents/MacOS/Oficina" >> "$out/oficina-saida.txt" 2>> "$out/oficina-erros.txt" &
   pid=$!
   sleep "$1"
   kill -0 $pid 2>/dev/null || echo "A Oficina fechou sozinha" >> "$out/relatorio.txt"
@@ -234,7 +234,7 @@ defaults write $id rascunhos -string '[{"id":"6F1D0C2A-3B4E-4C5D-8E9F-0A1B2C3D4E
 defaults write $id rascunhoPrevia -bool true
 for tab in sistema acoes clipboard notas apps; do
   extra=""; [ $tab = apps ] && extra="--fixar=/tmp/amostra.png"
-  OFICINA_DOCK_FIXA=1 OFICINA_ENFEITE=1.4 "$app/Contents/MacOS/Oficina" --abrir-barra=$tab $extra >> "$out/oficina-saida.txt" 2>> "$out/oficina-erros.txt" &
+  OFICINA_DOCK_FIXA=1 OFICINA_ENFEITE=1.5 "$app/Contents/MacOS/Oficina" --abrir-barra=$tab $extra >> "$out/oficina-saida.txt" 2>> "$out/oficina-erros.txt" &
   pid=$!
   sleep 10
   if [ $tab = acoes ]; then
