@@ -489,7 +489,9 @@ let dockHomeWidth: CGFloat = 60
 
 /// Espaço livre além da barra para o ícone ampliado e o nome do app.
 func dockHeadroom(_ look: DockLook) -> CGFloat {
-    let base = max(34, look.tile * (look.magnify - 1) + 30)
+    var base = max(34, look.tile * (look.magnify - 1) + 30)
+    // Velas e faíscas sobem acima da barra: a folga cresce para caberem.
+    if look.edge == .bottom, let t = UserDefaults.standard.string(forKey: "dockTheme"), t.hasPrefix("magia") || t == "juizo-final" { base = max(base, 52) }
     // O mascote mora na folga de cima: grande, ela cresce para ele caber.
     guard look.edge == .bottom, UserDefaults.standard.string(forKey: "dockPet") != nil else { return base }
     let size = UserDefaults.standard.object(forKey: "dockPetSize") as? Double ?? 1
@@ -550,15 +552,28 @@ struct DockView: View {
 
     /// A barra no tema escolhido: vidro do sistema ou cor sólida, contorno e brilho.
     private var bar: some View {
-        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
+        // Ajustes por cima do tema: cantos, cor da barra e contorno.
+        let radius = ["retos": 0.12, "suaves": 0.3, "redondos": 0.62][prefs.corners].map { look.tile * $0 } ?? 20
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         let garland: Alignment = !vertical ? .top : look.edge == .left ? .trailing : .leading
+        let edge: Color = prefs.outline == "fino" ? .gray.opacity(0.45) : prefs.outline == "cor" ? theme.accent : theme.stroke
         return ZStack {
             if theme.glass { Glass(dark: theme.dark) }
             Rectangle().fill(theme.fill)
+            if !prefs.barTint.isEmpty && theme != .flutuante {
+                Rectangle().fill(petColor(prefs.barTint, coat: []).opacity(theme.glass ? 0.42 : 0.85))
+            }
             DockThemeArt(theme: theme, vertical: vertical)
         }
         .clipShape(shape)
-        .overlay(shape.strokeBorder(theme.stroke, lineWidth: [.neon, .canarinho, .foguete, .bengala, .noiteAssombrada, .noiteDeNeve].contains(theme) ? 1.5 : 1))
+        .overlay(shape.strokeBorder(edge, lineWidth: [.neon, .canarinho, .foguete, .bengala, .noiteAssombrada, .noiteDeNeve, .juizoFinal, .armadura, .mutante, .galaxia, .ladoSombrio].contains(theme) || theme.magic || prefs.outline == "cor" ? 1.5 : 1))
+        .overlay {
+            // Magia e Mutante: um segundo contorno, mais escuro, por dentro.
+            if theme.magic || theme == .mutante {
+                shape.inset(by: 1.5).strokeBorder(theme == .mutante ? Color(red: 0.04, green: 0.1, blue: 0.25) : theme.stroke.opacity(0.45), lineWidth: 1.5)
+            }
+        }
+        .overlay(alignment: .top) { if !vertical { DockThemeFx(theme: theme) } }
         .overlay(alignment: garland) { DockGarland(theme: theme, vertical: vertical) }
         .overlay(alignment: .topLeading) {
             if look.edge == .bottom, let id = prefs.pet, let sp = dockPetTable.first(where: { $0.id == id }) {
@@ -584,7 +599,7 @@ struct DockView: View {
 
     private var separator: some View {
         Rectangle()
-            .fill(theme.ink.opacity(0.18))
+            .fill(theme.ink.opacity(theme == .flutuante ? 0 : 0.18))
             .frame(width: vertical ? look.tile - 8 : 1, height: vertical ? 1 : look.tile - 8)
             .padding(vertical ? .horizontal : .bottom, 4)
     }
@@ -608,6 +623,17 @@ struct DockView: View {
                 .background(GeometryReader { g in
                     Color.clear.preference(key: IconFrames.self, value: [app.id: g.frame(in: .named("dock"))])
                 })
+                .background(alignment: .top) {
+                    // Flutuante: sem barra, cada ícone com o reflexo embaixo.
+                    if theme == .flutuante && look.edge == .bottom {
+                        Image(nsImage: app.icon).resizable().interpolation(.high)
+                            .frame(width: look.tile, height: look.tile)
+                            .scaleEffect(x: 1, y: -1)
+                            .mask(LinearGradient(colors: [.white.opacity(0.3), .clear], startPoint: .top, endPoint: UnitPoint(x: 0.5, y: 0.35)))
+                            .offset(y: look.tile + 2)
+                            .allowsHitTesting(false)
+                    }
+                }
                 .scaleEffect(isHovered ? look.magnify : 1, anchor: anchor)
                 .rotationEffect(.degrees(wobble ? 8 : 0), anchor: .bottom)
                 .animation(.spring(response: 0.22, dampingFraction: 0.7), value: isHovered)

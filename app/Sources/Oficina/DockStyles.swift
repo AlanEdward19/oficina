@@ -35,6 +35,10 @@ extension DockPrefs {
     }
 }
 
+/// Cores da barra por cima de qualquer tema (no vidro, ele fica tingido). As mesmas da Dock web.
+let dockBarTints: [(hex: String, name: String)] = [("#0a84ff", tr("Azul")), ("#30d158", tr("Verde")), ("#ff9f0a", tr("Laranja")),
+                                                   ("#ff375f", tr("Rosa")), ("#bf5af2", tr("Roxo")), ("#5e5ce6", tr("Anil")), ("#8e8e93", tr("Cinza"))]
+
 /// Cores do post-it: fundo e o texto.
 func dockNoteColors(_ id: String) -> (Color, Color) {
     switch id {
