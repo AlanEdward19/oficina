@@ -118,12 +118,15 @@ start 18
 /tmp/mouse $((W / 2)) 200; sleep 1
 screencapture -x "$out/estilos-a.png"
 stop
-defaults write $id dockWidgetStyles -dict sistema numeros rede numeros clima previsao agua aquario agenda data-agenda lembretes contagem nota azul
+defaults write $id dockWidgets -array claude sistema rede clima agua agenda lembretes nota lixeira
+defaults write $id dockWidgetStyles -dict claude tokens sistema numeros rede numeros clima previsao agua aquario agenda data-agenda lembretes contagem nota azul
+defaults write $id dockClaudeBudget -int 5000000
 start 18
 /tmp/mouse $((W / 2)) 200; sleep 1
 screencapture -x "$out/estilos-b.png"
 stop
 defaults delete $id dockWidgetStyles
+defaults delete $id dockClaudeBudget
 
 # Música, conversor e uma pilha (Água + Foco, a roda do mouse troca).
 defaults write $id dockWidgets -array relogio midia agua foco conversor lixeira

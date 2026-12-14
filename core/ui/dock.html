@@ -662,6 +662,7 @@ const STYLES = {
   agua: [["anel", "Anel"], ["copo", "Copo"], ["aquario", "Aquário"]],
   agenda: [["icone", "Ícone"], ["proximo", "Próximo evento"], ["data-proximo", "Data + próximo evento"], ["data-agenda", "Data + agenda"]],
   lembretes: [["sino", "Sino"], ["proximo", "Próximo lembrete"], ["contagem", "Contagem"]],
+  claude: [["limites", "Limites do plano"], ["tokens", "Tokens do dia"]],
   nota: [["amarelo", "Amarela"], ["rosa", "Rosa"], ["azul", "Azul"], ["verde", "Verde"], ["roxo", "Roxa"], ["vermelho", "Vermelha"]],
 };
 function wstyle(id) {
@@ -708,9 +709,10 @@ function widget(id) {
       const u = S.usage;
       const ses = u && u.limits.find(l => l.kind === "session");
       const wk = u && u.limits.find(l => l.kind === "weekly");
-      if (!ses && !wk) {
-        const t = u ? u.local.today : 0;
-        return { cls: "ring", tip: "Claude hoje", html: ring([[0, "#d97757"]], u ? compact(t) : "–", "hoje") };
+      // "Tokens do dia": quanto já foi hoje e, com uma meta, quanto dela.
+      if (wstyle("claude") === "tokens" || (!ses && !wk)) {
+        const t = u ? u.local.today : 0, goal = +look().claude_budget || 0, pct = goal ? t / goal * 100 : 0;
+        return { cls: "ring", tip: `Claude hoje: ${compact(t)} tokens${goal ? ` de ${compact(goal)} (${Math.round(pct)}%)` : ""}`, html: ring([[Math.min(pct, 100) / 100, level(pct) || "#d97757"]], u ? compact(t) : "–", "hoje") };
       }
       const p = ses ? ses.percent : 0;
       return { cls: "ring", tip: `Claude: sessão ${Math.round(p)}%` + (wk ? ` · semana ${Math.round(wk.percent)}%` : ""), html: ring([[p / 100, level(p) || "#d97757"], ...(wk ? [[wk.percent / 100, "#e8b38f"]] : [])], Math.round(p) + "%", "5h") };
@@ -1508,10 +1510,12 @@ function claudePanel() {
   if (!u) return `<div class="panel" style="width:320px"><h2>Uso do Claude</h2><p class="muted">${C.mode === "casa" ? "Ainda sem dados do Claude Code." : "O uso aparece no computador onde a Faísca mora."}</p></div>`;
   const names = { session: "Sessão (5 h)", weekly: "Semana", weekly_scoped: "Semana · modelo" };
   const reset = t => t ? "volta " + new Date(t).toLocaleString("pt-BR", { weekday: "short", hour: "2-digit", minute: "2-digit" }) : "";
+  const goal = +look().claude_budget || 0;
   const bars = u.limits.map(l => `<div class="bar"><div class="row2"><span>${names[l.kind] || l.kind}${l.scope ? " · " + esc(l.scope) : ""}</span><b class="num">${Math.round(l.percent)}%</b></div><div class="track"><i style="width:${clamp(l.percent, 0, 100)}%;${level(l.percent) ? "background:" + level(l.percent) : ""}"></i></div><div class="muted">${reset(l.resets_at)}</div></div>`).join("");
   return `<div class="panel bars" style="width:340px"><h2>Uso do Claude</h2>${bars || `<p class="muted">${esc(u.limits_note || "Limites aparecem depois da próxima resposta do Claude Code.")}</p>`}
-    <div class="setrow" style="margin-top:8px"><span>Tokens hoje</span><b class="num">${compact(u.local.today)}</b></div><div class="setrow"><span>Na semana</span><b class="num">${compact(u.local.week)}</b></div>
-    ${u.local.projects && u.local.projects[0] ? `<div class="setrow"><span>Projeto do dia</span><span>${esc(u.local.projects[0].name)}</span></div>` : ""}</div>`;
+    <div class="setrow" style="margin-top:8px"><span>Tokens hoje</span><b class="num">${compact(u.local.today)}${goal ? ` de ${compact(goal)}` : ""}</b></div>${goal ? `<div class="bar"><div class="track"><i style="width:${clamp(u.local.today / goal * 100, 0, 100)}%;${level(u.local.today / goal * 100) ? "background:" + level(u.local.today / goal * 100) : ""}"></i></div></div>` : ""}<div class="setrow"><span>Na semana</span><b class="num">${compact(u.local.week)}</b></div>
+    ${u.local.projects && u.local.projects[0] ? `<div class="setrow"><span>Projeto do dia</span><span>${esc(u.local.projects[0].name)}</span></div>` : ""}
+    <div class="setrow"><span>Meta por dia</span><div class="seg">${[[0, "Sem"], [1e6, "1M"], [5e6, "5M"], [2e7, "20M"]].map(([v, n]) => `<button class="${goal === v ? "on" : ""}" data-h="${on(() => { setLook({ claude_budget: v || undefined }); showPop(claudePanel(), document.querySelector('[data-w="claude"]')); })}">${n}</button>`).join("")}</div></div></div>`;
 }
 function codexPanel() {
   const c = S.agents && S.agents.codex;

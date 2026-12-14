@@ -308,6 +308,8 @@ final class DockPrefs: ObservableObject {
     @Published var shelf: [String] { didSet { defaults.set(shelf, forKey: "dockShelf") } }
     /// Estilo de cada widget (bateria → "estado", nota → "rosa"…).
     @Published var styles: [String: String] { didSet { defaults.set(styles, forKey: "dockWidgetStyles") } }
+    /// Meta de tokens do Claude por dia (0: sem meta), para o estilo "Tokens do dia".
+    @Published var claudeBudget: Int { didSet { defaults.set(claudeBudget, forKey: "dockClaudeBudget") } }
     /// Animação ao abrir um app: pular, pulsar, tremer ou nada.
     @Published var launch: String { didSet { defaults.set(launch, forKey: "dockLaunch") } }
     let waterGoal = 8
@@ -345,6 +347,7 @@ final class DockPrefs: ObservableObject {
         timerMinutes = defaults.object(forKey: "dockTimerMinutes") as? Int ?? 5
         countdown = Self.load("dockCountdown")
         styles = defaults.dictionary(forKey: "dockWidgetStyles") as? [String: String] ?? [:]
+        claudeBudget = defaults.integer(forKey: "dockClaudeBudget")
         launch = defaults.string(forKey: "dockLaunch") ?? "pular"
         bookmarks = Self.load("dockBookmarks") ?? []
         collection = defaults.stringArray(forKey: "dockCollection") ?? []
@@ -962,6 +965,12 @@ struct DockWidgetsRow: View {
                         Picker(w == .nota ? tr("Cor") : tr("Estilo"), selection: Binding(get: { prefs.style(w) }, set: { prefs.styles[w.rawValue] = $0 })) {
                             ForEach(Array(w.styles.enumerated()), id: \.offset) { _, st in Text(st.name).tag(st.id) }
                         }
+                        if w == .claude && prefs.style(.claude) == "tokens" {
+                            Picker(tr("Meta por dia"), selection: $prefs.claudeBudget) {
+                                Text(tr("Sem meta")).tag(0)
+                                ForEach([1_000_000, 5_000_000, 20_000_000], id: \.self) { n in Text(dockTokens(UInt64(n))).tag(n) }
+                            }
+                        }
                     }
                     if slot.count > 1 {
                         Button(tr("Desfazer a pilha")) { prefs.unstack(slot) }
@@ -1150,11 +1159,17 @@ struct DockWidgetsRow: View {
 
     private var claude: some View {
         let session = store.usage?.limits.first { $0.kind == "session" }
-        let p = session?.percent ?? 0
-        let color: Color = p >= 90 ? .red : p >= 70 ? .orange : theme.accent
+        let tokens = prefs.style(.claude) == "tokens"
+        let today = store.usage?.today ?? 0, goal = prefs.claudeBudget
+        let p = tokens ? (goal > 0 ? min(100, Double(today) / Double(goal) * 100) : 0) : session?.percent ?? 0
+        let color: Color = p >= 90 ? .red : p >= 70 ? .orange : tokens ? Color(red: 0.85, green: 0.47, blue: 0.34) : theme.accent
         return button({ store.openChat() }) {
             WidgetTile(theme: theme, size: size) {
-                DockRing(value: p / 100, color: color, track: track, label: session == nil ? "–" : "\(Int(p.rounded()))%", caption: "5H")
+                if tokens {
+                    DockRing(value: p / 100, color: color, track: track, label: store.usage == nil ? "–" : dockTokens(today), caption: tr("HOJE"))
+                } else {
+                    DockRing(value: p / 100, color: color, track: track, label: session == nil ? "–" : "\(Int(p.rounded()))%", caption: "5H")
+                }
             }
         }
     }
@@ -1596,6 +1611,10 @@ struct DockWidgetsRow: View {
     private func help(_ w: DockWidget) -> String {
         switch w {
         case .claude:
+            if prefs.style(.claude) == "tokens" {
+                let t = store.usage?.today ?? 0, goal = prefs.claudeBudget
+                return tr("Claude hoje: %@ tokens", dockTokens(t)) + (goal > 0 ? " · " + tr("meta %@", dockTokens(UInt64(goal))) : "")
+            }
             let s = store.usage?.limits.first { $0.kind == "session" }
             return s.map { tr("Sessão do Claude: %@%", "\(Int($0.percent.rounded()))") } ?? tr("Uso do Claude")
         case .clima:

@@ -14,6 +14,7 @@ extension DockWidget {
         case .agua: return [("anel", tr("Anel")), ("copo", tr("Copo")), ("aquario", tr("Aquário"))]
         case .agenda: return [("icone", tr("Ícone")), ("proximo", tr("Próximo evento")), ("data-proximo", tr("Data + próximo evento")), ("data-agenda", tr("Data + agenda"))]
         case .lembretes: return [("sino", tr("Sino")), ("proximo", tr("Próximo lembrete")), ("contagem", tr("Contagem"))]
+        case .claude: return [("limites", tr("Limites do plano")), ("tokens", tr("Tokens do dia"))]
         case .nota: return [("amarelo", tr("Amarela")), ("rosa", tr("Rosa")), ("azul", tr("Azul")), ("verde", tr("Verde")), ("roxo", tr("Roxa")), ("vermelho", tr("Vermelha"))]
         default: return []
         }
@@ -32,6 +33,11 @@ extension DockPrefs {
         if vertical && DockWidget.wideStyles.contains("\(w.rawValue):\(s)") { return first.id }
         return s
     }
+}
+
+/// Tokens curtinhos, como na Dock web: 850, 12k, 1,4M.
+func dockTokens(_ n: UInt64) -> String {
+    n >= 1_000_000 ? String(format: "%.1fM", Double(n) / 1_000_000).replacingOccurrences(of: ".", with: ",") : n >= 1000 ? "\((n + 500) / 1000)k" : "\(n)"
 }
 
 /// Cores do post-it: fundo e o texto.
