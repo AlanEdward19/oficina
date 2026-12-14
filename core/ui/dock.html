@@ -2429,11 +2429,33 @@ const saveMen = () => localStorage.setItem("bonecos", JSON.stringify(men));
 function buildMen() {
   const avg = pileAvg();
   let made = false;
-  for (const [fx, need] of SNOWMEN) if (avg >= need && !men.some(b => b.x === fx)) { men.push({ x: fx, hat: Math.floor(Math.random() * HATS.length), scarf: Math.floor(Math.random() * SCARVES.length) }); made = true; }
+  for (const [fx, need] of SNOWMEN) if (avg >= need && !men.some(b => (b.slot ?? b.x) === fx)) { men.push({ x: fx, slot: fx, hat: Math.floor(Math.random() * HATS.length), scarf: Math.floor(Math.random() * SCARVES.length) }); made = true; }
   if (made) saveMen();
 }
 function dressMen() { for (const b of men) { b.hat = (b.hat + 1) % HATS.length; b.scarf = (b.scarf + 1) % SCARVES.length; } saveMen(); paintPile(); }
 function meltMen() { men.length = 0; saveMen(); paintPile(); }
+/// Os bonecos são de mexer: arraste para levar um pela barra; dois cliques trocam a roupa dele.
+function manAt(e) {
+  if (!pileOn() || !men.length) return null;
+  const g = pileGeo();
+  return men.find(b => { const x = g.left + b.x * g.w, y = g.base - pileAt(g, x) + 2; return Math.abs(e.clientX - x) < 10 && e.clientY < y + 2 && e.clientY > y - 34; }) || null;
+}
+document.addEventListener("pointerdown", e => {
+  const b = manAt(e);
+  if (!b || e.button !== 0) return;
+  e.preventDefault(); e.stopPropagation();
+  const g = pileGeo(), x0 = e.clientX, bx = b.x;
+  const move = ev => { b.x = clamp(bx + (ev.clientX - x0) / g.w, .04, .96); paintPile(); };
+  const up = () => { removeEventListener("pointermove", move); removeEventListener("pointerup", up); saveMen(); };
+  addEventListener("pointermove", move); addEventListener("pointerup", up);
+}, true);
+document.addEventListener("dblclick", e => {
+  const b = manAt(e);
+  if (!b) return;
+  e.stopPropagation();
+  b.hat = (b.hat + 1) % HATS.length; b.scarf = (b.scarf + 1) % SCARVES.length;
+  saveMen(); paintPile();
+}, true);
 function drawSnowman(ctx, x, y, s, man = { hat: 0, scarf: 0 }) {
   ctx.save();
   ctx.translate(x, y); ctx.scale(s, s);
