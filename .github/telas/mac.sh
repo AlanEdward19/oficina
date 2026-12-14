@@ -93,6 +93,20 @@ defaults write com.apple.universalaccess reduceMotion -bool "$([ "$movimento" = 
 defaults delete $id dockScreenSnow; defaults delete $id dockSnowIntensity
 defaults write $id dockTheme -string doces
 
+# Estilos dos widgets (botão direito › Estilo), dois jeitos de cada.
+defaults write $id dockWidgets -array sistema rede clima agua agenda lembretes nota lixeira
+defaults write $id dockWidgetStyles -dict sistema barras rede grafico clima agora agua copo agenda data-proximo lembretes proximo nota rosa
+start 18
+/tmp/mouse $((W / 2)) 200; sleep 1
+screencapture -x "$out/estilos-a.png"
+stop
+defaults write $id dockWidgetStyles -dict sistema numeros rede numeros clima previsao agua aquario agenda data-agenda lembretes contagem nota azul
+start 18
+/tmp/mouse $((W / 2)) 200; sleep 1
+screencapture -x "$out/estilos-b.png"
+stop
+defaults delete $id dockWidgetStyles
+
 # Música, conversor e uma pilha (Água + Foco, a roda do mouse troca).
 defaults write $id dockWidgets -array relogio midia agua foco conversor lixeira
 defaults write $id dockStacks '((agua, foco))'

@@ -297,6 +297,8 @@ final class DockPrefs: ObservableObject {
     @Published var collection: [String] { didSet { defaults.set(collection, forKey: "dockCollection") } }
     /// Arquivos guardados na prateleira (só os caminhos; os arquivos não saem do lugar).
     @Published var shelf: [String] { didSet { defaults.set(shelf, forKey: "dockShelf") } }
+    /// Estilo de cada widget (bateria → "estado", nota → "rosa"…).
+    @Published var styles: [String: String] { didSet { defaults.set(styles, forKey: "dockWidgetStyles") } }
     let waterGoal = 8
 
     private let defaults = UserDefaults.standard
@@ -328,6 +330,7 @@ final class DockPrefs: ObservableObject {
         timerEnd = (defaults.object(forKey: "dockTimerEnd") as? Date).flatMap { $0 > Date() ? $0 : nil }
         timerMinutes = defaults.object(forKey: "dockTimerMinutes") as? Int ?? 5
         countdown = Self.load("dockCountdown")
+        styles = defaults.dictionary(forKey: "dockWidgetStyles") as? [String: String] ?? [:]
         bookmarks = Self.load("dockBookmarks") ?? []
         collection = defaults.stringArray(forKey: "dockCollection") ?? []
         shelf = (defaults.stringArray(forKey: "dockShelf") ?? []).filter { FileManager.default.fileExists(atPath: $0) }
@@ -447,6 +450,8 @@ final class DockFeeds: ObservableObject {
     @Published private(set) var nowPlaying: DockNowPlaying?
     /// Bytes por segundo recebidos e enviados.
     @Published private(set) var net: DockNet?
+    /// As últimas 30 medidas da rede, para o gráfico.
+    @Published private(set) var netHistory: [DockNet] = []
     /// Rotações por minuto de cada ventoinha (vazio: o Mac não tem, ou não deixou ler).
     @Published private(set) var fans: [Int]?
     /// Calendário de contribuições do GitHub (o gráfico verde do perfil).
@@ -575,7 +580,10 @@ final class DockFeeds: ObservableObject {
     /// Tocar, pausar e pular no player da vez (o último que avisou; senão o
     /// Spotify, se estiver aberto; senão o Música). Pede a permissão de
     /// automação na primeira vez.
-    func setNet(_ value: DockNet?) { net = value }
+    func setNet(_ value: DockNet?) {
+        net = value
+        if let value { netHistory = Array((netHistory + [value]).suffix(30)) }
+    }
     func setFans(_ value: [Int]) { fans = value }
 
     func mediaCommand(_ command: String) {
@@ -934,6 +942,12 @@ struct DockWidgetsRow: View {
                     }
                 }
                 .contextMenu {
+                    if slot.count == 1, !slot[0].styles.isEmpty {
+                        let w = slot[0]
+                        Picker(w == .nota ? tr("Cor") : tr("Estilo"), selection: Binding(get: { prefs.style(w) }, set: { prefs.styles[w.rawValue] = $0 })) {
+                            ForEach(Array(w.styles.enumerated()), id: \.offset) { _, st in Text(st.name).tag(st.id) }
+                        }
+                    }
                     if slot.count > 1 {
                         Button(tr("Desfazer a pilha")) { prefs.unstack(slot) }
                     } else if i + 1 < slots.count {
@@ -1035,8 +1049,29 @@ struct DockWidgetsRow: View {
 
     private var pendingReminders: [DockReminder] { prefs.reminders.filter { $0.at > Date() }.sorted { $0.at < $1.at } }
 
-    private var reminders: some View {
-        symbolTile("bell.fill", badge: pendingReminders.count, remindersMenu)
+    @ViewBuilder private var reminders: some View {
+        let list = pendingReminders
+        switch prefs.style(.lembretes, vertical: vertical) {
+        case "proximo":
+            button(remindersMenu) {
+                WidgetTile(theme: theme, size: size, wide: true) {
+                    DockEventText(when: list.first.map { dockWhen($0.at) } ?? tr("Lembretes"), title: list.first?.text ?? tr("Nada pendente"),
+                                  extra: list.count > 1 ? tr("mais %@", "\(list.count - 1)") : nil, accent: theme.accent, size: size)
+                        .padding(.horizontal, size * 0.16)
+                }
+            }
+        case "contagem":
+            button(remindersMenu) {
+                WidgetTile(theme: theme, size: size) {
+                    VStack(spacing: 1) {
+                        Text("\(list.count)").font(.system(size: size * 0.32, weight: .bold)).monospacedDigit()
+                        if roomy { Text(list.count == 1 ? tr("lembrete") : tr("lembretes")).font(.system(size: size * 0.13, weight: .semibold)).opacity(0.6) }
+                    }
+                }
+            }
+        default:
+            symbolTile("bell.fill", badge: list.count, remindersMenu)
+        }
     }
 
     private var tasks: some View {
@@ -1048,7 +1083,7 @@ struct DockWidgetsRow: View {
             WidgetTile(theme: theme, size: size) {
                 ZStack(alignment: .topLeading) {
                     RoundedRectangle(cornerRadius: size * 0.14, style: .continuous)
-                        .fill(Color(red: 1, green: 0.88, blue: 0.4))
+                        .fill(dockNoteColors(prefs.style(.nota)).0)
                     VStack(alignment: .leading, spacing: 2) {
                         ForEach(0..<3, id: \.self) { i in
                             Capsule().fill(Color.black.opacity(0.22)).frame(width: size * (i == 2 ? 0.3 : 0.48), height: 2)
@@ -1134,7 +1169,40 @@ struct DockWidgetsRow: View {
         }
     }
 
-    private var weather: some View {
+    @ViewBuilder private var weather: some View {
+        let st = prefs.style(.clima)
+        if let w = feeds.weather, prefs.city != nil, st == "agora" {
+            button(weatherMenu) {
+                WidgetTile(theme: theme, size: size) {
+                    VStack(spacing: 0) {
+                        Image(systemName: weatherSymbol(w.code, day: w.day)).symbolRenderingMode(.multicolor).font(.system(size: size * 0.34))
+                        Text("\(w.temp)°").font(.system(size: size * 0.22, weight: .bold)).monospacedDigit()
+                    }
+                }
+            }
+        } else if let w = feeds.weather, prefs.city != nil, st == "previsao", !w.days.isEmpty {
+            button(weatherMenu) {
+                WidgetTile(theme: theme, size: size, wide: true) {
+                    HStack(spacing: 0) {
+                        ForEach(Array(w.days.prefix(5).enumerated()), id: \.offset) { i, d in
+                            VStack(spacing: 1) {
+                                Text(i == 0 ? tr("hoje") : d.date.formatted(.dateTime.weekday(.abbreviated)))
+                                    .font(.system(size: max(6, size * 0.1), weight: .bold)).textCase(.uppercase).opacity(0.6).lineLimit(1)
+                                Image(systemName: weatherSymbol(d.code)).symbolRenderingMode(.multicolor).font(.system(size: size * 0.22))
+                                Text("\(d.max)°").font(.system(size: max(7, size * 0.14), weight: .bold)).monospacedDigit()
+                            }
+                            .frame(maxWidth: .infinity)
+                        }
+                    }
+                    .padding(.horizontal, size * 0.06)
+                }
+            }
+        } else {
+            weatherConditions
+        }
+    }
+
+    private var weatherConditions: some View {
         button(weatherMenu) {
             WidgetTile(theme: theme, size: size, wide: true) {
                 if let w = feeds.weather, let city = prefs.city {
@@ -1162,7 +1230,35 @@ struct DockWidgetsRow: View {
         feeds.events.filter { !$0.allDay && Calendar.current.isDateInToday($0.start) && $0.start > Date() }
     }
 
-    private var agenda: some View {
+    @ViewBuilder private var agenda: some View {
+        let st = prefs.style(.agenda, vertical: vertical)
+        if st == "icone" { agendaIcon } else {
+            let next = feeds.events.filter { $0.start > Date() || ($0.allDay && Calendar.current.isDateInToday($0.start)) }
+            button(agendaMenu) {
+                WidgetTile(theme: theme, size: size, wide: true) {
+                    HStack(spacing: size * 0.1) {
+                        if st != "proximo" { DockDateBox(date: Date(), size: size) }
+                        if st == "data-agenda", !next.isEmpty {
+                            VStack(alignment: .leading, spacing: 2) {
+                                ForEach(Array(next.prefix(2).enumerated()), id: \.offset) { _, e in
+                                    (Text(e.allDay ? tr("dia todo") : e.start.formatted(date: .omitted, time: .shortened)).bold() + Text(" " + e.title))
+                                        .font(.system(size: max(6, size * 0.12))).lineLimit(1)
+                                }
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        } else if let e = next.first {
+                            DockEventText(when: e.allDay ? tr("hoje") : dockWhen(e.start), title: e.title, accent: theme.accent, size: size)
+                        } else {
+                            DockEventText(when: tr("Agenda"), title: feeds.calendarAllowed ? tr("Nada nos próximos dias") : tr("Clique para ligar"), accent: theme.accent, size: size)
+                        }
+                    }
+                    .padding(.horizontal, size * 0.14)
+                }
+            }
+        }
+    }
+
+    private var agendaIcon: some View {
         let soon = todayLeft.first.map { $0.start.timeIntervalSinceNow < 900 } ?? false
         return button(agendaMenu) {
             WidgetTile(theme: theme, size: size, badge: todayLeft.count) {
@@ -1183,10 +1279,23 @@ struct DockWidgetsRow: View {
     }
 
     private var system: some View {
-        let cpu = feeds.cpu ?? 0
+        let cpu = feeds.cpu ?? 0, mem = feeds.memory ?? 0
         return button({ open(app: "com.apple.ActivityMonitor") }) {
             WidgetTile(theme: theme, size: size) {
-                DockRing(value: cpu / 100, color: cpu > 80 ? .red : theme.accent, track: track, label: "\(Int(cpu.rounded()))%", caption: "CPU")
+                switch prefs.style(.sistema) {
+                case "barras": DockBarsFace(cpu: cpu, mem: mem, accent: theme.accent, size: size)
+                case "numeros":
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 3) { Text("CPU").foregroundStyle(.green); Text("\(Int(cpu.rounded()))%") }
+                        HStack(spacing: 3) { Text("MEM").foregroundStyle(.blue); Text("\(Int(mem.rounded()))%") }
+                    }
+                    .font(.system(size: max(7, size * 0.16), weight: .semibold))
+                    .monospacedDigit()
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                default:
+                    DockRing(value: cpu / 100, color: cpu > 80 ? .red : theme.accent, track: track, label: "\(Int(cpu.rounded()))%", caption: "CPU")
+                }
             }
         }
     }
@@ -1196,8 +1305,18 @@ struct DockWidgetsRow: View {
         return button({ openSettings("x-apple.systempreferences:com.apple.Battery-Settings.extension") }) {
             WidgetTile(theme: theme, size: size) {
                 if let b {
-                    DockRing(value: Double(b.percent) / 100, color: b.percent <= 20 && !b.charging ? .red : .green, track: track,
-                             label: "\(b.percent)%", caption: b.charging ? "⚡︎" : nil)
+                    switch prefs.style(.bateria) {
+                    case "estado":
+                        VStack(spacing: size * 0.04) {
+                            DockBatteryShape(percent: b.percent, charging: b.charging, ink: theme.ink).frame(width: size * 0.7, height: size * 0.4)
+                            Text("\(b.percent)%").font(.system(size: size * 0.19, weight: .bold)).monospacedDigit()
+                        }
+                    case "icone":
+                        DockBatteryShape(percent: b.percent, charging: b.charging, ink: theme.ink).frame(width: size * 0.8, height: size * 0.46)
+                    default:
+                        DockRing(value: Double(b.percent) / 100, color: b.percent <= 20 && !b.charging ? .red : .green, track: track,
+                                 label: "\(b.percent)%", caption: b.charging ? "⚡︎" : nil)
+                    }
                 } else {
                     Image(systemName: "powerplug.fill").font(.system(size: size * 0.38)).opacity(0.7)
                 }
@@ -1223,8 +1342,17 @@ struct DockWidgetsRow: View {
     private var water: some View {
         button({ prefs.drink(1) }) {
             WidgetTile(theme: theme, size: size) {
-                DockRing(value: Double(prefs.water) / Double(prefs.waterGoal), color: Color(red: 0.2, green: 0.6, blue: 1), track: track,
-                         label: "\(prefs.water)/\(prefs.waterGoal)", caption: "💧")
+                let st = prefs.style(.agua), f = Double(prefs.water) / Double(prefs.waterGoal)
+                if st == "anel" {
+                    DockRing(value: f, color: Color(red: 0.2, green: 0.6, blue: 1), track: track,
+                             label: "\(prefs.water)/\(prefs.waterGoal)", caption: "💧")
+                } else {
+                    VStack(spacing: 0) {
+                        DockWaterFace(fraction: f, aquarium: st == "aquario", ink: theme.ink)
+                        if roomy { Text("\(prefs.water)/\(prefs.waterGoal)").font(.system(size: size * 0.13, weight: .bold)).monospacedDigit() }
+                    }
+                    .padding(.vertical, size * 0.06)
+                }
             }
         }
     }

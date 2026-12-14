@@ -587,8 +587,10 @@ extension DockWidgetsRow {
     }
 
     var netTile: some View {
-        button({ openSettings("x-apple.systempreferences:com.apple.Network-Settings.extension") }) {
-            WidgetTile(theme: theme, size: size) {
+        let chart = prefs.style(.rede, vertical: vertical) == "grafico"
+        return button({ openSettings("x-apple.systempreferences:com.apple.Network-Settings.extension") }) {
+            WidgetTile(theme: theme, size: size, wide: chart) {
+                HStack(spacing: size * 0.08) {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 2) {
                         Image(systemName: "arrow.down").foregroundStyle(.green)
@@ -603,6 +605,9 @@ extension DockWidgetsRow {
                 .monospacedDigit()
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
+                if chart { DockNetChart(history: feeds.netHistory).frame(height: size * 0.6) }
+                }
+                .padding(.horizontal, chart ? size * 0.12 : 0)
             }
         }
     }
