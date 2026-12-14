@@ -105,7 +105,7 @@ struct DockSnow: View {
             Canvas { g, size in
                 guard snowing, !reduce else { return }
                 let t = ctx.date.timeIntervalSince(start)
-                for i in 0..<40 {
+                for i in 0..<DockSnowPile.shared.flakes {
                     let speed = 14 + Self.noise(i, 5) * 22
                     let y = (Self.noise(i, 6) * size.height + CGFloat(t) * speed).truncatingRemainder(dividingBy: size.height)
                     let x = Self.noise(i, 7) * size.width + CGFloat(sin(t * 0.9 + Double(i))) * 6
@@ -138,11 +138,47 @@ struct DockSnow: View {
     @Published private(set) var heights: [CGFloat]
     /// De 0 a 1 enquanto o limpa-neve atravessa a barra.
     @Published private(set) var plowAt: CGFloat?
+    /// Bonecos de neve: nascem com a pilha funda e ficam até alguém desmanchar.
+    @Published private(set) var men: [DockSnowman]
     private var lastFall = Date.distantPast
+    static let menAt: [(x: CGFloat, need: CGFloat)] = [(0.2, 5), (0.8, 9)]
+
+    /// Leve, normal ou nevasca (0, 1, 2).
+    var intensity: Int { UserDefaults.standard.object(forKey: "dockSnowIntensity") as? Int ?? 1 }
+    var flakes: Int { [18, 40, 90][min(max(intensity, 0), 2)] }
 
     init() {
         let saved = (UserDefaults.standard.array(forKey: "dockSnowPile") ?? []).compactMap { ($0 as? NSNumber)?.doubleValue ?? Double($0 as? String ?? "") }
         heights = saved.count == Self.count ? saved.map { min(max(CGFloat($0), 0), Self.maxHeight) } : Array(repeating: 0, count: Self.count)
+        men = (UserDefaults.standard.data(forKey: "dockSnowmen")).flatMap { try? JSONDecoder().decode([DockSnowman].self, from: $0) } ?? []
+    }
+
+    private func saveMen() { UserDefaults.standard.set(try? JSONEncoder().encode(men), forKey: "dockSnowmen") }
+
+    /// A pilha chegou na altura: nasce o boneco daquele lugar, com roupa sorteada.
+    private func buildMen() {
+        var made = false
+        for spot in Self.menAt where average >= spot.need && !men.contains(where: { $0.x == spot.x }) {
+            men.append(DockSnowman(x: spot.x, hat: Int.random(in: 0..<3), scarf: Int.random(in: 0..<4)))
+            made = true
+        }
+        if made { saveMen() }
+    }
+
+    func dressMen() {
+        men = men.map { DockSnowman(x: $0.x, hat: ($0.hat + 1) % 3, scarf: ($0.scarf + 1) % 4) }
+        saveMen()
+    }
+
+    func meltMen() {
+        men = []
+        saveMen()
+    }
+
+    /// O montinho embaixo de um boneco fica: o limpa-neve passa por trás.
+    private func underMan(_ i: Int) -> Bool {
+        let f = (CGFloat(i) + 0.5) / CGFloat(Self.count)
+        return men.contains { abs($0.x - f) < 0.025 }
     }
 
     var average: CGFloat { heights.reduce(0, +) / CGFloat(Self.count) }
@@ -157,8 +193,10 @@ struct DockSnow: View {
         guard Date().timeIntervalSince(lastFall) > 30 else { return }
         lastFall = Date()
         let seed = Int(Date().timeIntervalSince1970 / 60) % 89 + 11
-        heights = heights.indices.map { min(Self.maxHeight, heights[$0] + 0.5 + DockSnow.noise($0, seed) * 0.9) }
+        let k: CGFloat = [0.5, 1, 1.6][min(max(intensity, 0), 2)]
+        heights = heights.indices.map { min(Self.maxHeight, heights[$0] + (0.5 + DockSnow.noise($0, seed) * 0.9) * k) }
         save()
+        buildMen()
         if average >= Self.maxHeight * 0.92 { plow() }
     }
 
@@ -166,7 +204,7 @@ struct DockSnow: View {
     func plow() {
         guard plowAt == nil, average > 0.3 else { return }
         if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
-            heights = Array(repeating: 0, count: Self.count)
+            heights = heights.indices.map { underMan($0) ? heights[$0] : 0 }
             save()
             return
         }
@@ -177,7 +215,7 @@ struct DockSnow: View {
                 let k = min(1, CGFloat(Date().timeIntervalSince(start) / 5))
                 plowAt = k
                 let x = -0.05 + 1.1 * k
-                heights = heights.indices.map { (CGFloat($0) + 0.5) / CGFloat(Self.count) < x - 0.01 ? min(heights[$0], 0.4) : heights[$0] }
+                heights = heights.indices.map { (CGFloat($0) + 0.5) / CGFloat(Self.count) < x - 0.01 && !underMan($0) ? min(heights[$0], 0.4) : heights[$0] }
                 if k >= 1 { break }
                 try? await Task.sleep(nanoseconds: 41_000_000)
             }
@@ -187,6 +225,12 @@ struct DockSnow: View {
     }
 }
 
+struct DockSnowman: Codable, Equatable {
+    var x: CGFloat
+    var hat: Int
+    var scarf: Int
+}
+
 /// Desenha a pilha, os bonecos de neve e o limpa-neve logo acima da barra.
 struct DockSnowCap: View {
     @ObservedObject var pile = DockSnowPile.shared
@@ -194,7 +238,7 @@ struct DockSnowCap: View {
     var body: some View {
         Canvas { g, size in
             let n = DockSnowPile.count, hs = pile.heights
-            guard pile.average > 0.05 || pile.plowAt != nil else { return }
+            guard pile.average > 0.05 || pile.plowAt != nil || !pile.men.isEmpty else { return }
             let base = size.height - 2, left: CGFloat = 8, w = size.width - 16
             func x(_ i: Int) -> CGFloat { left + (CGFloat(i) + 0.5) / CGFloat(n) * w }
             var path = Path()
@@ -212,19 +256,17 @@ struct DockSnowCap: View {
                 l.fill(path, with: .color(.white))
             }
             let plowX = pile.plowAt.map { left + (-0.05 + 1.1 * $0) * w }
-            let men: [(CGFloat, CGFloat)] = [(0.2, 5), (0.8, 9)]
-            for (f, need) in men where pile.average >= need {
-                let sx = left + f * w
-                if let p = plowX, p > sx { continue }
-                let i = min(n - 1, max(0, Int(f * CGFloat(n))))
-                snowman(g, at: CGPoint(x: sx, y: base - hs[i] + 2), scale: 0.8 + min(1, (pile.average - need) / 4) * 0.22)
-            }
             if let p = plowX { truck(g, at: CGPoint(x: p, y: base + 1)) }
+            for man in pile.men {
+                let sx = left + man.x * w
+                let i = min(n - 1, max(0, Int(man.x * CGFloat(n))))
+                snowman(g, at: CGPoint(x: sx, y: base - hs[i] + 2), scale: 0.9, man: man)
+            }
         }
         .allowsHitTesting(false)
     }
 
-    private func snowman(_ g: GraphicsContext, at p: CGPoint, scale s: CGFloat) {
+    private func snowman(_ g: GraphicsContext, at p: CGPoint, scale s: CGFloat, man: DockSnowman) {
         var c = g
         c.translateBy(x: p.x, y: p.y)
         c.scaleBy(x: s, y: s)
@@ -236,10 +278,27 @@ struct DockSnowCap: View {
             c.fill(e, with: .color(.white))
             c.stroke(e, with: .color(edge), lineWidth: 0.8)
         }
-        c.fill(Path(CGRect(x: -4.6, y: -21, width: 9.2, height: 2.2)), with: .color(red))
-        c.fill(Path(CGRect(x: 1.6, y: -21, width: 2.2, height: 5)), with: .color(red))
-        c.fill(Path(CGRect(x: -4.5, y: -29.2, width: 9, height: 1.4)), with: .color(ink))
-        c.fill(Path(CGRect(x: -3, y: -35, width: 6, height: 6)), with: .color(ink))
+        let scarves = [red, Color(red: 0.19, green: 0.64, blue: 0.42), Color(red: 0.24, green: 0.39, blue: 0.87), Color(red: 1, green: 0.8, blue: 0)]
+        let scarf = scarves[man.scarf % scarves.count]
+        c.fill(Path(CGRect(x: -4.6, y: -21, width: 9.2, height: 2.2)), with: .color(scarf))
+        c.fill(Path(CGRect(x: 1.6, y: -21, width: 2.2, height: 5)), with: .color(scarf))
+        var arms = Path()
+        arms.move(to: CGPoint(x: -4.5, y: -17)); arms.addLine(to: CGPoint(x: -10, y: -21))
+        arms.move(to: CGPoint(x: 4.5, y: -17)); arms.addLine(to: CGPoint(x: 10, y: -20.5))
+        c.stroke(arms, with: .color(Color(red: 0.48, green: 0.29, blue: 0.13)), lineWidth: 0.9)
+        if man.hat % 3 == 0 {
+            c.fill(Path(CGRect(x: -4.5, y: -29.2, width: 9, height: 1.4)), with: .color(ink))
+            c.fill(Path(CGRect(x: -3, y: -35, width: 6, height: 6)), with: .color(ink))
+            c.fill(Path(CGRect(x: -3, y: -30.6, width: 6, height: 1.1)), with: .color(red))
+        } else {
+            var cap = Path()
+            cap.move(to: CGPoint(x: -4.2, y: -27.6))
+            cap.addQuadCurve(to: CGPoint(x: 4.2, y: -27.6), control: CGPoint(x: 0, y: -36))
+            cap.closeSubpath()
+            c.fill(cap, with: .color(man.hat % 3 == 1 ? red : Color(red: 0.24, green: 0.39, blue: 0.87)))
+            c.fill(Path(CGRect(x: -4.4, y: -28.6, width: 8.8, height: 1.8)), with: .color(.white))
+            c.fill(Path(ellipseIn: CGRect(x: -1.6, y: -35, width: 3.2, height: 3.2)), with: .color(.white))
+        }
         let dots: [(CGFloat, CGFloat)] = [(-1.5, -25.6), (1.5, -25.6), (0, -16.5), (0, -13.5), (0, -10.5)]
         for (ex, ey) in dots {
             c.fill(Path(ellipseIn: CGRect(x: ex - 0.7, y: ey - 0.7, width: 1.4, height: 1.4)), with: .color(ink))

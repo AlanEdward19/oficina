@@ -281,7 +281,11 @@ final class DockPrefs: ObservableObject {
     /// Mascote que anda em cima da barra (nil: nenhum), pelagem, tamanho e o que ele segue.
     @Published var pet: String? { didSet { defaults.set(pet, forKey: "dockPet") } }
     @Published var petCoat: Int { didSet { defaults.set(petCoat, forKey: "dockPetCoat") } }
-    @Published var petBig: Bool { didSet { defaults.set(petBig, forKey: "dockPetBig") } }
+    @Published var petSize: Double { didSet { defaults.set(petSize, forKey: "dockPetSize") } }
+    /// Passeia só num cantinho da barra, perto de onde mora.
+    @Published var petNear: Bool { didSet { defaults.set(petNear, forKey: "dockPetNear") } }
+    /// Mostra a medida (processador ou memória) em cima do bicho.
+    @Published var petReading: Bool { didSet { defaults.set(petReading, forKey: "dockPetReading") } }
     @Published var petMemory: Bool { didSet { defaults.set(petMemory, forKey: "dockPetMemory") } }
     /// Widgets empilhados num lugar só (a roda do mouse troca o da vez).
     @Published var stacks: [[DockWidget]] { didSet { defaults.set(stacks.map { $0.map(\.rawValue) }, forKey: "dockStacks") } }
@@ -316,7 +320,9 @@ final class DockPrefs: ObservableObject {
         dropZone = defaults.object(forKey: "dockDropZone") as? Bool ?? true
         pet = defaults.string(forKey: "dockPet").flatMap { id in dockPetTable.contains { $0.id == id } ? id : nil }
         petCoat = defaults.integer(forKey: "dockPetCoat")
-        petBig = defaults.bool(forKey: "dockPetBig")
+        petSize = defaults.object(forKey: "dockPetSize") as? Double ?? (defaults.bool(forKey: "dockPetBig") ? 1.35 : 1)
+        petNear = defaults.bool(forKey: "dockPetNear")
+        petReading = defaults.bool(forKey: "dockPetReading")
         petMemory = defaults.bool(forKey: "dockPetMemory")
         stacks = ((defaults.array(forKey: "dockStacks") as? [[String]]) ?? []).map { $0.compactMap(DockWidget.init(rawValue:)) }.filter { $0.count > 1 }
         timerEnd = (defaults.object(forKey: "dockTimerEnd") as? Date).flatMap { $0 > Date() ? $0 : nil }
@@ -1516,8 +1522,21 @@ struct DockWidgetsRow: View {
             Button(tr("Exportar…")) { DockBackup.export() }
             Button(tr("Importar…")) { DockBackup.importFile() }
         }
-        if theme.family == .natal && DockSnowPile.shared.average >= 0.5 {
-            Button(tr("Limpar a neve")) { DockSnowPile.shared.plow() }
+        if theme.family == .natal {
+            Menu(tr("Neve")) {
+                Picker(tr("Neve"), selection: Binding(get: { DockSnowPile.shared.intensity }, set: { UserDefaults.standard.set($0, forKey: "dockSnowIntensity"); prefs.objectWillChange.send() })) {
+                    Text(tr("Leve")).tag(0)
+                    Text(tr("Normal")).tag(1)
+                    Text(tr("Nevasca")).tag(2)
+                }
+                .pickerStyle(.inline)
+                Toggle(tr("Neve na tela toda"), isOn: Binding(get: { ScreenSnow.wanted }, set: { UserDefaults.standard.set($0, forKey: ScreenSnow.key); ScreenSnow.shared.update(on: $0); prefs.objectWillChange.send() }))
+                if DockSnowPile.shared.average >= 0.5 { Button(tr("Limpar a neve")) { DockSnowPile.shared.plow() } }
+                if !DockSnowPile.shared.men.isEmpty {
+                    Button(tr("Trocar a roupa dos bonecos")) { DockSnowPile.shared.dressMen() }
+                    Button(tr("Desmanchar os bonecos de neve")) { DockSnowPile.shared.meltMen() }
+                }
+            }
         }
         Menu(tr("Mascote")) {
             Button { prefs.pet = nil } label: {
@@ -1533,7 +1552,13 @@ struct DockWidgetsRow: View {
                 Picker(tr("Pelagem"), selection: $prefs.petCoat) {
                     ForEach(0..<3, id: \.self) { i in Text(tr("Pelagem %@", "\(i + 1)")).tag(i) }
                 }
-                Toggle(tr("Grande"), isOn: $prefs.petBig)
+                Picker(tr("Tamanho"), selection: $prefs.petSize) {
+                    Text(tr("Pequeno")).tag(1.0)
+                    Text(tr("Médio")).tag(1.35)
+                    Text(tr("Grande")).tag(1.7)
+                }
+                Toggle(tr("Num cantinho"), isOn: $prefs.petNear)
+                Toggle(tr("Mostrar a medida"), isOn: $prefs.petReading)
                 Toggle(tr("Segue a memória"), isOn: $prefs.petMemory)
                 Button(tr("Colocar comida")) { DockPetModel.shared.feed() }
             }

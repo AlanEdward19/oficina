@@ -617,6 +617,15 @@ fn load_icons(apps: Vec<dock::App>, proxy: tao::event_loop::EventLoopProxy<UserE
 }
 
 fn main() {
+    // No Linux, o WebKitGTK no modo de composição redesenha a janela inteira a cada
+    // quadro (sem placa de vídeo, em OpenGL emulado na CPU): o mascote andando ia de
+    // 2% a 20% de um núcleo. Pintando só o que mudou, a Dock fica leve. OFICINA_GPU=1
+    // volta ao modo de composição.
+    #[cfg(target_os = "linux")]
+    if std::env::var_os("WEBKIT_DISABLE_COMPOSITING_MODE").is_none() && std::env::var_os("OFICINA_GPU").is_none() {
+        // Antes de qualquer thread: ninguém mais lê o ambiente ainda.
+        unsafe { std::env::set_var("WEBKIT_DISABLE_COMPOSITING_MODE", "1") };
+    }
     let Some(mode) = find_faisca() else {
         eprintln!("Não achei a Faísca na rede nem consegui ligar o oficinad.");
         return;

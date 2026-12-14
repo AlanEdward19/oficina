@@ -230,6 +230,10 @@
   /* Mascote: anda em cima da barra. Cada passo é uma transição de 1 s puxada pelo
      relógio da página; as perninhas mexem por um número contado de vezes. */
   #pet { position: absolute; left: 6px; bottom: calc(100% - 3px); width: calc(var(--pw) * 1px); height: calc(var(--pw) * 25px / 34); z-index: 2; cursor: pointer; transition: transform 1s linear; will-change: transform; }
+  /* No Linux (WebKitGTK, muitas vezes sem placa de vídeo) cada quadro redesenha a
+     janela: o bicho anda em 4 passinhos por segundo, pernas e corpo no mesmo quadro. */
+  #pet.passo { transition: none; } #pet.passo [data-t] { animation: none !important; }
+  #pet.passo.p1 [data-t="1"], #pet.passo.p2 [data-t="2"] { transform: translateY(-1.8px); }
   #pet svg { width: 100%; height: 100%; display: block; overflow: visible; transform: scaleX(var(--dir, 1)); transition: transform .3s; }
   #pet [data-t], #pet .eye { transform-box: fill-box; transform-origin: top; }
   #pet .eye { transform-origin: center; }
@@ -252,6 +256,13 @@
   #pet .zz small { font-size: 8px; margin-left: 1px; }
   #pet .heart { left: 50%; top: -14px; font-size: 12px; color: #ff375f; }
   #pet.dorme .zz, #pet.love .heart, #pet.come .heart { opacity: 1; }
+  #pet .say { top: -20px; font-size: 10px; font-weight: 700; white-space: nowrap; color: #1c1c1e; background: #fff; border-radius: 8px; padding: 1px 6px; text-shadow: none; box-shadow: 0 1px 3px rgba(0,0,0,.25); }
+  #pet .read { top: -13px; left: 50%; transform: translateX(-50%); font-size: 9px; color: #fff; opacity: .9; text-shadow: 0 1px 2px rgba(0,0,0,.5); }
+  #pet.talk .read, #pet.dorme .read { opacity: 0; }
+  #pet.talk .say { opacity: 1; }
+  #pet .fire { opacity: 0; transition: opacity .2s; }
+  #pet.fire .fire { opacity: 1; }
+  #pet.k-fantasma svg, #pet.k-fantasma.dorme svg { transform: translateY(-14%) scaleX(var(--dir, 1)); }
   #bowl { position: absolute; bottom: calc(100% - 3px); width: 16px; height: 9px; z-index: 1; pointer-events: none; }
   .vert #pet, .top #pet, .vert #bowl, .top #bowl { display: none; }
   .petpick { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; margin: 6px 0; }
@@ -471,6 +482,7 @@ const ipc = m => window.ipc && window.ipc.postMessage(m);
 const C = window.OFICINA || { mode: "casa", token: "" };
 /// No Windows (WebView2) alguns atalhos do próprio sistema valem; no Linux não.
 const WIN = /Windows/.test(navigator.userAgent);
+const STEPS = !WIN && /Linux/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent);
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -1070,7 +1082,9 @@ function showTip(el) {
 /// folga para os ícones ampliados e as dicas.
 function measure() {
   const size = S.size || look().size;
-  const head = Math.ceil(size * (MAX() - 1) + 46);
+  const pc = petCfg();
+  // O mascote mora na folga de cima: grande, ela cresce para ele caber.
+  const head = Math.max(Math.ceil(size * (MAX() - 1) + 46), pc ? Math.ceil(42 * (pc.size || 1) * 25 / 34 + 30) : 0);
   const room = $("room");
   const spread = spreadOf(size);
   const dock = $("dock"), pop = $("pop");
@@ -1209,7 +1223,7 @@ function context(el) {
 }
 function barMenu() {
   return [["t", "Dock"], ["Ajustes da Dock…", () => showPop(settingsPanel())], ["Widgets…", () => showPop(settingsPanel("widgets"))], ["Ambientes…", () => showPop(settingsPanel("ambientes"))], "-",
-    ["Ocultar automaticamente", () => ipc("autohide")]].concat(pileOn() && pileAvg() >= .5 ? [["Limpar a neve", plowSnow]] : []);
+    ["Ocultar automaticamente", () => ipc("autohide")]].concat(pileOn() && pileAvg() >= .5 ? [["Limpar a neve", plowSnow]] : []).concat(pileOn() && men.length ? [["Trocar a roupa dos bonecos", dressMen], ["Desmanchar os bonecos de neve", meltMen]] : []);
 }
 
 // MARK: Painéis
@@ -1279,6 +1293,7 @@ function settingsPanel(tab = "aparencia") {
     const seg = (key, opts, cur = lk[key]) => `<div class="seg">${opts.map(([v, n]) => `<button class="${cur === v ? "on" : ""}" data-h="${on(() => { setLook({ [key]: v }); showPop(settingsPanel(tab)); })}">${n}</button>`).join("")}</div>`;
     body = `<h3>Tema</h3><div class="themes">${THEMES.map(([id, n]) => `<div class="th${lk.theme === id ? " on" : ""}" data-h="${on(() => { setLook({ theme: id }); showPop(settingsPanel(tab)); })}"><div class="mini"><div class="wall"></div><div class="mbar" data-theme="${id}" style="${miniBar(id)}"><i></i><i></i><i></i><i></i></div></div>${n}</div>`).join("")}</div>
       <div class="setrow"><span>Tema da época</span>${seg("seasonal", [[false, "Não"], [true, "Sim"]], !!lk.seasonal)}</div>
+      ${fam(theme()) === "natal" ? `<div class="setrow"><span>Neve</span>${seg("snow", [["leve", "Leve"], [undefined, "Normal"], ["nevasca", "Nevasca"]])}</div>` : ""}
       <h3>Barra</h3>
       <div class="setrow"><span>Tamanho</span><input type="range" min="36" max="80" value="${lk.size}" data-ev="input" data-h="${on((e) => { S.state.look.size = +e.target.value; render(); clearTimeout(S.sizeT); S.sizeT = setTimeout(() => ipc("look:" + JSON.stringify(S.state.look)), 300); })}"></div>
       <div class="setrow"><span>Posição</span>${seg("position", [["baixo", "Embaixo"], ["topo", "Em cima"], ["esquerda", "À esquerda"], ["direita", "À direita"]])}</div>
@@ -2054,13 +2069,14 @@ const petMoving = () => !!petCfg() && !still() && (PET.food != null || ["anda", 
 function petSvg(kind, coat) {
   const sp = PETS[kind], c = sp.coats[(coat || 0) % sp.coats.length];
   const col = v => ({ b: c[0], d: c[1], l: c[2], k: "#1c1c1e", w: "#ffffff" })[v] || v;
+  const fire = kind === "dragao" ? `<g class="fire"><polygon points="28.5,10 36,7.6 34,10.4 37.5,11.6 33.6,12.6 28.5,12.2" fill="#ff9f0a"/><polygon points="28.5,10.6 33.4,9.6 32.4,11.2 28.5,11.7" fill="#ffd60a"/></g>` : "";
   return `<svg viewBox="-2 0 34 25">${sp.shapes.map(([t, a, f, tag]) => {
     const at = `fill="${col(f)}"${tag === "eye" ? ' class="eye"' : tag ? ` data-t="${tag}"` : ""}`;
     if (t === "c") return `<circle cx="${a[0]}" cy="${a[1]}" r="${a[2]}" ${at}/>`;
     if (t === "e") return `<ellipse cx="${a[0]}" cy="${a[1]}" rx="${a[2]}" ry="${a[3]}" ${at}/>`;
     if (t === "r") return `<rect x="${a[0]}" y="${a[1]}" width="${a[2]}" height="${a[3]}" rx="${a[4]}" ${at}/>`;
     return `<polygon points="${a.join(" ")}" ${at}/>`;
-  }).join("")}</svg>`;
+  }).join("")}${fire}</svg>`;
 }
 const BOWL = `<svg viewBox="0 0 16 9"><circle cx="5" cy="3" r="1.6" fill="#a0522d"/><circle cx="8" cy="2.4" r="1.6" fill="#8b4513"/><circle cx="11" cy="3" r="1.6" fill="#a0522d"/><path d="M1 3.5h14l-1.6 5H2.6z" fill="#ff375f"/><rect x="1" y="3.5" width="14" height="1.3" rx=".6" fill="#ff8fa3"/></svg>`;
 function renderPet() {
@@ -2075,7 +2091,7 @@ function renderPet() {
     $("dock").appendChild(el);
   }
   const key = cfg.kind + ":" + (cfg.coat || 0);
-  if (PET.key !== key) { PET.key = key; el.innerHTML = petSvg(cfg.kind, cfg.coat) + `<b class="zz">z<small>z</small></b><b class="heart">♥</b>`; }
+  if (PET.key !== key) { PET.key = key; el.innerHTML = petSvg(cfg.kind, cfg.coat) + `<b class="zz">z<small>z</small></b><b class="heart">♥</b><b class="say"></b><b class="read"></b>`; }
   el.style.setProperty("--pw", Math.round(42 * (cfg.size || 1)));
   petTick(true);
   petPace();
@@ -2111,8 +2127,10 @@ function petTick(redraw) {
   const cfg = petCfg(), el = $("pet");
   if (!cfg || !el) return;
   const L = S.live, load = (cfg.follows === "mem" ? L.mem : L.cpu) ?? 0, now = Date.now();
-  const pw = el.offsetWidth || 42, max = Math.max(0, $("dock").offsetWidth - pw - 12);
-  if (PET.x == null) PET.x = Math.round(max * .72);
+  const pw = el.offsetWidth || 42, full = Math.max(0, $("dock").offsetWidth - pw - 12), x0 = PET.shown ?? PET.x;
+  // "Num cantinho": passeia só perto de onde mora (72% da barra).
+  const home = full * .72, lo = cfg.roam === "perto" ? Math.max(0, home - 70) : 0, max = cfg.roam === "perto" ? Math.min(full, home + 70) : full;
+  if (PET.x == null) PET.x = Math.round(home);
   let mode = load < 8 ? "dorme" : load < 25 ? "senta" : load < 60 ? "anda" : "corre";
   if (now < PET.eatUntil) mode = "come";
   else {
@@ -2130,20 +2148,60 @@ function petTick(redraw) {
       if (Math.abs(goal - PET.x) <= speed) { PET.x = goal; PET.dir = dir; PET.food = null; PET.eatUntil = now + 6000; mode = "come"; }
       else PET.x += PET.dir * speed;
     } else {
-      if (Math.random() < .07 || PET.x + PET.dir * speed < 0 || PET.x + PET.dir * speed > max) PET.dir *= -1;
-      PET.x = clamp(PET.x + PET.dir * speed, 0, max);
+      if (Math.random() < .07 || PET.x + PET.dir * speed < lo || PET.x + PET.dir * speed > max) PET.dir *= -1;
+      PET.x = clamp(PET.x + PET.dir * speed, lo, max);
     }
   } else if (!redraw && mode === "senta" && Math.random() < .12) PET.dir *= -1;
-  if (PET.x > max + 12) PET.x = max;
+  if (PET.x > full + 12) PET.x = full;
   if (!redraw) PET.flip = !PET.flip;
+  // De vez em quando, acordado, diz alguma coisa (ou solta fogo).
+  if (!redraw && !still() && ["senta", "anda", "corre"].includes(mode) && now > (PET.sayUntil || 0) + 8000 && Math.random() < .06) {
+    PET.sayUntil = now + 2200;
+    el.querySelector(".say").textContent = PET_SAYS[cfg.kind] || "";
+  }
+  const talking = now < (PET.sayUntil || 0);
+  // Só mexe no que mudou: no Linux cada mudança redesenha a janela.
+  const say = el.querySelector(".say"), side = PET.dir > 0 ? "left" : "right";
+  if (say.dataset.side !== side) { say.dataset.side = side; say.style.left = side === "left" ? "55%" : "auto"; say.style.right = side === "left" ? "auto" : "55%"; }
+  const read = el.querySelector(".read"), shown = cfg.reading ? Math.round(load) + "%" : "";
+  if (read.textContent !== shown) read.textContent = shown;
   PET.mode = mode;
-  el.className = `${mode} ${PET.flip ? "s1" : "s2"}${now < PET.loveUntil ? " love" : ""}`;
-  el.style.transitionDuration = tickFast && !still() ? "1s" : "0s";
-  el.style.transform = `translateX(${Math.round(PET.x)}px)`;
-  el.firstElementChild.style.setProperty("--dir", PET.dir);
+  const steppy = STEPS && (mode === "anda" || mode === "corre") && tickFast && !still();
+  const legs = steppy ? (el.classList.contains("p2") ? " passo p2" : " passo p1") : ` ${PET.flip ? "s1" : "s2"}`;
+  const cls = `${mode}${legs} k-${cfg.kind}${now < PET.loveUntil ? " love" : ""}${talking ? (cfg.kind === "dragao" ? " fire" : " talk") : ""}${el.classList.contains("hop") ? " hop" : ""}`;
+  if (el.className !== cls) el.className = cls;
+  const stepMove = STEPS && !redraw && x0 != null && Math.round(PET.x) !== x0;
+  if (steppy || stepMove) {
+    el.style.transitionDuration = "0s";
+    if (stepMove) petSteps(el, x0, Math.round(PET.x));
+    else if (PET.shown == null) { PET.shown = Math.round(PET.x); el.style.transform = `translateX(${PET.shown}px)`; }
+  } else {
+    clearTimeout(PET.stepT);
+    PET.shown = Math.round(PET.x);
+    el.style.transitionDuration = tickFast && !still() ? "1s" : "0s";
+    el.style.transform = `translateX(${PET.shown}px)`;
+  }
+  if (el.firstElementChild.style.getPropertyValue("--dir") !== String(PET.dir)) el.firstElementChild.style.setProperty("--dir", PET.dir);
   const fed = +localStorage.getItem("petFed") || 0;
-  el.title = `${PETS[cfg.kind].name} · ${cfg.follows === "mem" ? "Memória" : "Processador"} ${Math.round(load)}% · ${{ dorme: "dormindo", senta: "de boa", anda: "passeando", corre: "correndo", come: "comendo" }[mode]}${now - fed > 12 * 3600e3 ? " · com fome" : ""}`;
+  const title = `${PETS[cfg.kind].name} · ${cfg.follows === "mem" ? "Memória" : "Processador"} ${Math.round(load)}% · ${{ dorme: "dormindo", senta: "de boa", anda: "passeando", corre: "correndo", come: "comendo" }[mode]}${now - fed > 12 * 3600e3 ? " · com fome" : ""}`;
+  if (el.title !== title) el.title = title;
 }
+/// Linux: do ponto onde está até o novo em 4 passos de 250 ms; a cada passo troca a perna.
+function petSteps(el, from, to) {
+  clearTimeout(PET.stepT);
+  let k = 0;
+  const step = () => {
+    k++;
+    PET.shown = Math.round(from + (to - from) * k / 4);
+    el.style.transform = `translateX(${PET.shown}px)`;
+    el.classList.toggle("p1", k % 2 === 1);
+    el.classList.toggle("p2", k % 2 === 0);
+    if (k < 4) PET.stepT = setTimeout(step, 250);
+  };
+  step();
+}
+/// O que cada um diz de vez em quando (o dragão, em vez de falar, solta fogo).
+const PET_SAYS = { gato: "miau", cachorro: "au au!", raposa: "yip!", dino: "RAWR!", passarinho: "piu piu", pinguim: "quá!", fantasma: "buu!", noel: "Ho ho ho!", cavaleiro: "Avante!", robo: "bip bop" };
 /// A escolha do bicho nos Ajustes da Dock.
 function petSettings(tab) {
   const p = look().pet || null;
@@ -2152,8 +2210,10 @@ function petSettings(tab) {
   return `<h3>Mascote</h3><div class="petpick"><div class="${p ? "" : "on"}" data-h="${on(() => set(null))}"><svg viewBox="0 0 34 25"><circle cx="17" cy="13" r="8" fill="none" stroke="currentColor" stroke-width="1.6" opacity=".5"/><path d="M11.5 18.5l11-11" stroke="currentColor" stroke-width="1.6" opacity=".5"/></svg>Nenhum</div>${Object.entries(PETS).map(([id, sp]) =>
     `<div class="${p && p.kind === id ? "on" : ""}" data-h="${on(() => set({ kind: id, coat: p && p.kind === id ? p.coat : 0 }))}">${petSvg(id, p && p.kind === id ? p.coat : 0)}${sp.name}</div>`).join("")}</div>
     ${p && PETS[p.kind] ? `<div class="setrow"><span>Pelagem</span><div class="swatches">${PETS[p.kind].coats.map((c, i) => `<span class="swatch${(p.coat || 0) === i ? " on" : ""}" style="background:linear-gradient(135deg, ${c[0]} 55%, ${c[1]} 55%)" data-h="${on(() => set({ coat: i }))}"></span>`).join("")}</div></div>
-    <div class="setrow"><span>Tamanho</span>${seg("size", [[1, "Pequeno"], [1.35, "Grande"]], p.size || 1)}</div>
+    <div class="setrow"><span>Tamanho</span>${seg("size", [[1, "Pequeno"], [1.35, "Médio"], [1.7, "Grande"]], p.size || 1)}</div>
     <div class="setrow"><span>Reage a</span>${seg("follows", [["cpu", "Processador"], ["mem", "Memória"]], p.follows || "cpu")}</div>
+    <div class="setrow"><span>Passeia</span>${seg("roam", [[undefined, "Pela barra toda"], ["perto", "Num cantinho"]], p.roam)}</div>
+    <div class="setrow"><span>Mostrar a medida</span>${seg("reading", [[undefined, "Não"], [true, "Sim"]], p.reading || undefined)}</div>
     <p class="muted" style="font-size:12px;margin:4px 0">Com o computador parado ele dorme; com muito uso, corre. Clique nele para um carinho; com o botão direito, dê comida.</p>` : ""}`;
 }
 
@@ -2209,7 +2269,8 @@ function landFlake(g, x) {
   let i = clamp(Math.floor((x - g.left) / g.w * PILE_N), 0, PILE_N - 1);
   // Neve escorre do montinho cheio para o vizinho mais baixo.
   for (let k = 0; k < 3 && pile[i] >= PILE_MAX; k++) i = clamp(i + ((pile[i - 1] ?? 99) < (pile[i + 1] ?? 99) ? -1 : 1), 0, PILE_N - 1);
-  pile[i] = Math.min(PILE_MAX, pile[i] + .12);
+  const k = { leve: .5, nevasca: 1.6 }[look().snow] || 1;
+  pile[i] = Math.min(PILE_MAX, pile[i] + .12 * k);
   if (i > 0) pile[i - 1] = Math.min(PILE_MAX, pile[i - 1] + .04);
   if (i < PILE_N - 1) pile[i + 1] = Math.min(PILE_MAX, pile[i + 1] + .04);
 }
@@ -2221,17 +2282,47 @@ function snowCanvas() {
   return ctx;
 }
 /// Bonecos de neve: um com a pilha funda, outro quando quase cheia.
+/// Bonecos de neve: o primeiro nasce com a pilha funda, o segundo quase cheia.
+/// Ficam (guardados) até alguém desmanchar; o limpa-neve passa por trás deles.
 const SNOWMEN = [[.2, 5], [.8, 9]];
-function drawSnowman(ctx, x, y, s) {
+const HATS = ["cartola", "gorro", "gorro azul"], SCARVES = ["#e5484d", "#30a46c", "#3e63dd", "#ffcc00"];
+const men = (() => { try { const m = JSON.parse(localStorage.getItem("bonecos") || "[]"); return Array.isArray(m) ? m.filter(b => b && typeof b.x === "number").slice(0, 2) : []; } catch { return []; } })();
+const saveMen = () => localStorage.setItem("bonecos", JSON.stringify(men));
+/// A pilha chegou na altura: nasce o boneco daquele lugar, com roupa sorteada.
+function buildMen() {
+  const avg = pileAvg();
+  let made = false;
+  for (const [fx, need] of SNOWMEN) if (avg >= need && !men.some(b => b.x === fx)) { men.push({ x: fx, hat: Math.floor(Math.random() * HATS.length), scarf: Math.floor(Math.random() * SCARVES.length) }); made = true; }
+  if (made) saveMen();
+}
+function dressMen() { for (const b of men) { b.hat = (b.hat + 1) % HATS.length; b.scarf = (b.scarf + 1) % SCARVES.length; } saveMen(); paintPile(); }
+function meltMen() { men.length = 0; saveMen(); paintPile(); }
+function drawSnowman(ctx, x, y, s, man = { hat: 0, scarf: 0 }) {
   ctx.save();
   ctx.translate(x, y); ctx.scale(s, s);
   ctx.fillStyle = "#ffffff"; ctx.strokeStyle = "rgba(120,150,190,.55)"; ctx.lineWidth = .8;
   for (const [cy, r] of [[-6, 6.5], [-16, 5], [-24.5, 4]]) { ctx.beginPath(); ctx.arc(0, cy, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke(); }
-  ctx.fillStyle = "#e5484d"; ctx.fillRect(-4.6, -21, 9.2, 2.2); ctx.fillRect(1.6, -21, 2.2, 5);
-  ctx.fillStyle = "#1c1c1e"; ctx.fillRect(-4.5, -29.2, 9, 1.4); ctx.fillRect(-3, -35, 6, 6);
+  ctx.fillStyle = SCARVES[man.scarf % SCARVES.length]; ctx.fillRect(-4.6, -21, 9.2, 2.2); ctx.fillRect(1.6, -21, 2.2, 5);
+  // Galhos de braço.
+  ctx.strokeStyle = "#7a4a22"; ctx.lineWidth = .9; ctx.beginPath(); ctx.moveTo(-4.5, -17); ctx.lineTo(-10, -21); ctx.moveTo(4.5, -17); ctx.lineTo(10, -20.5); ctx.stroke();
+  const hat = man.hat % HATS.length;
+  if (hat === 0) { ctx.fillStyle = "#1c1c1e"; ctx.fillRect(-4.5, -29.2, 9, 1.4); ctx.fillRect(-3, -35, 6, 6); ctx.fillStyle = "#e5484d"; ctx.fillRect(-3, -30.6, 6, 1.1); }
+  else {
+    ctx.fillStyle = hat === 1 ? "#e5484d" : "#3e63dd";
+    ctx.beginPath(); ctx.moveTo(-4.2, -27.6); ctx.quadraticCurveTo(0, -36, 4.2, -27.6); ctx.fill();
+    ctx.fillStyle = "#ffffff"; ctx.fillRect(-4.4, -28.6, 8.8, 1.8); ctx.beginPath(); ctx.arc(0, -33.4, 1.6, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.fillStyle = "#1c1c1e";
   for (const [ex, ey] of [[-1.5, -25.6], [1.5, -25.6], [0, -16.5], [0, -13.5], [0, -10.5]]) { ctx.beginPath(); ctx.arc(ex, ey, .7, 0, Math.PI * 2); ctx.fill(); }
   ctx.fillStyle = "#ff9f0a"; ctx.beginPath(); ctx.moveTo(0, -24.6); ctx.lineTo(5, -23.8); ctx.lineTo(0, -23); ctx.fill();
   ctx.restore();
+}
+function drawMen(ctx, g) {
+  if (!pileOn()) return;
+  for (const b of men) {
+    const x = g.left + b.x * g.w;
+    drawSnowman(ctx, x, g.base - pileAt(g, x) + 2, .9, b);
+  }
 }
 function drawPlow(ctx, x, y) {
   ctx.save();
@@ -2244,8 +2335,9 @@ function drawPlow(ctx, x, y) {
   ctx.restore();
 }
 /// Desenha a pilha (e o que está nela). until: até onde o limpa-neve já passou.
-function drawPile(ctx, g, plowX) {
-  if (!pileOn() || pileAvg() < .05) return;
+function drawPile(ctx, g, withMen = true) {
+  if (!pileOn()) return;
+  if (pileAvg() < .05) { if (withMen) drawMen(ctx, g); return; }
   const pts = pile.map((h, i) => [g.left + (i + .5) / PILE_N * g.w, g.base - h]);
   ctx.fillStyle = "#ffffff";
   ctx.shadowColor = "rgba(90,140,200,.35)"; ctx.shadowBlur = 3; ctx.shadowOffsetY = 1;
@@ -2254,11 +2346,7 @@ function drawPile(ctx, g, plowX) {
   for (let i = 1; i < PILE_N; i++) { const mx = (pts[i - 1][0] + pts[i][0]) / 2, my = (pts[i - 1][1] + pts[i][1]) / 2; ctx.quadraticCurveTo(pts[i - 1][0], pts[i - 1][1], mx, my); }
   ctx.lineTo(pts[PILE_N - 1][0], pts[PILE_N - 1][1]); ctx.lineTo(g.left + g.w, g.base); ctx.closePath(); ctx.fill();
   ctx.shadowColor = "transparent";
-  const avg = pileAvg();
-  for (const [fx, need] of SNOWMEN) {
-    const x = g.left + fx * g.w;
-    if (avg >= need && !(plowX != null && plowX > x)) drawSnowman(ctx, x, g.base - pileAt(g, x) + 2, .8 + Math.min(1, (avg - need) / 4) * .22);
-  }
+  if (withMen) drawMen(ctx, g);
 }
 function paintPile() {
   if (snowRun && snowRun.raf) return; // a nevada redesenha sozinha
@@ -2271,7 +2359,7 @@ function paintPile() {
 function plowSnow() {
   if (plowRun || !pileOn()) return;
   const t0 = performance.now(), g = pileGeo();
-  if (still()) { pile.fill(0); savePile(); paintPile(); return; }
+  if (still()) { pile.forEach((_, i) => { if (!men.some(b => Math.abs(b.x - (i + .5) / PILE_N) < .025)) pile[i] = 0; }); savePile(); paintPile(); return; }
   plowRun = { raf: 0, last: 0 };
   const step = now => {
     const k = Math.min(1, (now - t0) / 5000);
@@ -2279,11 +2367,15 @@ function plowSnow() {
     if (k < 1 && now - plowRun.last < 41) return;
     plowRun.last = now;
     const x = g.left - 30 + (g.w + 60) * k;
-    for (let i = 0; i < PILE_N; i++) if (g.left + (i + .5) / PILE_N * g.w < x - 2) pile[i] = Math.min(pile[i], .4);
+    for (let i = 0; i < PILE_N; i++) {
+      const f = (i + .5) / PILE_N;
+      if (g.left + f * g.w < x - 2 && !men.some(b => Math.abs(b.x - f) < .025)) pile[i] = Math.min(pile[i], .4);
+    }
     const ctx = snowCanvas();
     ctx.clearRect(0, 0, innerWidth, innerHeight);
-    drawPile(ctx, g, x);
+    drawPile(ctx, g, false);
     drawPlow(ctx, x, g.base + 1);
+    drawMen(ctx, g);
     if (k >= 1) { plowRun = null; savePile(); paintPile(); }
   };
   plowRun.raf = requestAnimationFrame(step);
@@ -2312,7 +2404,8 @@ function snow(onSnow) {
     const ctx = snowCanvas();
     const d = $("dock").getBoundingClientRect(), g = pileGeo(), piling = pileOn();
     const falling = Date.now() < run.until;
-    if (falling) while (flakes.length < Math.min(60, d.width / 9)) flakes.push({ x: d.left + Math.random() * d.width, y: -4 - Math.random() * d.top, r: .8 + Math.random() * 1.8, v: .5 + Math.random(), p: Math.random() * 6 });
+    const dense = { leve: 25, nevasca: 130 }[look().snow] || 60;
+    if (falling) while (flakes.length < Math.min(dense, d.width / (dense > 60 ? 5 : 9))) flakes.push({ x: d.left + Math.random() * d.width, y: -4 - Math.random() * d.top, r: .8 + Math.random() * 1.8, v: .5 + Math.random(), p: Math.random() * 6 });
     ctx.clearRect(0, 0, innerWidth, innerHeight);
     drawPile(ctx, g);
     ctx.fillStyle = "rgba(255,255,255,.9)";
@@ -2333,6 +2426,7 @@ function snow(onSnow) {
       cancelAnimationFrame(run.raf);
       run.raf = 0;
       savePile();
+      if (piling) buildMen();
       ctx.clearRect(0, 0, innerWidth, innerHeight);
       drawPile(ctx, g);
       if (piling && pileAvg() >= PILE_MAX * .92) plowSnow();

@@ -69,27 +69,43 @@ func petColor(_ s: String, coat: [String]) -> Color {
     @Published private(set) var food: CGFloat?
     @Published private(set) var love = false
     @Published private(set) var hop = false
+    /// O que ele está dizendo agora (o dragão, em vez de falar, solta fogo).
+    @Published private(set) var saying: String?
+    private var nextSay = Date()
     private var eatUntil = Date.distantPast
-    private var last: (load: Double, width: CGFloat, pet: CGFloat) = (0, 300, 42)
+    private var last: (load: Double, width: CGFloat, pet: CGFloat, near: Bool) = (0, 300, 42, false)
+    static let says = ["gato": "miau", "cachorro": "au au!", "raposa": "yip!", "dino": "RAWR!", "passarinho": "piu piu", "pinguim": "quá!",
+                       "fantasma": "buu!", "noel": "Ho ho ho!", "cavaleiro": "Avante!", "robo": "bip bop", "dragao": ""]
 
     var moving: Bool { mode == .anda || mode == .corre || mode == .come }
 
-    func update(load: Double, width: CGFloat, pet: CGFloat, reduce: Bool) {
-        last = (load, width, pet)
-        let maxX = max(0, width - pet - 12)
-        if x < 0 || x > maxX + 12 { x = (maxX * 0.72).rounded() }
+    func update(load: Double, width: CGFloat, pet: CGFloat, near: Bool, kind: String, reduce: Bool) {
+        last = (load, width, pet, near)
+        let full = max(0, width - pet - 12)
+        // Num cantinho: passeia só perto de onde mora (72% da barra).
+        let home = full * 0.72
+        let lo = near ? max(0, home - 70) : 0, maxX = near ? min(full, home + 70) : full
+        if x < 0 || x > full + 12 { x = home.rounded() }
         var m: Mode = load < 8 ? .dorme : load < 25 ? .senta : load < 60 ? .anda : .corre
         if Date() < eatUntil { m = .come } else if food != nil { m = .corre }
         if reduce && m != .dorme { m = .senta }
         if m != mode { mode = m }
+        if !reduce, [.senta, .anda, .corre].contains(m), Date() > nextSay, Double.random(in: 0..<1) < 0.15 {
+            nextSay = Date().addingTimeInterval(12)
+            saying = Self.says[kind] ?? ""
+            Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 2_200_000_000)
+                self.saying = nil
+            }
+        }
         if food != nil, !reduce { goToFood(maxX: maxX, pet: pet); return }
         guard m == .anda || m == .corre else {
             if m == .senta && Double.random(in: 0..<1) < 0.12 { dir = -dir }
             return
         }
         let step: CGFloat = (m == .corre ? 44 : 16) * 5
-        if Double.random(in: 0..<1) < 0.25 || x + dir * step < 0 || x + dir * step > maxX { dir = -dir }
-        let nx = min(max(x + dir * step, 0), maxX)
+        if Double.random(in: 0..<1) < 0.25 || x + dir * step < lo || x + dir * step > maxX { dir = -dir }
+        let nx = min(max(x + dir * step, lo), maxX)
         withAnimation(.linear(duration: 5)) { x = nx }
     }
 
@@ -98,7 +114,7 @@ func petColor(_ s: String, coat: [String]) -> Color {
         let w = last.width
         food = x + last.pet / 2 < w / 2 ? w * CGFloat.random(in: 0.62...0.87) : w * CGFloat.random(in: 0.12...0.37)
         UserDefaults.standard.set(Date(), forKey: "dockPetFed")
-        update(load: last.load, width: last.width, pet: last.pet, reduce: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
+        update(load: last.load, width: last.width, pet: last.pet, near: last.near, kind: "", reduce: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
     }
 
     private func goToFood(maxX: CGFloat, pet: CGFloat) {
@@ -137,14 +153,16 @@ func petColor(_ s: String, coat: [String]) -> Color {
 struct DockPetView: View {
     let species: (id: String, name: String, coats: [[String]], shapes: [PetShape])
     let coat: Int
-    let big: Bool
+    let size: Double
     let memory: Bool
+    let near: Bool
+    let reading: Bool
     @ObservedObject var feeds: DockFeeds
     @ObservedObject var model = DockPetModel.shared
     let hide: () -> Void
     @Environment(\.accessibilityReduceMotion) private var reduce
 
-    private var petWidth: CGFloat { big ? 57 : 42 }
+    private var petWidth: CGFloat { CGFloat(42 * size) }
     private var load: Double { (memory ? feeds.memory : feeds.cpu) ?? 0 }
 
     var body: some View {
@@ -165,6 +183,18 @@ struct DockPetView: View {
                     }
                 }
                 .overlay(alignment: .top) {
+                    if let say = model.saying, !say.isEmpty {
+                        Text(say).font(.system(size: 10, weight: .bold)).foregroundStyle(Color(red: 0.11, green: 0.11, blue: 0.12))
+                            .fixedSize().padding(.horizontal, 6).padding(.vertical, 1)
+                            .background(.white, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+                            .shadow(color: .black.opacity(0.25), radius: 1.5, y: 1)
+                            .offset(x: model.dir * pw * 0.2, y: -20)
+                    } else if reading && model.mode != .dorme {
+                        Text("\(Int(load.rounded()))%").font(.system(size: 9, weight: .bold)).foregroundStyle(.white)
+                            .shadow(color: .black.opacity(0.5), radius: 1.5, y: 1).fixedSize().offset(y: -13)
+                    }
+                }
+                .overlay(alignment: .top) {
                     if model.love || model.mode == .come {
                         Text("♥").font(.system(size: 12, weight: .heavy)).foregroundStyle(Color(red: 1, green: 0.22, blue: 0.37)).offset(y: -14)
                     }
@@ -176,11 +206,11 @@ struct DockPetView: View {
                     Button(tr("Colocar comida")) { model.feed() }
                     Button(tr("Guardar o mascote")) { hide() }
                 }
-                .offset(x: model.x + 6, y: -ph + 3 + (model.hop ? -10 : 0))
+                .offset(x: model.x + 6, y: -ph + 3 + (model.hop ? -10 : 0) + (species.id == "fantasma" ? -ph * 0.14 : 0))
             }
-            .onAppear { model.update(load: load, width: g.size.width, pet: pw, reduce: reduce) }
-            .onChange(of: load) { model.update(load: load, width: g.size.width, pet: pw, reduce: reduce) }
-            .onChange(of: g.size.width) { model.update(load: load, width: g.size.width, pet: pw, reduce: reduce) }
+            .onAppear { model.update(load: load, width: g.size.width, pet: pw, near: near, kind: species.id, reduce: reduce) }
+            .onChange(of: load) { model.update(load: load, width: g.size.width, pet: pw, near: near, kind: species.id, reduce: reduce) }
+            .onChange(of: g.size.width) { model.update(load: load, width: g.size.width, pet: pw, near: near, kind: species.id, reduce: reduce) }
         }
     }
 
@@ -225,6 +255,12 @@ struct DockPetView: View {
                 }
             }
             c.fill(path, with: .color(petColor(shape.fill, coat: coats)))
+        }
+        // O dragão, quando "fala", solta fogo pela boca.
+        if species.id == "dragao", model.saying != nil {
+            let flames: [([CGFloat], Color)] = [([28.5, 10, 36, 7.6, 34, 10.4, 37.5, 11.6, 33.6, 12.6, 28.5, 12.2], Color(red: 1, green: 0.62, blue: 0.04)),
+                                                ([28.5, 10.6, 33.4, 9.6, 32.4, 11.2, 28.5, 11.7], Color(red: 1, green: 0.84, blue: 0.04))]
+            for (pts, color) in flames { c.fill(PetShape("p", pts, "", "").path, with: .color(color)) }
         }
     }
 }
