@@ -113,6 +113,7 @@ defaults write $id dockTheme -string doces
 
 # Estilos dos widgets (botão direito › Estilo), dois jeitos de cada.
 defaults write $id dockWidgets -array sistema rede clima agua agenda lembretes nota lixeira
+defaults write $id dockIndicator -string linha
 defaults write $id dockWidgetStyles -dict sistema barras rede grafico clima agora agua copo agenda data-proximo lembretes proximo nota rosa
 start 18
 /tmp/mouse $((W / 2)) 200; sleep 1
@@ -127,6 +128,7 @@ screencapture -x "$out/estilos-b.png"
 stop
 defaults delete $id dockWidgetStyles
 defaults delete $id dockClaudeBudget
+defaults delete $id dockIndicator
 
 # Música, conversor e uma pilha (Água + Foco, a roda do mouse troca).
 defaults write $id dockWidgets -array relogio midia agua foco conversor lixeira

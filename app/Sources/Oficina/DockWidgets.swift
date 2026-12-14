@@ -312,6 +312,8 @@ final class DockPrefs: ObservableObject {
     @Published var claudeBudget: Int { didSet { defaults.set(claudeBudget, forKey: "dockClaudeBudget") } }
     /// Animação ao abrir um app: pular, pulsar, tremer ou nada.
     @Published var launch: String { didSet { defaults.set(launch, forKey: "dockLaunch") } }
+    /// Marca de app aberto: ponto ou linha.
+    @Published var indicator: String { didSet { defaults.set(indicator, forKey: "dockIndicator") } }
     let waterGoal = 8
 
     private let defaults = UserDefaults.standard
@@ -349,6 +351,7 @@ final class DockPrefs: ObservableObject {
         styles = defaults.dictionary(forKey: "dockWidgetStyles") as? [String: String] ?? [:]
         claudeBudget = defaults.integer(forKey: "dockClaudeBudget")
         launch = defaults.string(forKey: "dockLaunch") ?? "pular"
+        indicator = defaults.string(forKey: "dockIndicator") ?? "ponto"
         bookmarks = Self.load("dockBookmarks") ?? []
         collection = defaults.stringArray(forKey: "dockCollection") ?? []
         shelf = (defaults.stringArray(forKey: "dockShelf") ?? []).filter { FileManager.default.fileExists(atPath: $0) }
@@ -1707,6 +1710,10 @@ struct DockWidgetsRow: View {
             Text(tr("Pulsar")).tag("pulsar")
             Text(tr("Tremer")).tag("tremer")
             Text(tr("Nada")).tag("nada")
+        }
+        Picker(tr("App aberto"), selection: $prefs.indicator) {
+            Text(tr("Ponto")).tag("ponto")
+            Text(tr("Linha")).tag("linha")
         }
         if theme.family == .natal {
             Menu(tr("Neve")) {

@@ -618,9 +618,10 @@ struct DockView: View {
         }
         .buttonStyle(.plain)
         .overlay(alignment: runningDotAlignment) {
-            Circle()
+            let line = prefs.indicator == "linha"
+            Capsule()
                 .fill(theme.ink.opacity(0.85))
-                .frame(width: 4, height: 4)
+                .frame(width: line && !vertical ? 14 : 4, height: line && vertical ? 14 : line ? 3 : 4)
                 .offset(runningDotOffset)
                 .opacity(app.running ? 1 : 0)
         }
