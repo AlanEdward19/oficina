@@ -189,6 +189,7 @@ enum DockWidget: String, CaseIterable, Identifiable {
     case claude, relogio, analogico, clima, agenda, lembretes, tarefas, nota, sistema, bateria, foco, agua, github, contagotas, transferencia, emojis, midia, conversor
     case temporizador, contagem, rede, captura, favoritos, colecao, airdrop, prateleira, teclado, ventoinhas
     case codex, opencode, cronometro, mundial, progresso, layout, contribuicoes, atalhos
+    case espaco, espacoGrande = "espaco-grande"
     case downloads, lixeira
 
     var id: String { rawValue }
@@ -233,6 +234,8 @@ enum DockWidget: String, CaseIterable, Identifiable {
         case .layout: return tr("Layout do teclado")
         case .contribuicoes: return tr("Contribuições no GitHub")
         case .atalhos: return tr("Atalhos")
+        case .espaco: return tr("Espaço pequeno")
+        case .espacoGrande: return tr("Espaço grande")
         }
     }
 
@@ -1010,6 +1013,8 @@ struct DockWidgetsRow: View {
         case .progresso: progressTile
         case .layout: layoutTile
         case .contribuicoes: contribTile
+        case .espaco, .espacoGrande:
+            Color.clear.frame(width: vertical ? size : size * (w == .espaco ? 0.4 : 1), height: vertical ? size * (w == .espaco ? 0.4 : 1) : size)
         case .atalhos: symbolTile("square.2.layers.3d.top.filled", color: Color(red: 0.36, green: 0.36, blue: 0.95)) { shortcutsMenu() }
         }
     }

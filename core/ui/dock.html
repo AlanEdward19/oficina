@@ -84,6 +84,9 @@
   .bounce .face { animation: bounce .62s cubic-bezier(.3,.6,.4,1) 2; }
   @keyframes bounce { 0%, 100% { transform: translateY(0); } 40% { transform: translateY(calc(var(--s) * -.55)); } 70% { transform: translateY(0); } 82% { transform: translateY(calc(var(--s) * -.08)); } }
   .pulse .face { animation: pulse .5s ease-in-out 3; }
+  .it.gap { width: calc(var(--s) * .4); } .it.gap.big { width: var(--s); }
+  .it.gap .face { background: none !important; box-shadow: none !important; }
+  .vert .it.gap { height: calc(var(--s) * .4); width: var(--s); } .vert .it.gap.big { height: var(--s); }
   .shake .face { animation: shake .42s ease-in-out 2; }
   @keyframes shake { 0%, 100% { transform: rotate(0); } 20% { transform: rotate(-10deg); } 40% { transform: rotate(9deg); } 60% { transform: rotate(-6deg); } 80% { transform: rotate(4deg); } }
   @keyframes pulse { 50% { transform: scale(.82); opacity: .7; } }
@@ -542,6 +545,7 @@ const WIDGETS = [
   ["agenda", "Agenda", ""], ["temporizador", "Temporizador", ""], ["contagem", "Contagem regressiva", ""], ["rede", "Rede", ""],
   ["captura", "Captura de tela", ""], ["favoritos", "Favoritos", ""], ["colecao", "Coleção de apps", ""],
   ["codex", "Uso do Codex", ""], ["opencode", "Uso do OpenCode", ""], ["cronometro", "Cronômetro", ""], ["mundial", "Relógio mundial", "largo"], ["progresso", "Progresso do tempo", ""], ["layout", "Layout do teclado", ""], ["contribuicoes", "Contribuições no GitHub", "largo"],
+  ["espaco", "Espaço pequeno", ""], ["espaco-grande", "Espaço grande", ""],
   ["downloads", "Downloads", ""], ["lixeira", "Lixeira", ""],
 ];
 const ENV_COLORS = ["#0a84ff", "#ff375f", "#ff9f0a", "#30d158", "#bf5af2", "#8e8e93"];
@@ -728,6 +732,8 @@ function widget(id) {
       const [bg, ink, fold] = NOTE_COLORS[wstyle("nota")];
       return { cls: "note", tip: t ? "Nota" : "Nota: clique para escrever", style: `background:${bg};color:${ink};--fold:${fold}`, html: t ? `<span class="t">${esc(t.slice(0, 80))}</span>` : `<span class="t" style="opacity:.55">Escreva…</span>` };
     }
+    case "espaco": case "espaco-grande":
+      return { cls: id === "espaco" ? "gap" : "gap big", tip: "", html: "" };
     case "downloads":
       return { cls: "stack", tip: "Downloads", html: folderSvg(), badge: L.downloads || 0 };
     case "iniciar":
