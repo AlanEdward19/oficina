@@ -25,10 +25,31 @@ jobs:
         run: cd core && cargo test
       - name: Testes do app de desktop
         run: cd desktop && cargo test
+      - name: Testes do instalador
+        run: cd instalador && cargo test
       - name: Pacote para Windows
         shell: bash
         run: bash scripts/build-windows.sh
+      - name: Instalar e desinstalar em silêncio
+        shell: pwsh
+        run: |
+          $dir = "$env:LOCALAPPDATA\Programs\Oficina"
+          $key = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Oficina"
+          $lnk = Join-Path ([Environment]::GetFolderPath('Programs')) 'Oficina.lnk'
+          Start-Process build/Oficina-Instalador.exe -ArgumentList "--silencioso" -Wait
+          foreach ($f in "Oficina.exe", "oficinad.exe", "WebView2Loader.dll", "Oficina.ico", "Desinstalar.exe") {
+            if (-not (Test-Path "$dir\$f")) { throw "faltou $f" }
+          }
+          if (-not (Test-Path $key)) { throw "sem entrada em Aplicativos instalados" }
+          if (-not (Test-Path $lnk)) { throw "sem atalho no Menu Iniciar" }
+          Start-Process "$dir\Desinstalar.exe" -ArgumentList "--desinstalar", "--silencioso" -Wait
+          Start-Sleep -Seconds 5
+          if (Test-Path $key) { throw "a entrada ficou" }
+          if (Test-Path "$dir\Oficina.exe") { throw "os arquivos ficaram" }
+          if (Test-Path $lnk) { throw "o atalho ficou" }
       - uses: actions/upload-artifact@v4
         with:
           name: Oficina-Windows
-          path: build/Oficina-Windows
+          path: |
+            build/Oficina-Windows
+            build/Oficina-Instalador.exe

@@ -58,6 +58,9 @@ struct App {
     token: Arc<str>,
     /// A porta dos dispositivos, quando ligada.
     bodies: Arc<std::sync::Mutex<Vec<tokio::task::JoinHandle<()>>>>,
+    /// "Sair da Oficina" no app de desktop: encerra guardando tudo. No Windows
+    /// o core roda sem console, então não há Ctrl+C para pedir isso.
+    quit: Arc<tokio::sync::Notify>,
 }
 
 #[derive(Deserialize)]
@@ -528,6 +531,15 @@ async fn brain_reset(State(app): State<App>) -> StatusCode {
     StatusCode::NO_CONTENT
 }
 
+/// Encerra o core logo depois de responder (guarda o estado antes de sair).
+async fn quit(State(app): State<App>) -> StatusCode {
+    tokio::spawn(async move {
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+        app.quit.notify_one();
+    });
+    StatusCode::NO_CONTENT
+}
+
 // MARK: Interface web (pet e conversa para Windows e Linux)
 
 const UI: &[(&str, &str, &str)] = &[
@@ -916,7 +928,9 @@ async fn main() {
         engine,
         token: token.into(),
         bodies: Default::default(),
+        quit: Default::default(),
     };
+    let quit_asked = app.quit.clone();
     if app.engine.presence.network() {
         if let Err(e) = set_body_network(&app, true) {
             eprintln!("oficinad: {e}");
@@ -932,6 +946,7 @@ async fn main() {
         .route("/v1/tasks/{id}/cancel", post(cancel))
         .route("/v1/events", get(events))
         .route("/v1/brain/reset", post(brain_reset))
+        .route("/v1/quit", post(quit))
         .route("/v1/settings", get(settings_get).post(settings_set))
         .route("/v1/factory", get(factory_state))
         .route("/v1/clean/scan", post(clean_scan))
@@ -999,6 +1014,7 @@ async fn main() {
             if let Err(e) = r { eprintln!("oficinad: {e}"); }
         }
         _ = shutdown() => {}
+        _ = quit_asked.notified() => {}
     }
     let _ = store.flush();
     mind_ref.flush();

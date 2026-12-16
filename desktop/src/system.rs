@@ -59,6 +59,11 @@ pub struct Sampler {
     /// todas as unidades): medidos a cada `SLOW` medidas, ou quando Downloads foi visto.
     slow: Option<(Option<Battery>, u64, usize, u64)>,
     count: u32,
+    /// A Lixeira só é contada de novo (72 ms no Windows) quando as pastas dela
+    /// mudam, ou a cada minuto por garantia.
+    trash_seen: Option<(u128, Instant)>,
+    /// Downloads só é percorrida de novo quando a pasta muda ou a hora vista muda.
+    downloads_seen: Option<(u128, u64, usize)>,
     net_last: Option<(u64, u64, Instant)>,
     kbd_last: Option<String>,
 }
@@ -95,7 +100,9 @@ impl Sampler {
         let stale = self.count.is_multiple_of(SLOW) || self.slow.as_ref().is_none_or(|s| s.3 != downloads_seen);
         self.count = self.count.wrapping_add(1);
         if stale {
-            self.slow = Some((battery(), trash_count(), new_downloads(downloads_seen), downloads_seen));
+            let trash = self.trash();
+            let downloads = self.downloads(downloads_seen);
+            self.slow = Some((battery(), trash, downloads, downloads_seen));
         }
         let (battery, trash, downloads, _) = self.slow.clone().unwrap_or_default();
         let net = if want_net { net_bytes().and_then(|(rx, tx)| self.net_rate(rx, tx, Instant::now())) } else { self.net_last = None; None };
@@ -107,6 +114,32 @@ impl Sampler {
             self.kbd_last = keyboard_layout().or(self.kbd_last.take());
         }
         Sample { wins, names, cpu, mem: memory(), battery, trash, downloads, net, kbd: self.kbd_last.clone() }
+    }
+
+    fn trash(&mut self) -> u64 {
+        let stamp = trash_stamp();
+        let fresh = self.trash_seen.is_some_and(|(s, at)| stamp.is_some_and(|n| n == s) && at.elapsed().as_secs() < 60);
+        match (fresh, self.slow.as_ref()) {
+            (true, Some(slow)) => slow.1,
+            _ => {
+                let n = trash_count();
+                self.trash_seen = stamp.map(|s| (s, Instant::now()));
+                n
+            }
+        }
+    }
+
+    fn downloads(&mut self, seen: u64) -> usize {
+        let Some(dir) = downloads_dir() else { return 0 };
+        let stamp = dir_stamp(&dir);
+        if let Some((s, at, n)) = self.downloads_seen {
+            if s == stamp && at == seen && stamp != 0 {
+                return n;
+            }
+        }
+        let n = count_newer(&dir, seen);
+        self.downloads_seen = Some((stamp, seen, n));
+        n
     }
 
     /// Velocidade desde a última medida, a partir dos totais da placa.
@@ -772,10 +805,44 @@ pub fn recent(dir: &Path, n: usize) -> Vec<Entry> {
     all.into_iter().take(n).map(|(_, e)| e).collect()
 }
 
-/// Quantos chegaram depois de `seen` (segundos desde 1970).
-fn new_downloads(seen: u64) -> usize {
-    let Some(dir) = downloads_dir() else { return 0 };
-    count_newer(&dir, seen)
+/// Quando uma pasta mudou por último (nanossegundos), 0 se não der para saber.
+/// Criar, apagar ou renomear algo dentro dela muda essa hora.
+fn dir_stamp(dir: &Path) -> u128 {
+    fs::metadata(dir).and_then(|m| m.modified()).ok().and_then(|t| t.duration_since(SystemTime::UNIX_EPOCH).ok()).map(|d| d.as_nanos()).unwrap_or(0)
+}
+
+/// Uma marca que muda quando a Lixeira muda: no Windows, a hora das pastas
+/// `$Recycle.Bin` de cada disco fixo. `None`: sem jeito barato de saber.
+fn trash_stamp() -> Option<u128> {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::Storage::FileSystem::{GetDriveTypeW, GetLogicalDrives};
+        const DRIVE_FIXED: u32 = 3;
+        // SAFETY: só leitura.
+        let mask = unsafe { GetLogicalDrives() };
+        let mut stamp: u128 = 0;
+        for i in 0..26u32 {
+            if mask & (1 << i) == 0 {
+                continue;
+            }
+            let root = format!("{}:\\", (b'A' + i as u8) as char);
+            let wide: Vec<u16> = root.encode_utf16().chain(Some(0)).collect();
+            // SAFETY: caminho terminado em zero.
+            if unsafe { GetDriveTypeW(wide.as_ptr()) } != DRIVE_FIXED {
+                continue;
+            }
+            let bin = PathBuf::from(format!("{root}$Recycle.Bin"));
+            stamp = stamp.wrapping_add(dir_stamp(&bin));
+            for e in fs::read_dir(&bin).into_iter().flatten().flatten() {
+                stamp = stamp.wrapping_mul(31).wrapping_add(dir_stamp(&e.path()));
+            }
+        }
+        Some(stamp)
+    }
+    #[cfg(not(windows))]
+    {
+        None
+    }
 }
 
 pub fn count_newer(dir: &Path, seen: u64) -> usize {
@@ -1014,6 +1081,21 @@ mod tests {
         assert!(r.iter().find(|e| e.name == "pasta").unwrap().dir);
         assert_eq!(count_newer(&dir, 0), 3);
         assert_eq!(count_newer(&dir, now() + 60), 0);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn pasta_muda_quando_chega_arquivo() {
+        // A Lixeira e Downloads só são percorridas de novo quando essa marca muda.
+        let dir = std::env::temp_dir().join(format!("oficina-marca-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let before = dir_stamp(&dir);
+        assert_ne!(before, 0);
+        std::thread::sleep(std::time::Duration::from_millis(30));
+        fs::write(dir.join("novo.pdf"), b"x").unwrap();
+        assert_ne!(dir_stamp(&dir), before);
+        assert_eq!(dir_stamp(&dir.join("nao-existe")), 0);
         let _ = fs::remove_dir_all(&dir);
     }
 

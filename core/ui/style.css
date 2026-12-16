@@ -14,7 +14,7 @@ html, body { margin: 0; font: 14px/1.45 "Segoe UI Variable Text", "Segoe UI", sy
 body.pet { background: transparent; overflow: hidden; user-select: none; height: 100vh; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; }
 /* Nada anima sem parar: animação infinita redesenha a tela 60 vezes por segundo.
    Ela pisca de vez em quando e se mexe em rajadas curtas, quando tem algo a dizer. */
-#faisca { width: 96px; height: 104px; cursor: grab; filter: drop-shadow(0 6px 10px rgba(0,0,0,.25)); }
+#faisca { width: 96px; height: 104px; cursor: grab; transform-origin: 50% 100%; filter: drop-shadow(0 6px 10px rgba(0,0,0,.25)); }
 #faisca.alive { animation: bob 3.2s ease-in-out 2; }
 #faisca.gone { opacity: 0; transform: scale(.6); transition: .5s; pointer-events: none; }
 #faisca .eye { transform-origin: center; }
@@ -23,6 +23,23 @@ body.pet { background: transparent; overflow: hidden; user-select: none; height:
 @keyframes bob { 50% { transform: translateY(-5px); } }
 #faisca.alive #spark { animation: glow 1.6s ease-in-out 4; }
 @keyframes glow { 50% { opacity: .55; } }
+/* Fora do Mac ela também mora na casinha da Dock e sai para passear. Cada
+   movimento tem começo e fim: o app diz quantos passos ela dá. */
+#eyes { transition: transform .15s; }
+#faisca.look-l #eyes { transform: translateX(-3px); }
+#faisca.look-r #eyes { transform: translateX(3px); }
+#faisca.walk { animation: waddle .52s ease-in-out var(--steps, 1); }
+#faisca.walk.fast { animation-duration: .3s; }
+@keyframes waddle { 25% { transform: rotate(5deg) translateY(-2.5px); } 50% { transform: none; } 75% { transform: rotate(-5deg) translateY(-2.5px); } }
+#faisca.rise { animation: rise .38s cubic-bezier(.3, 1.5, .6, 1) 1; }
+@keyframes rise { from { transform: translateY(45%) scale(.45); opacity: 0; } }
+#faisca.dive { animation: dive .3s ease-in 1 forwards; }
+@keyframes dive { 30% { transform: translateY(-8px) scale(1.04, .96); } to { transform: translateY(40%) scale(.4); opacity: 0; } }
+#faisca.spin { animation: spin .6s ease-in-out 1; }
+@keyframes spin { 50% { transform: scaleX(-1) translateY(-6px); } }
+#faisca.hop { animation: hop .3s ease-out 2; }
+@keyframes hop { 50% { transform: translateY(-12px) scale(.97, 1.03); } }
+@media (prefers-reduced-motion: reduce) { #faisca.walk, #faisca.rise, #faisca.spin, #faisca.hop { animation: none; } #faisca.dive { animation: none; opacity: 0; } }
 .balloon { position: absolute; left: 8px; right: 8px; top: 6px; background: var(--raised); color: var(--ink); border-radius: 12px;
   padding: 10px 12px; font-size: 13px; box-shadow: 0 6px 24px rgba(0,0,0,.18); border: 1px solid var(--line); display: none; }
 .balloon.on { display: block; animation: pop .18s ease-out; }

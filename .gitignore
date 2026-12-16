@@ -3,3 +3,4 @@
 /app/.build/
 .DS_Store
 /desktop/target/
+/instalador/target/

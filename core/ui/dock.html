@@ -250,6 +250,9 @@
 
   /* A casa da Faísca */
   .home .face { overflow: visible; }
+  /* Ela saiu para passear: a casinha fica vazia, só o contorno, esperando. */
+  .home svg { transition: opacity .25s, transform .25s; }
+  .home.out svg { opacity: .28; transform: scale(.82); filter: grayscale(1); }
   /* Nada anima sem parar (cada animação infinita redesenha a Dock 60 vezes por
      segundo): a Faísca pisca de vez em quando e respira em rajadas, quando pensa algo. */
   .home svg { width: 82%; height: 92%; overflow: visible; filter: drop-shadow(0 3px 4px rgba(0,0,0,.3)); transform-origin: 50% 100%; }
@@ -598,7 +601,7 @@ const WIDGETS = [
 ];
 const ENV_COLORS = ["#0a84ff", "#ff375f", "#ff9f0a", "#30d158", "#bf5af2", "#8e8e93"];
 const DEFAULT_LOOK = { theme: "vidro", position: "baixo", size: 50, effect: "ampliar", launch: "pular", indicator: "ponto", plates: false,
-  widgets: ["iniciar", "clima", "relogio", "claude", "sistema", "ajustes", "downloads", "lixeira"], city: null, note: "", follow: false, hide_delay: 800 };
+  widgets: ["iniciar", "relogio", "ajustes", "lixeira"], city: null, note: "", follow: false, hide_delay: 800 };
 
 const S = {
   state: { envs: [], active: 0, apps: [], look: { ...DEFAULT_LOOK } },
@@ -722,7 +725,12 @@ function bowlSvg(f) {
 }
 const dateBox = d => `<div class="dt"><i>${MO[d.getMonth()]}</i><b class="num">${d.getDate()}</b></div>`;
 
+/// Um widget com problema (dado que não veio como esperado) some da barra,
+/// em vez de derrubar o desenho da Dock inteira.
 function widget(id) {
+  try { return widgetOf(id); } catch (e) { console.error("widget", id, e); return null; }
+}
+function widgetOf(id) {
   const d = new Date();
   const L = S.live;
   switch (id) {
@@ -741,12 +749,12 @@ function widget(id) {
       return { cls: "wx wide", tip, html: `${wxIcon(w.code, w.day)}<div class="txt"><span class="big num">${Math.round(w.temp)}°</span><span class="sub">${esc(w.city)} · ${Math.round(w.max)}° ${Math.round(w.min)}°</span></div>` };
     }
     case "claude": {
-      const u = S.usage;
-      const ses = u && u.limits.find(l => l.kind === "session");
-      const wk = u && u.limits.find(l => l.kind === "weekly");
+      const u = S.usage, ul = u && (u.local || u);
+      const ses = u && (u.limits || []).find(l => l.kind === "session");
+      const wk = u && (u.limits || []).find(l => l.kind === "weekly");
       // "Tokens do dia": quanto já foi hoje e, com uma meta, quanto dela.
       if (wstyle("claude") === "tokens" || (!ses && !wk)) {
-        const t = u ? u.local.today : 0, goal = +look().claude_budget || 0, pct = goal ? t / goal * 100 : 0;
+        const t = ul ? ul.today || 0 : 0, goal = +look().claude_budget || 0, pct = goal ? t / goal * 100 : 0;
         return { cls: "ring", tip: `Claude hoje: ${compact(t)} tokens${goal ? ` de ${compact(goal)} (${Math.round(pct)}%)` : ""}`, html: ring([[Math.min(pct, 100) / 100, level(pct) || "#d97757"]], u ? compact(t) : "–", "hoje") };
       }
       const p = ses ? ses.percent : 0;
@@ -1077,7 +1085,8 @@ function render() {
   }).join("");
   const open = (S.live.open || []).map(a => `<div class="it app run${a.front ? " front" : ""}" data-kind="open" data-path="${esc(a.path)}" data-tip="${esc(a.name)}"><div class="face">${appFace(a)}</div><div class="ind"></div></div>`).join("");
   const wtile = (id, w) => `<div class="it w ${w.cls}" data-kind="w" data-w="${id}" data-tip="${esc(w.tip)}"><div class="face"${w.style ? ` style="${w.style}"` : ""}>${w.html}</div>${w.badge ? `<div class="badge">${w.badge > 99 ? "99+" : w.badge}</div>` : ""}</div>`;
-  const start = allWidgets().includes("iniciar") ? wtile("iniciar", widget("iniciar")) : "";
+  const startW = allWidgets().includes("iniciar") && widget("iniciar");
+  const start = startW ? wtile("iniciar", startW) : "";
   const ws = lk.widgets.filter(id => id !== "iniciar").map(entry => {
     if (!Array.isArray(entry)) { const w = widget(entry); return w ? wtile(entry, w) : ""; }
     // Pilha: um widget por vez; a roda do mouse troca.
@@ -1089,7 +1098,7 @@ function render() {
     return wtile(ids[i], w).replace('class="it w ', `data-stack="${esc(key)}" class="it w stacked `).replace(/<\/div>$/, `<div class="dots">${ids.map((_, j) => `<i class="${j === i ? "on" : ""}"></i>`).join("")}</div></div>`);
   }).join("");
   const m = S.mind;
-  const home = `<div class="it home${m && m.sleeping ? " sleeping" : ""}${S.aliveUntil > Date.now() ? " alive" : ""}" data-kind="home" data-tip="${esc(m && m.thought ? m.thought.text : "Faísca")}"><div class="face">${faiscaSvg(m && m.mood)}<span class="zz">z</span></div>${m && m.initiative ? `<div class="badge">1</div>` : ""}</div>`;
+  const home = `<div class="it home${S.away ? " out" : ""}${m && m.sleeping ? " sleeping" : ""}${S.aliveUntil > Date.now() ? " alive" : ""}" data-kind="home" data-tip="${esc(m && m.thought ? m.thought.text : "Faísca")}"><div class="face">${faiscaSvg(m && m.mood)}<span class="zz">z</span></div>${m && m.initiative ? `<div class="badge">1</div>` : ""}</div>`;
   $("row").innerHTML = start + envs + apps + `<div class="it add" data-kind="add" data-tip="Adicionar app"><div class="face">+</div></div>` +
     (open ? `<div class="sep"></div>${open}` : "") + (ws ? `<div class="sep"></div>${ws}` : "") + `<div class="sep"></div>${home}`;
   fit();
@@ -1118,12 +1127,13 @@ function wireRow() {
   for (const b of $("row").querySelectorAll(".env")) b.onclick = e => { e.stopPropagation(); ipc("switch:" + b.dataset.env); };
   // Arrastar para reordenar; soltar fora da Dock tira o app dela.
   for (const el of $("row").querySelectorAll(".app[draggable]")) {
-    el.ondragstart = e => { S.drag = +el.dataset.i; el.classList.add("dragging"); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", el.dataset.path); rest(); };
+    el.ondragstart = e => { S.drag = +el.dataset.i; syncHit(); el.classList.add("dragging"); e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", el.dataset.path); rest(); };
     el.ondragend = e => {
       el.classList.remove("dragging");
       clearDrop();
       if (e.dataTransfer.dropEffect === "none" && (side() === "left" ? e.clientX > innerWidth : side() === "right" ? e.clientX < 0 : onTop() ? e.clientY > innerHeight : e.clientY < 0)) { el.classList.add("poof"); setTimeout(() => ipc("remove:" + el.dataset.path), 280); }
       S.drag = null;
+      syncHit();
     };
     el.ondragover = e => { if (S.drag == null) return; e.preventDefault(); clearDrop(); el.classList.add("drop-before"); };
     el.ondrop = e => { e.preventDefault(); const to = +el.dataset.i; if (S.drag != null && to !== S.drag) ipc(`move:${S.drag},${to > S.drag ? to - 1 : to}`); clearDrop(); };
@@ -1215,7 +1225,7 @@ function rest() {
   dock.style.setProperty("--r", "0px");
   dock.style.setProperty("--glow", "0");
   clearTimeout(S.easeT);
-  S.easeT = setTimeout(() => dock.classList.remove("easing"), 240);
+  S.easeT = setTimeout(() => { dock.classList.remove("easing"); syncHit(); }, 240);
 }
 function showTip(el) {
   const t = $("tip");
@@ -1255,7 +1265,40 @@ function measure() {
   const h = Math.ceil($("stage").offsetHeight);
   const key = w + "," + h;
   if (key !== S.lastSize) { S.lastSize = key; ipc("size:" + key); }
+  syncHit();
 }
+
+/// A janela da Dock é maior que a barra (folga para os ícones ampliados, as
+/// dicas e os painéis), mas só a barra recebe o mouse: no resto, transparente,
+/// o clique passa para o que está embaixo. Com o mouse na barra, um painel
+/// aberto ou algo sendo arrastado, a janela inteira volta a receber.
+/// Também conta ao app onde estão a barra e a casinha (a Faísca pisa nelas).
+function syncHit() {
+  // Pelo lugar no layout, não pelo desenho: a barra entrando (ou um ícone
+  // pulando) está deslocada por uma animação e o recorte sairia errado.
+  const box = (el, pad) => {
+    let x = 0, y = 0;
+    for (let e = el; e; e = e.offsetParent) { x += e.offsetLeft; y += e.offsetTop; }
+    return [x - pad, y - pad, el.offsetWidth + 2 * pad, el.offsetHeight + 2 * pad].map(n => Math.round(n)).join(",");
+  };
+  // O mascote anda por transformação: esse vale onde está desenhado.
+  const seen = (el, pad) => { const b = el.getBoundingClientRect(); return [b.left - pad, b.top - pad, b.width + 2 * pad, b.height + 2 * pad].map(n => Math.round(n)).join(","); };
+  const dock = $("dock");
+  const full = S.hot || S.pop || S.drag != null;
+  const parts = full ? [] : [box(dock, 2)];
+  const pet = $("pet");
+  if (!full && pet) parts.push(seen(pet, 2));
+  const hit = "hit:" + parts.join(";");
+  if (hit !== S.lastHit) { S.lastHit = hit; ipc(hit); }
+  const home = document.querySelector(".home");
+  if (home && S.mx == null) {
+    const geo = `geo:${box(dock, 0)};${box(home, 0)}`;
+    if (geo !== S.lastGeo) { S.lastGeo = geo; ipc(geo); }
+  }
+}
+
+/// A janela acabou de aparecer: o recorte volta depois de ela pintar (ver show_win no app).
+window.hitsAgain = () => { S.lastHit = ""; requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(syncHit, 60))); };
 
 // MARK: Cliques
 
@@ -1368,7 +1411,7 @@ function context(el) {
     if (el.dataset.stack) items.push(["Desfazer a pilha", () => setLook({ widgets: look().widgets.flatMap(w => Array.isArray(w) && w.join("+") === el.dataset.stack ? w : [w]) })]);
     items.push("-", ["Tirar da Dock", () => removeWidget(id)], ["Widgets…", () => showPop(settingsPanel("widgets"))]);
   } else if (k === "home") {
-    items = [["t", "Faísca"], ["Conversar", () => ipc("faisca"), "Ctrl+Alt+Espaço"], ["Ajustes da Dock…", () => showPop(settingsPanel())]];
+    items = [["t", "Faísca"], ["Conversar", () => ipc("faisca"), "Ctrl+Alt+Espaço"], ["Ajustes da Dock…", () => showPop(settingsPanel())], "-", ["Sair da Oficina", () => ipc("quit")]];
   } else {
     items = barMenu();
   }
@@ -1376,7 +1419,8 @@ function context(el) {
 }
 function barMenu() {
   return [["t", "Dock"], ["Ajustes da Dock…", () => showPop(settingsPanel())], ["Widgets…", () => showPop(settingsPanel("widgets"))], ["Ambientes…", () => showPop(settingsPanel("ambientes"))], "-",
-    ["Ocultar automaticamente", () => ipc("autohide")]].concat(pileOn() && pileAvg() >= .5 ? [["Limpar a neve", plowSnow]] : []).concat(pileOn() && men.length ? [["Trocar a roupa dos bonecos", dressMen], ["Desmanchar os bonecos de neve", meltMen]] : []);
+    ["Ocultar automaticamente", () => ipc("autohide")]].concat(pileOn() && pileAvg() >= .5 ? [["Limpar a neve", plowSnow]] : []).concat(pileOn() && men.length ? [["Trocar a roupa dos bonecos", dressMen], ["Desmanchar os bonecos de neve", meltMen]] : [])
+    .concat(["-", ["Conversar com a Faísca", () => ipc("faisca")], ["Sair da Oficina", () => ipc("quit")]]);
 }
 
 // MARK: Painéis
@@ -1552,13 +1596,15 @@ function weatherPanel() {
 function claudePanel() {
   const u = S.usage;
   if (!u) return `<div class="panel" style="width:320px"><h2>Uso do Claude</h2><p class="muted">${C.mode === "casa" ? "Ainda sem dados do Claude Code." : "O uso aparece no computador onde a Faísca mora."}</p></div>`;
+  // Os números locais vêm no topo da resposta (antes vinham em "local").
+  const ul = u.local || u;
   const names = { session: "Sessão (5 h)", weekly: "Semana", weekly_scoped: "Semana · modelo" };
   const reset = t => t ? "volta " + new Date(t).toLocaleString("pt-BR", { weekday: "short", hour: "2-digit", minute: "2-digit" }) : "";
   const goal = +look().claude_budget || 0;
   const bars = u.limits.map(l => `<div class="bar"><div class="row2"><span>${names[l.kind] || l.kind}${l.scope ? " · " + esc(l.scope) : ""}</span><b class="num">${Math.round(l.percent)}%</b></div><div class="track"><i style="width:${clamp(l.percent, 0, 100)}%;${level(l.percent) ? "background:" + level(l.percent) : ""}"></i></div><div class="muted">${reset(l.resets_at)}</div></div>`).join("");
   return `<div class="panel bars" style="width:340px"><h2>Uso do Claude</h2>${bars || `<p class="muted">${esc(u.limits_note || "Limites aparecem depois da próxima resposta do Claude Code.")}</p>`}
-    <div class="setrow" style="margin-top:8px"><span>Tokens hoje</span><b class="num">${compact(u.local.today)}${goal ? ` de ${compact(goal)}` : ""}</b></div>${goal ? `<div class="bar"><div class="track"><i style="width:${clamp(u.local.today / goal * 100, 0, 100)}%;${level(u.local.today / goal * 100) ? "background:" + level(u.local.today / goal * 100) : ""}"></i></div></div>` : ""}<div class="setrow"><span>Na semana</span><b class="num">${compact(u.local.week)}</b></div>
-    ${u.local.projects && u.local.projects[0] ? `<div class="setrow"><span>Projeto do dia</span><span>${esc(u.local.projects[0].name)}</span></div>` : ""}
+    <div class="setrow" style="margin-top:8px"><span>Tokens hoje</span><b class="num">${compact(ul.today)}${goal ? ` de ${compact(goal)}` : ""}</b></div>${goal ? `<div class="bar"><div class="track"><i style="width:${clamp(ul.today / goal * 100, 0, 100)}%;${level(ul.today / goal * 100) ? "background:" + level(ul.today / goal * 100) : ""}"></i></div></div>` : ""}<div class="setrow"><span>Na semana</span><b class="num">${compact(ul.week)}</b></div>
+    ${ul.projects && ul.projects[0] ? `<div class="setrow"><span>Projeto do dia</span><span>${esc(ul.projects[0].name)}</span></div>` : ""}
     <div class="setrow"><span>Meta por dia</span><div class="seg">${[[0, "Sem"], [1e6, "1M"], [5e6, "5M"], [2e7, "20M"]].map(([v, n]) => `<button class="${goal === v ? "on" : ""}" data-h="${on(() => { setLook({ claude_budget: v || undefined }); showPop(claudePanel(), document.querySelector('[data-w="claude"]')); })}">${n}</button>`).join("")}</div></div></div>`;
 }
 function codexPanel() {
@@ -2351,6 +2397,9 @@ function petTick(redraw) {
   const read = el.querySelector(".read"), shown = cfg.reading ? Math.round(load) + "%" : "";
   if (read.textContent !== shown) read.textContent = shown;
   PET.mode = mode;
+  // O mascote recebe clique onde está: a área da janela acompanha quando ele para.
+  clearTimeout(PET.hitT);
+  PET.hitT = setTimeout(syncHit, 1100);
   const steppy = STEPS && (mode === "anda" || mode === "corre") && tickFast && !still();
   const legs = steppy ? (el.classList.contains("p2") ? " passo p2" : " passo p1") : ` ${PET.flip ? "s1" : "s2"}`;
   const cls = `${mode}${legs} k-${cfg.kind}${now < PET.loveUntil ? " love" : ""}${talking ? (cfg.kind === "dragao" ? " fire" : " talk") : ""}${el.classList.contains("hop") ? " hop" : ""}${idle}${STEPS ? " lnx" : ""}`;
@@ -2655,6 +2704,12 @@ function snow(onSnow) {
 // MARK: O que o app chama
 
 window.Dock = {
+  /// A Faísca saiu para passear (ou voltou): a casinha fica vazia ou cheia.
+  away(on) {
+    S.away = !!on;
+    const h = document.querySelector(".home");
+    if (h) h.classList.toggle("out", S.away);
+  },
   render(s) {
     S.state = { ...s, look: { ...DEFAULT_LOOK, ...(s.look || {}) } };
     S.state.envs = (s.envs || []).map(e => typeof e === "string" ? { name: e } : e);
@@ -2729,7 +2784,13 @@ function restX(clientX) {
   const r = row.getBoundingClientRect();
   return side() ? S.my - r.top : clientX - r.left;
 }
-dockEl.addEventListener("mouseleave", () => { cancelAnimationFrame(frame); rest(); S.hover = null; $("tip").classList.remove("on"); peekSoon(null); });
+dockEl.addEventListener("mouseleave", () => {
+  cancelAnimationFrame(frame); rest(); S.hover = null; $("tip").classList.remove("on"); peekSoon(null);
+  // Saiu da barra: depois de um instante (a ampliação volta ao lugar), a folga deixa o clique passar.
+  clearTimeout(S.coolT);
+  S.coolT = setTimeout(() => { if (!dockEl.matches(":hover")) { S.hot = false; syncHit(); } }, 260);
+});
+dockEl.addEventListener("mouseenter", () => { clearTimeout(S.coolT); if (!S.hot) { S.hot = true; syncHit(); } });
 dockEl.addEventListener("mouseover", e => {
   const it = e.target.closest(".it");
   if (it !== S.hover) { S.hover = it; showTip(it); peekSoon(it); }
