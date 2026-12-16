@@ -42,11 +42,13 @@ pub struct Dock {
     /// Última vez que a pilha de Downloads foi aberta (segundos desde 1970):
     /// o que chegou depois conta como novo.
     pub downloads_seen: u64,
+    /// A Faísca aparece na tela (desligada, ela só mora na casinha da Dock e na bandeja).
+    pub pet_visible: bool,
 }
 
 impl Default for Dock {
     fn default() -> Self {
-        Self { envs: Vec::new(), active: 0, visible: true, autohide: false, look: serde_json::Value::Null, downloads_seen: 0 }
+        Self { envs: Vec::new(), active: 0, visible: true, autohide: false, look: serde_json::Value::Null, downloads_seen: 0, pet_visible: true }
     }
 }
 

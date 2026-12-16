@@ -11,7 +11,7 @@
 
 <p align="center">
   <a href="https://github.com/AlanEdward19/oficina/releases/latest/download/Oficina-macOS.zip"><img alt="Download for macOS" src="https://img.shields.io/badge/Download-macOS-111111?style=for-the-badge&logo=apple&logoColor=white"></a>
-  <a href="https://github.com/AlanEdward19/oficina/releases/latest/download/Oficina-Windows.zip"><img alt="Download for Windows" src="https://img.shields.io/badge/Download-Windows-0078D4?style=for-the-badge&logo=windows11&logoColor=white"></a>
+  <a href="https://github.com/AlanEdward19/oficina/releases/latest/download/Oficina-Instalador.exe"><img alt="Download for Windows" src="https://img.shields.io/badge/Download-Windows-0078D4?style=for-the-badge&logo=windows11&logoColor=white"></a>
   <a href="https://github.com/AlanEdward19/oficina/releases/latest/download/Oficina-Linux.tar.gz"><img alt="Download for Linux" src="https://img.shields.io/badge/Download-Linux-E95420?style=for-the-badge&logo=linux&logoColor=white"></a>
 </p>
 
@@ -61,7 +61,7 @@ Every push to `main` builds the app for all three systems and publishes it as a 
 | System | File | How to open |
 | --- | --- | --- |
 | macOS 14+ (Apple Silicon) | [Oficina-macOS.zip](https://github.com/AlanEdward19/oficina/releases/latest/download/Oficina-macOS.zip) | Unzip, move to Applications, then right-click → Open the first time (the app isn't notarized). |
-| Windows 10/11 (x64) | [Oficina-Windows.zip](https://github.com/AlanEdward19/oficina/releases/latest/download/Oficina-Windows.zip) | Unzip and run `Oficina.exe`. Allow it on private networks if the firewall asks. |
+| Windows 10/11 (x64) | [Oficina-Instalador.exe](https://github.com/AlanEdward19/oficina/releases/latest/download/Oficina-Instalador.exe) | Run it: it installs for your user (no admin), adds Start menu and desktop shortcuts and can start with Windows. Allow it on private networks if the firewall asks. To turn Oficina off, right-click Faísca, the Dock or the tray icon › **Sair da Oficina**; uninstall from Settings › Apps. Prefer no installer? [Oficina-Windows.zip](https://github.com/AlanEdward19/oficina/releases/latest/download/Oficina-Windows.zip). |
 | Linux x64 | [Oficina-Linux.tar.gz](https://github.com/AlanEdward19/oficina/releases/latest/download/Oficina-Linux.tar.gz) | Needs WebKitGTK 4.1 (Ubuntu 22.04+, Fedora 36+, Debian 12+). Extract and run `./Oficina`. |
 
 For Faísca to live on a computer, install the [Claude Code](https://claude.com/claude-code) CLI and log in with `claude auth login`. Without it, a Windows or Linux machine on the same Wi-Fi as your Mac becomes another body of the same Faísca.

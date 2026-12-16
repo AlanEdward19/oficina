@@ -103,6 +103,7 @@ Autenticação por `Authorization: Bearer <token>`, exceto `health`. Escuta só 
 | `POST /v1/bodies/auto`, `POST /v1/bodies/network`, `POST/DELETE /v1/bodies/{id}` | Aceite automático, porta, renomear e esquecer dispositivos |
 | `GET/POST /v1/voice/{id}`, `POST /v1/voice/{id}/text` | O Mac sintetiza e transcreve para os dispositivos |
 | `GET /v1/events` | SSE com `{kind: task\|delta\|usage\|resync}` |
+| `POST /v1/quit` | Encerra o core guardando tudo ("Sair da Oficina" no Windows e no Linux, onde o core não tem console para Ctrl+C) |
 
 ## Conversas
 
@@ -212,15 +213,45 @@ Roda no core, num ciclo de 500 ms (0,03% de CPU), e fica em `mind.json`.
 - **Dock no Windows** (`desktop/src/dock.rs`): a mesma ideia da Dock do Mac. Ambientes (Trabalho, Pessoal) com apps
   fixados, o ícone de verdade de cada programa (tirado do atalho do Menu Iniciar pelo Shell do Windows e enviado como
   PNG), "+" para escolher entre os apps instalados, clique para abrir, botão direito para tirar e a casinha da Faísca
-  no fim, que abre a conversa. Fica embaixo, no centro, acima da barra de tarefas, e a janela tem só o tamanho da
-  barra para não roubar cliques. Guardada em `dock.json`. "Mostrar Dock" na bandeja liga e desliga. A barra de tarefas
+  no fim, que abre a conversa. Fica embaixo, no centro, e só a barra recebe cliques (ver "Cliques passam pela folga").
+  Sem nada salvo, começa com poucos widgets (Iniciar, relógio, Wi-Fi e som, Lixeira); o resto entra pelo Personalizar. Guardada em `dock.json`. "Mostrar Dock" na bandeja liga e desliga. A barra de tarefas
   do Windows continua lá: substituí-la, como no Mac, fica para depois.
 - **Tudo pelo Wi-Fi.** Ao abrir, o app grita `oficina?` na rede. Se outra Oficina responde (o Mac), este computador vira
   um corpo da mesma Faísca (tipo `pc`), sem pareamento: o pet só aparece quando ela vem para cá, a conversa vai para a
   mente no Mac e as respostas são faladas com a voz do Windows. Se ninguém responde, o app liga o `oficinad` local e a
   Faísca mora ali.
-- `scripts/build-windows.sh` gera `build/Oficina-Windows.zip` (no Windows ou por compilação cruzada com mingw-w64); o CI
-  tem um job no Windows que roda os testes do core e publica o pacote como artefato.
+- **Ligar e desligar.** Uma Oficina só por sessão (mutex `Local\OficinaFaisca`): abrir de novo pelo Menu Iniciar só traz a
+  conversa da que já está aberta. **Sair da Oficina** fica no botão direito da Faísca (o mesmo menu da bandeja), da Dock e
+  do ícone da bandeja; devolve a barra de tarefas e desliga o `oficinad` pelo `POST /v1/quit`, que guarda tudo antes de
+  sair. Antes o core ficava ligado depois de "Sair". Se o app cair, a barra de tarefas volta. "Iniciar com o Windows", no
+  menu, escreve em `HKCU\…\Run`. Clique no ícone da bandeja abre a conversa.
+- **Leve parado.** Com a Dock à vista, o medidor (janelas, processador, bateria) olha a cada 1,5 s; com ela escondida, a
+  cada 6 s; desligada, a cada 20 s, e acorda na hora quando ela reaparece. Os dados do WebView2 ficam em
+  `%LOCALAPPDATA%\Oficina\WebView2`, não ao lado do executável (que pode estar numa pasta só de leitura).
+- **Cliques passam pela folga.** A janela da Dock é maior que a barra (folga para os ícones ampliados, as dicas e os
+  painéis), e a da Faísca, maior que o desenho (espaço do balão). A página manda os retângulos que importam (`hit:`) e o
+  app recorta a janela (`SetWindowRgn`): fora da barra, do mascote e da Faísca, o clique cai no que está embaixo. Com o
+  mouse na barra, um painel aberto ou algo sendo arrastado, a janela inteira volta a receber. No Linux não recorta.
+  O WebView2 para de pintar se o recorte chega com a janela escondida ou antes do primeiro quadro depois de aparecer:
+  por isso `show_win` tira o recorte ao esconder e, ao mostrar, pede de novo à página (`hitsAgain`), que o manda dois
+  quadros depois. Os retângulos saem do lugar no layout, não do desenho, para uma animação não deslocar o recorte.
+  Escondida, a página também fica suspensa (`WebView::set_visible(false)`).
+- **A Faísca mora na Dock** (`desktop/src/walk.rs`), como no Mac: fica na casinha (a janela dela escondida e suspensa) e,
+  de 25 a 70 s, decide se sai. Inquieta (carente, entediada) sai mais; dormindo, fica ou volta. Fora, pula da casinha,
+  passeia pela barra ou pelo chão da tela, cai quando sai da barra e, depois de 1,5 a 4 min, anda de volta e mergulha
+  na casinha, que fica vazia enquanto ela passeia. Só o app move a janela, um quadro a cada 30 ms e só enquanto ela
+  anda; a página faz o gingado com o número exato de passos. Pergunta com botões (iniciativa, build nova) a faz sair e
+  esperar a resposta; pensamento solto, em casa, fica na dica da casinha. Arrastada e solta perto da casinha, entra.
+  Sem Dock embaixo, ela fica no canto da tela. "Mostrar a Faísca na tela" desligado a deixa só na casinha.
+- **Instalador** (`instalador/`): um `Oficina-Instalador.exe` em Rust, sem dependência nova, que leva os três arquivos dentro.
+  Instala para a pessoa, sem administrador, em `%LOCALAPPDATA%\Programs\Oficina`, com atalhos no Menu Iniciar e na Área de
+  Trabalho, `Oficina.ico` desenhado na hora, entrada em "Aplicativos instalados" (`HKCU\…\Uninstall\Oficina`, com
+  `Desinstalar.exe`) e começar com o Windows se a pessoa quiser. Rodar de novo atualiza: antes de trocar os arquivos, pede à
+  Oficina aberta que feche (evento `Local\OficinaFaiscaSair`) e ao `oficinad` que saia; só à força se não responderem.
+  `--silencioso` não pergunta nada; `--desinstalar` remove e pergunta se apaga conversas e ajustes.
+- `scripts/build-windows.sh` gera `build/Oficina-Instalador.exe` e `build/Oficina-Windows.zip` (no Windows ou por
+  compilação cruzada com mingw-w64); o CI tem um job no Windows que roda os testes do core, do app e do instalador,
+  instala e desinstala em silêncio e publica o pacote como artefato. **Atualizar** abre o download do instalador.
 
 ## Oficina de hardware
 

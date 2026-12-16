@@ -18,6 +18,7 @@ mod packs;
 mod peek;
 mod system;
 mod tray;
+mod walk;
 
 use std::{
     fs,
@@ -28,7 +29,7 @@ use std::{
     time::{Duration, Instant},
 };
 use tao::{
-    dpi::{LogicalPosition, LogicalSize, PhysicalPosition},
+    dpi::{LogicalSize, PhysicalPosition},
     event::{ElementState, Event, MouseButton, StartCause, WindowEvent},
     event_loop::{ControlFlow, EventLoopBuilder},
     window::{Window, WindowBuilder},
@@ -38,7 +39,7 @@ use global_hotkey::{
     hotkey::{Code, HotKey, Modifiers},
 };
 use tray_icon::{
-    Icon, TrayIcon, TrayIconBuilder,
+    Icon, MouseButton as TrayButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent,
     menu::{CheckMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem},
 };
 use wry::{WebView, WebViewBuilder};
@@ -108,6 +109,23 @@ fn rest_view(view: &WebView, rest: bool) {
     {
         use wry::{MemoryUsageLevel, WebViewExtWindows};
         let _ = view.set_memory_usage_level(if rest { MemoryUsageLevel::Low } else { MemoryUsageLevel::Normal });
+    }
+}
+
+/// Onde o WebView2 guarda os dados das páginas. No Windows fica fixo em
+/// %LOCALAPPDATA%\Oficina\WebView2: sem isso ele cria `Oficina.exe.WebView2` ao
+/// lado do executável, o que falha numa pasta só de leitura e recomeça do zero
+/// a cada lugar novo do app. As janelas usam a mesma pasta e, assim, um só
+/// processo do navegador.
+fn web_context() -> wry::WebContext {
+    #[cfg(windows)]
+    {
+        let base = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(data_dir);
+        wry::WebContext::new(Some(base.join("Oficina").join("WebView2")))
+    }
+    #[cfg(not(windows))]
+    {
+        wry::WebContext::new(None)
     }
 }
 
@@ -204,6 +222,9 @@ fn join(host: &str, port: u16, home: &str) -> Option<Mode> {
     Some(Mode::Body { host: host.into(), port, token: v["token"].as_str()?.to_string(), home: home.into() })
 }
 
+/// O `oficinad` que este app ligou, para desligar junto ao sair.
+static CORE: std::sync::Mutex<Option<std::process::Child>> = std::sync::Mutex::new(None);
+
 /// Sem outra Oficina na rede: liga o `oficinad` deste computador.
 fn start_home() -> Option<Mode> {
     let healthy = || http("127.0.0.1", MAIN_PORT, "GET", "/v1/health", None).is_some_and(|(c, _)| c == 200);
@@ -215,7 +236,10 @@ fn start_home() -> Option<Mode> {
             use std::os::windows::process::CommandExt;
             cmd.creation_flags(0x0800_0000); // sem janela de console
         }
-        cmd.spawn().ok()?;
+        let child = cmd.spawn().ok()?;
+        if let Ok(mut c) = CORE.lock() {
+            *c = Some(child);
+        }
         let until = Instant::now() + Duration::from_secs(8);
         while !healthy() && Instant::now() < until {
             std::thread::sleep(Duration::from_millis(150));
@@ -227,6 +251,146 @@ fn start_home() -> Option<Mode> {
 
 fn find_faisca() -> Option<Mode> {
     discover().and_then(|(host, port, name)| join(&host, port, &name)).or_else(start_home)
+}
+
+/// "Sair da Oficina": a barra de tarefas volta e, em casa, o `oficinad` desliga
+/// guardando tudo (o pedido `/v1/quit`); se não responder, é encerrado.
+fn shutdown(mode: &Mode) {
+    #[cfg(windows)]
+    set_taskbar_visible(true);
+    if let Mode::Home { token } = mode {
+        let _ = http_auth("127.0.0.1", MAIN_PORT, "/v1/quit", token);
+        let until = Instant::now() + Duration::from_secs(3);
+        let alive = || http("127.0.0.1", MAIN_PORT, "GET", "/v1/health", None).is_some();
+        while alive() && Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(100));
+        }
+    }
+    if let Some(mut c) = CORE.lock().ok().and_then(|mut c| c.take()) {
+        if c.try_wait().ok().flatten().is_none() {
+            let _ = c.kill();
+        }
+        let _ = c.wait();
+    }
+}
+
+/// Uma Oficina só por sessão do Windows. Abrir de novo (pelo Menu Iniciar, por
+/// exemplo) só traz a conversa da que já está aberta. `--reiniciar` espera a
+/// anterior fechar ("Procurar a Faísca na rede de novo").
+#[cfg(windows)]
+mod instance {
+    use windows_sys::Win32::Foundation::{HANDLE, WAIT_ABANDONED, WAIT_OBJECT_0};
+    use windows_sys::Win32::System::Threading::{CreateEventW, CreateMutexW, INFINITE, SetEvent, WaitForSingleObject};
+
+    fn wide(s: &str) -> Vec<u16> {
+        s.encode_utf16().chain(Some(0)).collect()
+    }
+
+    /// `true`: esta é a Oficina. `false`: já há outra, que foi avisada.
+    pub fn claim(wait_ms: u32) -> bool {
+        // SAFETY: nomes terminados em zero; os handles ficam abertos até o
+        // processo acabar, de propósito (o mutex marca a instância).
+        unsafe {
+            let m = CreateMutexW(std::ptr::null(), 0, wide(r"Local\OficinaFaisca").as_ptr());
+            if m.is_null() {
+                return true;
+            }
+            let r = WaitForSingleObject(m, wait_ms);
+            if r == WAIT_OBJECT_0 || r == WAIT_ABANDONED {
+                return true;
+            }
+            let e = CreateEventW(std::ptr::null(), 0, 0, wide(r"Local\OficinaFaiscaAbrir").as_ptr());
+            if !e.is_null() {
+                SetEvent(e);
+            }
+            false
+        }
+    }
+
+    /// Chama `f` cada vez que outra cópia for aberta.
+    pub fn on_second(f: impl Fn() + Send + 'static) {
+        on_event(r"Local\OficinaFaiscaAbrir", f);
+    }
+
+    /// Chama `f` quando o instalador pede para a Oficina fechar (atualizar ou desinstalar).
+    pub fn on_quit(f: impl Fn() + Send + 'static) {
+        on_event(r"Local\OficinaFaiscaSair", f);
+    }
+
+    fn on_event(name: &str, f: impl Fn() + Send + 'static) {
+        // SAFETY: evento com nome; a thread espera nele para sempre.
+        let e = unsafe { CreateEventW(std::ptr::null(), 0, 0, wide(name).as_ptr()) } as usize;
+        if e == 0 {
+            return;
+        }
+        std::thread::spawn(move || {
+            while unsafe { WaitForSingleObject(e as HANDLE, INFINITE) } == WAIT_OBJECT_0 {
+                f();
+            }
+        });
+    }
+}
+
+/// Começar com o sistema: no Windows, uma entrada em
+/// HKCU\Software\Microsoft\Windows\CurrentVersion\Run; no Linux, um
+/// `oficina.desktop` em ~/.config/autostart.
+mod autostart {
+    #[cfg(windows)]
+    const RUN: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
+
+    pub fn enabled() -> bool {
+        #[cfg(windows)]
+        {
+            reg(&["query", RUN, "/v", "Oficina"])
+        }
+        #[cfg(not(windows))]
+        {
+            file().is_some_and(|f| f.exists())
+        }
+    }
+
+    pub fn set(on: bool) {
+        let Ok(exe) = std::env::current_exe() else { return };
+        #[cfg(windows)]
+        {
+            if on {
+                let _ = reg(&["add", RUN, "/v", "Oficina", "/t", "REG_SZ", "/d", &format!("\"{}\"", exe.display()), "/f"]);
+            } else {
+                let _ = reg(&["delete", RUN, "/v", "Oficina", "/f"]);
+            }
+        }
+        #[cfg(not(windows))]
+        {
+            let Some(f) = file() else { return };
+            if on {
+                let _ = std::fs::create_dir_all(f.parent().unwrap_or(&f));
+                let _ = std::fs::write(&f, format!("[Desktop Entry]\nType=Application\nName=Oficina\nExec=\"{}\"\nX-GNOME-Autostart-enabled=true\n", exe.display()));
+            } else {
+                let _ = std::fs::remove_file(&f);
+            }
+        }
+    }
+
+    #[cfg(windows)]
+    fn reg(args: &[&str]) -> bool {
+        use std::os::windows::process::CommandExt;
+        std::process::Command::new("reg")
+            .args(args)
+            .creation_flags(0x0800_0000)
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status()
+            .is_ok_and(|s| s.success())
+    }
+
+    #[cfg(not(windows))]
+    fn file() -> Option<std::path::PathBuf> {
+        let base = std::env::var_os("XDG_CONFIG_HOME")
+            .filter(|v| !v.is_empty())
+            .map(std::path::PathBuf::from)
+            .or_else(|| std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".config")))?;
+        Some(base.join("autostart/oficina.desktop"))
+    }
 }
 
 // MARK: Janelas
@@ -256,6 +420,12 @@ enum UserEvent {
     /// Um atalho global foi apertado.
     Hotkey(u32),
     Menu(tray_icon::menu::MenuId),
+    /// Clique (esquerdo) no ícone da bandeja.
+    TrayClick,
+    /// Alguém abriu a Oficina de novo: traz a conversa.
+    Again,
+    /// O instalador pediu para fechar.
+    Quit,
     /// Hora de procurar uma build nova (só nas builds publicadas).
     CheckUpdate,
 }
@@ -288,15 +458,6 @@ fn tray_icon_image() -> Icon {
         }
     }
     Icon::from_rgba(rgba, size, size).expect("ícone")
-}
-
-fn place_pet(pet: &Window) {
-    if let Some(m) = pet.current_monitor() {
-        let scale = m.scale_factor();
-        let size = m.size().to_logical::<f64>(scale);
-        let origin = m.position().to_logical::<f64>(scale);
-        pet.set_outer_position(LogicalPosition::new(origin.x + size.width - 210.0, origin.y + size.height - 290.0));
-    }
 }
 
 /// Sem borda nem cantos arredondados: o Windows 11 aplica os dois por padrão a
@@ -599,6 +760,132 @@ struct DockWin {
     area: (f64, f64, f64, f64),
     /// Um painel da Dock está aberto (ajustes, menu…): não some sozinha.
     popped: bool,
+    /// A barra e a casinha da Faísca, medidas pela página (CSS px, na janela).
+    geo: Option<([f64; 4], [f64; 4])>,
+    /// Onde a janela recebe o mouse (vazio: ela toda).
+    hits: Vec<[f64; 4]>,
+}
+
+/// Retângulos que a página manda, em CSS px: "x,y,w,h;x,y,w,h".
+fn parse_rects(s: &str) -> Vec<[f64; 4]> {
+    s.split(';')
+        .filter_map(|r| {
+            let v: Vec<f64> = r.split(',').filter_map(|n| n.trim().parse().ok()).collect();
+            (v.len() == 4 && v.iter().all(|n| n.is_finite() && n.abs() < 100_000.0) && v[2] > 0.0 && v[3] > 0.0).then(|| [v[0], v[1], v[2], v[3]])
+        })
+        .take(16)
+        .collect()
+}
+
+/// Só os retângulos recebem o mouse: no resto da janela (transparente) o
+/// clique passa para o que está embaixo, como se ela não estivesse ali. Sem
+/// retângulos, a janela inteira volta a receber.
+fn set_hit(win: &Window, rects: &[[f64; 4]]) {
+    #[cfg(windows)]
+    // SAFETY: a região é criada aqui e entregue ao sistema (SetWindowRgn fica
+    // dona dela); as partes são apagadas depois de somadas.
+    unsafe {
+        use windows_sys::Win32::Graphics::Gdi::{CombineRgn, CreateRectRgn, DeleteObject, SetWindowRgn, RGN_OR};
+        let hwnd = hwnd_of(win) as windows_sys::Win32::Foundation::HWND;
+        if rects.is_empty() {
+            SetWindowRgn(hwnd, std::ptr::null_mut(), 1);
+            return;
+        }
+        let scale = win.scale_factor();
+        // A região conta do canto da janela inteira; a página, do canto de dentro.
+        let (ox, oy) = match (win.inner_position(), win.outer_position()) {
+            (Ok(i), Ok(o)) => ((i.x - o.x) as f64, (i.y - o.y) as f64),
+            _ => (0.0, 0.0),
+        };
+        let rgn = CreateRectRgn(0, 0, 0, 0);
+        for r in rects {
+            let part = CreateRectRgn(
+                (ox + r[0] * scale).floor() as i32,
+                (oy + r[1] * scale).floor() as i32,
+                (ox + (r[0] + r[2]) * scale).ceil() as i32,
+                (oy + (r[1] + r[3]) * scale).ceil() as i32,
+            );
+            CombineRgn(rgn, rgn, part, RGN_OR);
+            DeleteObject(part as _);
+        }
+        SetWindowRgn(hwnd, rgn, 1);
+    }
+    #[cfg(not(windows))]
+    let _ = (win, rects);
+}
+
+/// Mostra ou esconde uma janela recortada. O recorte só vale com a janela à
+/// vista e já pintada: aplicado com ela escondida, ou antes do primeiro quadro
+/// depois de aparecer, o WebView2 para de pintar. Por isso, ao aparecer, ela
+/// recebe o mouse inteira até a página desenhar e mandar o recorte de novo
+/// (`hitsAgain`).
+fn show_win(win: &Window, view: &WebView, on: bool, hits: &[[f64; 4]]) {
+    if on {
+        if !win.is_visible() {
+            set_hit(win, &[]);
+            let _ = view.set_visible(true);
+            win.set_visible(true);
+            let _ = view.evaluate_script("window.hitsAgain && hitsAgain()");
+        } else {
+            set_hit(win, hits);
+        }
+    } else {
+        set_hit(win, &[]);
+        win.set_visible(false);
+        // Escondida, a página também para: sem quadros nem relógios à toa.
+        let _ = view.set_visible(false);
+    }
+}
+
+/// O chão da Faísca e a porta da casinha, pela Dock onde ela mora (física).
+/// Sem Dock embaixo, não há casa: ela fica no chão da tela.
+fn pet_floor(d: &DockWin, edge: Edge, dock_on: bool) -> (walk::Floor, Option<f64>) {
+    let (ax, ay, aw, ah) = d.area;
+    let mut floor = walk::Floor { bar: None, ground: ay + ah, left: ax, right: ax + aw };
+    let mut door = None;
+    if dock_on && edge == Edge::Bottom {
+        if let (Some((bar, home)), Ok(inner)) = (d.geo, d.win.inner_position()) {
+            let s = d.win.scale_factor();
+            let (ix, iy) = (inner.x as f64, inner.y as f64);
+            door = Some(ix + (home[0] + home[2] / 2.0) * s);
+            if d.shown && !d.hidden {
+                // Pisa um tiquinho dentro da barra, como quem senta nela.
+                floor.bar = Some((ix + bar[0] * s, ix + (bar[0] + bar[2]) * s, iy + bar[1] * s + 3.0 * s));
+            }
+        }
+    }
+    (floor, door)
+}
+
+/// Põe a janela da Faísca onde ela está (pé no chão, centrada no corpo).
+fn put_pet(pet: &Window, w: &walk::Walker) {
+    let (Ok(i), Ok(o)) = (pet.inner_position(), pet.outer_position()) else { return };
+    let size = pet.inner_size();
+    let (ox, oy) = ((i.x - o.x) as f64, (i.y - o.y) as f64);
+    let x = w.x - ox - size.width as f64 / 2.0;
+    // O desenho termina um pouco acima da borda da janela (a sombra fica embaixo).
+    let y = w.y - oy - size.height as f64 + 3.0 * w.scale;
+    pet.set_outer_position(PhysicalPosition::new(x.round() as i32, y.round() as i32));
+}
+
+/// Onde a Faísca está, pela janela (depois de arrastada).
+fn pet_spot(pet: &Window, scale: f64) -> Option<(f64, f64)> {
+    let (Ok(i), Ok(o)) = (pet.inner_position(), pet.outer_position()) else { return None };
+    let size = pet.inner_size();
+    let (ox, oy) = ((i.x - o.x) as f64, (i.y - o.y) as f64);
+    Some((o.x as f64 + ox + size.width as f64 / 2.0, o.y as f64 + oy + size.height as f64 - 3.0 * scale))
+}
+
+/// O botão esquerdo ainda está apertado (arrastando a Faísca)?
+fn mouse_down() -> bool {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON};
+        // SAFETY: só lê o estado do botão.
+        (unsafe { GetAsyncKeyState(VK_LBUTTON as i32) } as u16 & 0x8000) != 0
+    }
+    #[cfg(not(windows))]
+    false
 }
 
 /// Ícones de verdade, tirados em segundo plano para a Dock abrir na hora.
@@ -626,12 +913,36 @@ fn main() {
         // Antes de qualquer thread: ninguém mais lê o ambiente ainda.
         unsafe { std::env::set_var("WEBKIT_DISABLE_COMPOSITING_MODE", "1") };
     }
+    #[cfg(windows)]
+    {
+        let restarting = std::env::args().any(|a| a == "--reiniciar");
+        if !instance::claim(if restarting { 10_000 } else { 0 }) {
+            return;
+        }
+        // Se o app cair, a barra de tarefas não pode ficar escondida.
+        let default = std::panic::take_hook();
+        std::panic::set_hook(Box::new(move |info| {
+            set_taskbar_visible(true);
+            default(info);
+        }));
+    }
     let Some(mode) = find_faisca() else {
         eprintln!("Não achei a Faísca na rede nem consegui ligar o oficinad.");
         return;
     };
     let event_loop = EventLoopBuilder::<UserEvent>::with_user_event().build();
     let proxy = event_loop.create_proxy();
+    #[cfg(windows)]
+    {
+        let p = proxy.clone();
+        instance::on_second(move || {
+            let _ = p.send_event(UserEvent::Again);
+        });
+        let p = proxy.clone();
+        instance::on_quit(move || {
+            let _ = p.send_event(UserEvent::Quit);
+        });
+    }
 
     let mut pet_builder = WindowBuilder::new()
         .with_title("Faísca")
@@ -650,7 +961,8 @@ fn main() {
     let pet = pet_builder.build(&event_loop).expect("janela do pet");
     #[cfg(windows)]
     square_corners(&pet);
-    place_pet(&pet);
+    // Fora da tela até ser escondida: quem escolhe onde ela aparece é o passeio.
+    pet.set_outer_position(PhysicalPosition::new(-32000, -32000));
 
     // A conversa só existe enquanto é usada: nasce ao abrir e, em casa, some
     // um minuto depois de fechada (o histórico volta do núcleo ao abrir de novo).
@@ -658,7 +970,7 @@ fn main() {
     let mut chat_closed: Option<Instant> = None;
 
     let p = proxy.clone();
-    let pet_view: WebView = WebViewBuilder::new()
+    let pet_view: WebView = WebViewBuilder::new_with_web_context(&mut web_context())
         .with_transparent(true)
         .with_initialization_script(&mode.script())
         .with_url(format!("{}/ui/pet.html", mode.base()))
@@ -700,7 +1012,7 @@ fn main() {
             #[cfg(windows)]
             square_corners(&win);
             let p = proxy.clone();
-            let view: WebView = WebViewBuilder::new()
+            let view: WebView = WebViewBuilder::new_with_web_context(&mut web_context())
                 .with_transparent(true)
                 .with_initialization_script(mode.script())
                 .with_url(format!("{}/ui/dock.html", mode.base()))
@@ -709,7 +1021,7 @@ fn main() {
                 })
                 .attach(&win)
                 .expect("Dock");
-            DockWin { win, view, monitor, size: (600.0, 150.0), shown: false, hidden: false, seen: Instant::now(), area, popped: false }
+            DockWin { win, view, monitor, size: (600.0, 150.0), shown: false, hidden: false, seen: Instant::now(), area, popped: false, geo: None, hits: Vec::new() }
         })
         .collect();
 
@@ -755,11 +1067,16 @@ fn main() {
     // A rede só é medida com o widget Rede na Dock.
     let want_net = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(has_widget(&dock_data.look, "rede")));
     let want_kbd = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(has_widget(&dock_data.look, "layout")));
-    {
+    // Quanto medir: com a Dock à vista, a cada 1,5 s; escondida (auto-ocultar), a
+    // cada 6 s; desligada, a cada 20 s (só o mascote e os avisos da Faísca).
+    // Ao reaparecer, a medida vem na hora (`unpark`).
+    let pace = std::sync::Arc::new(std::sync::atomic::AtomicU8::new(if dock_data.visible { 0 } else { 2 }));
+    let sampler_thread = {
         let p = proxy.clone();
         let seen = downloads_seen.clone();
         let net = want_net.clone();
         let kbd = want_kbd.clone();
+        let pace = pace.clone();
         std::thread::spawn(move || {
             let mut sampler = system::Sampler::default();
             loop {
@@ -769,10 +1086,25 @@ fn main() {
                 }
                 // No Windows as janelas abertas pedem medida frequente; fora
                 // dele só há processador, memória e Lixeira, que mudam devagar.
-                std::thread::sleep(Duration::from_millis(if cfg!(windows) { 1500 } else { 5000 }));
+                let ms = match pace.load(std::sync::atomic::Ordering::Relaxed) {
+                    0 if cfg!(windows) => 1500,
+                    0 => 5000,
+                    1 => 6000,
+                    _ => 20_000,
+                };
+                std::thread::park_timeout(Duration::from_millis(ms));
             }
-        });
-    }
+        })
+        .thread()
+        .clone()
+    };
+    // Acerta o ritmo do medidor com o estado das Docks.
+    let set_pace = move |docks: &[DockWin], visible: bool| {
+        let p = if !visible { 2 } else if docks.iter().any(|d| d.shown && !d.hidden) { 0 } else { 1 };
+        if pace.swap(p, std::sync::atomic::Ordering::Relaxed) > p {
+            sampler_thread.unpark();
+        }
+    };
     let mut sample = system::Sample::default();
     let mut targets: std::collections::HashMap<String, Option<String>> = std::collections::HashMap::new();
     let mut last_live = String::new();
@@ -808,14 +1140,28 @@ fn main() {
             let _ = p.send_event(UserEvent::Hotkey(e.id));
         }
     }));
-    let talk = MenuItem::new("Conversar", true, None);
+    let talk = MenuItem::new("Conversar	Ctrl+Alt+Espaço", true, None);
+    let suggest = MenuItem::new("Me sugere algo", matches!(mode, Mode::Home { .. }), None);
     let call = MenuItem::new("Chamar a Faísca para cá", matches!(mode, Mode::Body { .. }), None);
+    let show_pet = CheckMenuItem::new("Mostrar a Faísca na tela", true, dock_data.pet_visible, None);
+    let start_up = CheckMenuItem::new(if cfg!(windows) { "Iniciar com o Windows" } else { "Iniciar com o sistema" }, true, autostart::enabled(), None);
     let search = MenuItem::new("Procurar a Faísca na rede de novo", true, None);
-    let quit = MenuItem::new("Sair", true, None);
+    let quit = MenuItem::new("Sair da Oficina", true, None);
     let update_item = MenuItem::new(if BUILD.is_some() { "Procurar atualização" } else { "Versão de desenvolvimento" }, BUILD.is_some(), None);
     let mut update_url: Option<String> = None;
     let menu = Menu::new();
-    let _ = menu.append_items(&[&status, &PredefinedMenuItem::separator(), &talk, &call, &show_dock, &autohide, &search, &update_item, &PredefinedMenuItem::separator(), &quit]);
+    let sep = [PredefinedMenuItem::separator(), PredefinedMenuItem::separator(), PredefinedMenuItem::separator(), PredefinedMenuItem::separator()];
+    let mut items: Vec<&dyn tray_icon::menu::IsMenuItem> = vec![&status, &sep[3], &talk];
+    if matches!(mode, Mode::Home { .. }) {
+        items.push(&suggest);
+    } else {
+        items.push(&call);
+    }
+    items.extend_from_slice(&[&sep[0], &show_pet, &show_dock, &autohide, &start_up, &sep[1], &search, &update_item, &sep[2], &quit]);
+    let _ = menu.append_items(&items);
+    // O mesmo menu abre no botão direito da Faísca.
+    #[cfg_attr(not(windows), allow(unused_variables))]
+    let pet_menu = menu.clone();
     // Procura build nova meio minuto depois de abrir e a cada 6 horas.
     if BUILD.is_some() {
         let p = proxy.clone();
@@ -835,6 +1181,13 @@ fn main() {
     MenuEvent::set_event_handler(Some(move |e: MenuEvent| {
         let _ = p.send_event(UserEvent::Menu(e.id));
     }));
+    // Clique no ícone da bandeja abre a conversa; o botão direito, o menu.
+    let p = proxy.clone();
+    TrayIconEvent::set_event_handler(Some(move |e: TrayIconEvent| {
+        if let TrayIconEvent::Click { button: TrayButton::Left, button_state: MouseButtonState::Up, .. } = e {
+            let _ = p.send_event(UserEvent::TrayClick);
+        }
+    }));
     let mut tray: Option<TrayIcon> = None;
     let mut menu = Some(menu);
 
@@ -844,7 +1197,7 @@ fn main() {
     let open_chat = move |chat: &mut Option<(Window, WebView)>, target: &tao::event_loop::EventLoopWindowTarget<UserEvent>, show: bool| {
         if chat.is_none() {
             let Ok(win) = WindowBuilder::new().with_title("Faísca").with_visible(false).with_inner_size(LogicalSize::new(440.0, 640.0)).build(target) else { return };
-            let Ok(view) = WebViewBuilder::new().with_initialization_script(&chat_script).with_url(&chat_url).attach(&win) else { return };
+            let Ok(view) = WebViewBuilder::new_with_web_context(&mut web_context()).with_initialization_script(&chat_script).with_url(&chat_url).attach(&win) else { return };
             *chat = Some((win, view));
         }
         if let (true, Some((win, view))) = (show, chat.as_ref()) {
@@ -858,7 +1211,7 @@ fn main() {
     // Reaplica a borda/cantos ao mostrar (o Windows reseta isso quando uma
     // janela escondida fica visível) e reposiciona no centro do monitor dela.
     let show_dock_win = |d: &mut DockWin| {
-        d.win.set_visible(true);
+        show_win(&d.win, &d.view, true, &d.hits);
         rest_view(&d.view, false);
         #[cfg(windows)]
         square_corners(&d.win);
@@ -878,6 +1231,62 @@ fn main() {
     };
 
     let mut pointer_near = false;
+    // A página da Faísca diz quando ela está aqui ("show"/"hide"); a pessoa pode
+    // escondê-la de vez pela bandeja.
+    let mut pet_here = true;
+    // Mora na casinha da Dock e só aparece quando sai. (Escondida só depois de
+    // montada: o WebView2 recusa uma janela que nasceu escondida.)
+    pet.set_visible(false);
+    let _ = pet_view.set_visible(false);
+    rest_view(&pet_view, true);
+    let mut pet_hits: Vec<[f64; 4]> = Vec::new();
+    // Ela mora na casinha da Dock do monitor principal e sai para passear.
+    let home_dock = event_loop
+        .primary_monitor()
+        .and_then(|p| docks.iter().position(|d| d.monitor.position() == p.position()))
+        .unwrap_or(0);
+    let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos() as u64).unwrap_or(7);
+    let mut walker = walk::Walker::new(Instant::now(), pet.scale_factor(), seed);
+    let mut walk_last = Instant::now();
+    let mut pet_due = Instant::now();
+    let mut drag_since = Instant::now();
+    let pet_born = Instant::now();
+    // Humor que a página manda: inquieta (sai mais) e dormindo (fica em casa).
+    let mut pet_restless = false;
+    let mut pet_sleeping = false;
+    // Um balão com botões aberto: ela não sai andando no meio da conversa.
+    let mut pet_talking = false;
+    // O que a janela e a página fazem a cada fase do passeio.
+    let pet_act = |act: walk::Act, w: &walk::Walker, pet: &Window, view: &WebView, docks: &[DockWin], show: bool, hits: &[[f64; 4]]| match act {
+        walk::Act::Rise => {
+            put_pet(pet, w);
+            if show {
+                show_win(pet, view, true, hits);
+                rest_view(view, false);
+            }
+            let _ = view.evaluate_script("Oficina.rise()");
+            for d in docks {
+                let _ = d.view.evaluate_script("Dock.away(true)");
+            }
+        }
+        walk::Act::Walk { ms, right, fast } => {
+            let _ = view.evaluate_script(&format!("Oficina.walk({ms}, {right}, {fast})"));
+        }
+        walk::Act::Stop => {
+            let _ = view.evaluate_script("Oficina.walk(0)");
+        }
+        walk::Act::Dive => {
+            let _ = view.evaluate_script("Oficina.dive()");
+        }
+        walk::Act::Hidden => {
+            show_win(pet, view, false, hits);
+            rest_view(view, true);
+            let _ = view.evaluate_script("Oficina.home(true)");
+            for d in docks {
+                let _ = d.view.evaluate_script("Dock.away(false)");
+            }
+        }
+    };
     event_loop.run(move |event, target, flow| {
         // Com auto-ocultar, olha o mouse a cada 120 ms quando ele está perto da borda
         // e a cada 400 ms longe dela; sem auto-ocultar, só confere a área dos
@@ -949,7 +1358,7 @@ fn main() {
                         }
                         if !d.hidden && !peeking && !picker && now.duration_since(d.seen) > hide_after {
                             d.hidden = true;
-                            d.win.set_visible(false);
+                            show_win(&d.win, &d.view, false, &d.hits);
                             rest_view(&d.view, true);
                         }
                     }
@@ -988,7 +1397,13 @@ fn main() {
                 }
                 // A bandeja nasce com o laço de eventos rodando.
                 tray = menu.take().and_then(|m| {
-                    TrayIconBuilder::new().with_menu(Box::new(m)).with_tooltip("Faísca").with_icon(tray_icon_image()).build().ok()
+                    TrayIconBuilder::new()
+                        .with_menu(Box::new(m))
+                        .with_menu_on_left_click(false)
+                        .with_tooltip("Faísca (botão direito: menu e Sair)")
+                        .with_icon(tray_icon_image())
+                        .build()
+                        .ok()
                 });
             }
             Event::WindowEvent { window_id, event, .. } if window_id == peek_win.id() => match event {
@@ -1031,15 +1446,57 @@ fn main() {
             Event::UserEvent(UserEvent::Pet(msg)) => match msg.as_str() {
                 "chat" | "listen" => open_chat(&mut chat, target, true),
                 "drag" => {
-                    let _ = pet.drag_window();
+                    if !walker.home {
+                        walker.dragging = true;
+                        drag_since = Instant::now();
+                        pet_due = Instant::now();
+                        let _ = pet_view.evaluate_script("Oficina.walk(0)");
+                        let _ = pet.drag_window();
+                    }
                 }
                 "show" => {
-                    pet.set_visible(true);
-                    rest_view(&pet_view, false);
+                    pet_here = true;
+                    let on = dock_data.pet_visible && !walker.home;
+                    show_win(&pet, &pet_view, on, &pet_hits);
+                    rest_view(&pet_view, !on);
+                    pet_due = Instant::now();
                 }
                 "hide" => {
-                    pet.set_visible(false);
+                    pet_here = false;
+                    show_win(&pet, &pet_view, false, &pet_hits);
                     rest_view(&pet_view, true);
+                }
+                "out" => {
+                    // Algo para dizer com botões: sai de casa e espera a resposta.
+                    pet_talking = true;
+                    if pet_here && dock_data.pet_visible {
+                        let (floor, door) = pet_floor(&docks[home_dock], edge_of(&dock_data.look), dock_data.visible);
+                        if let Some(a) = walker.call_out(door, &floor, Instant::now()) {
+                            pet_act(a, &walker, &pet, &pet_view, &docks, true, &pet_hits);
+                        }
+                        pet_due = Instant::now();
+                    }
+                }
+                "quiet" => pet_talking = false,
+                m if m.starts_with("mood:") => {
+                    let (mood, sleeping) = m[5..].split_once(',').unwrap_or((&m[5..], "0"));
+                    pet_restless = matches!(mood, "carente" | "entediada" | "curiosa");
+                    pet_sleeping = sleeping == "1";
+                }
+                m if m.starts_with("hit:") => {
+                    pet_hits = parse_rects(&m[4..]);
+                    if pet.is_visible() {
+                        set_hit(&pet, &pet_hits);
+                    }
+                }
+                "menu" => {
+                    // Botão direito na Faísca: o menu da bandeja, ali mesmo.
+                    #[cfg(windows)]
+                    {
+                        use tray_icon::menu::ContextMenu;
+                        // SAFETY: o hwnd é da janela do pet, viva enquanto o laço roda.
+                        unsafe { pet_menu.show_context_menu_for_hwnd(hwnd_of(&pet), None) };
+                    }
                 }
                 "forgotten" => {
                     // Esquecida no Mac: procura de novo na próxima vez que abrir.
@@ -1292,6 +1749,10 @@ fn main() {
                             let (leaving, entering) = (exes(from), exes(dock_data.active));
                             follow.switch(from, dock_data.active, &leaving, &entering, &sample.wins);
                         }
+                        // Trocou de ambiente: um giro de alegria, onde ela estiver.
+                        if from != dock_data.active && !walker.home {
+                            let _ = pet_view.evaluate_script("Oficina.spin()");
+                        }
                         changed = true;
                     }
                     "key" => system::press(arg),
@@ -1312,6 +1773,19 @@ fn main() {
                             changed = true;
                         }
                     }
+                    "hit" => {
+                        if let Some(d) = docks.get_mut(i) {
+                            d.hits = parse_rects(arg);
+                            if d.win.is_visible() {
+                                set_hit(&d.win, &d.hits);
+                            }
+                        }
+                    }
+                    "geo" => {
+                        if let (Some(d), [bar, home]) = (docks.get_mut(i), parse_rects(arg).as_slice()) {
+                            d.geo = Some((*bar, *home));
+                        }
+                    }
                     "size" => {
                         let mut it = arg.split(',').filter_map(|v| v.parse::<f64>().ok());
                         if let (Some(w), Some(h)) = (it.next(), it.next()) {
@@ -1321,7 +1795,7 @@ fn main() {
                                 if !d.shown {
                                     d.shown = true;
                                     d.seen = Instant::now();
-                                    d.win.set_visible(dock_data.visible);
+                                    show_win(&d.win, &d.view, dock_data.visible, &d.hits);
                                     #[cfg(windows)]
                                     if dock_data.visible {
                                         square_corners(&d.win);
@@ -1343,6 +1817,10 @@ fn main() {
                         });
                     }
                     "faisca" => open_chat(&mut chat, target, true),
+                    "quit" => {
+                        shutdown(&mode);
+                        *flow = ControlFlow::Exit;
+                    }
                     _ => {}
                 }
                 if changed {
@@ -1403,6 +1881,11 @@ fn main() {
                 }
             }
             Event::UserEvent(UserEvent::CheckUpdate) => check_update(&pet_view, false),
+            Event::UserEvent(UserEvent::TrayClick | UserEvent::Again) => open_chat(&mut chat, target, true),
+            Event::UserEvent(UserEvent::Quit) => {
+                shutdown(&mode);
+                *flow = ControlFlow::Exit;
+            }
             Event::UserEvent(UserEvent::Menu(id)) => {
                 if id == *update_item.id() {
                     match &update_url {
@@ -1414,7 +1897,7 @@ fn main() {
                     for d in &mut docks {
                         d.hidden = false;
                         d.seen = Instant::now();
-                        d.win.set_visible(dock_data.visible);
+                        show_win(&d.win, &d.view, dock_data.visible, &d.hits);
                         #[cfg(windows)]
                         if dock_data.visible {
                             square_corners(&d.win);
@@ -1425,7 +1908,7 @@ fn main() {
                     dock_data.visible = show_dock.is_checked();
                     for d in &mut docks {
                         d.hidden = false;
-                        d.win.set_visible(dock_data.visible);
+                        show_win(&d.win, &d.view, dock_data.visible, &d.hits);
                         if dock_data.visible {
                             place_dock(&d.win, &d.view, d.area, d.monitor.scale_factor(), d.size.0, d.size.1, edge_of(&dock_data.look));
                             #[cfg(windows)]
@@ -1437,6 +1920,26 @@ fn main() {
                     dock_data.save(&data_dir());
                 } else if id == *talk.id() {
                     open_chat(&mut chat, target, true);
+                } else if id == *suggest.id() {
+                    if let Mode::Home { token } = &mode {
+                        let token = token.clone();
+                        std::thread::spawn(move || {
+                            let _ = http_auth("127.0.0.1", MAIN_PORT, "/v1/mind/suggest", &token);
+                        });
+                    }
+                } else if id == *show_pet.id() {
+                    dock_data.pet_visible = show_pet.is_checked();
+                    // Desligada, ela fica só na casinha da Dock; ligada, sai quando quiser.
+                    if !dock_data.pet_visible && !walker.home {
+                        walker.home = true;
+                        walker.dragging = false;
+                        pet_act(walk::Act::Hidden, &walker, &pet, &pet_view, &docks, false, &pet_hits);
+                    }
+                    pet_due = Instant::now();
+                    dock_data.save(&data_dir());
+                } else if id == *start_up.id() {
+                    autostart::set(start_up.is_checked());
+                    start_up.set_checked(autostart::enabled());
                 } else if id == *call.id() {
                     if let Mode::Body { host, port, token, .. } = &mode {
                         let (host, port, token) = (host.clone(), *port, token.clone());
@@ -1449,18 +1952,71 @@ fn main() {
                     #[cfg(windows)]
                     set_taskbar_visible(true);
                     if let Ok(exe) = std::env::current_exe() {
-                        let _ = Command::new(exe).spawn();
+                        let _ = Command::new(exe).arg("--reiniciar").spawn();
                     }
                     *flow = ControlFlow::Exit;
                 } else if id == *quit.id() {
-                    #[cfg(windows)]
-                    set_taskbar_visible(true);
+                    shutdown(&mode);
                     let _ = &tray;
                     let _ = &pet_view;
                     *flow = ControlFlow::Exit;
                 }
             }
             _ => {}
+        }
+        set_pace(&docks, dock_data.visible);
+
+        // A Faísca: passeia, anda e volta para casa. Só acorda o laço quando há
+        // o que fazer (um quadro a cada 30 ms andando; senão, no próximo passeio).
+        let now = Instant::now();
+        let active = pet_here && dock_data.pet_visible;
+        let (floor, door) = pet_floor(&docks[home_dock], edge_of(&dock_data.look), dock_data.visible);
+        // A Dock sumiu de baixo dela (ou apareceu): cai ou sobe já.
+        if active && !walker.home && !walker.busy() && (floor.at(walker.x, walker.half) - walker.y).abs() > 0.5 {
+            pet_due = now;
+        }
+        if active && now >= pet_due {
+            let dt = now.duration_since(walk_last).as_secs_f64().min(0.1);
+            walk_last = now;
+            if walker.dragging {
+                // Arrastada: espera soltar (no Linux o gerenciador de janelas move depois).
+                let done = if cfg!(windows) { !mouse_down() } else { now.duration_since(drag_since) > Duration::from_millis(1500) };
+                if done {
+                    if let Some((x, y)) = pet_spot(&pet, walker.scale) {
+                        if let Some(a) = walker.dropped(x, y, door, &floor, now) {
+                            pet_act(a, &walker, &pet, &pet_view, &docks, true, &pet_hits);
+                        }
+                    }
+                }
+            } else {
+                // Sem casinha (Dock desligada, de lado ou ainda medindo): fica no canto, no chão.
+                if walker.home && door.is_none() && now.duration_since(pet_born) > Duration::from_secs(4) {
+                    walker.stay_out(floor.right - 140.0 * walker.scale, &floor);
+                    put_pet(&pet, &walker);
+                    show_win(&pet, &pet_view, true, &pet_hits);
+                    rest_view(&pet_view, false);
+                    let _ = pet_view.evaluate_script("Oficina.home(false)");
+                }
+                let was = (walker.x, walker.y);
+                let quiet = pet_talking || chat.as_ref().is_some_and(|(w, _)| w.is_visible());
+                if let Some(a) = walker.wander(now, door, &floor, pet_restless, pet_sleeping, quiet) {
+                    pet_act(a, &walker, &pet, &pet_view, &docks, true, &pet_hits);
+                }
+                if let Some(a) = walker.step(dt, &floor, now) {
+                    pet_act(a, &walker, &pet, &pet_view, &docks, true, &pet_hits);
+                }
+                if !walker.home && (walker.x, walker.y) != was {
+                    put_pet(&pet, &walker);
+                }
+            }
+            // Caindo ou subindo para o chão: mais um quadro.
+            let settling = !walker.home && (floor.at(walker.x, walker.half) - walker.y).abs() > 0.5;
+            pet_due = if settling { now + Duration::from_millis(30) } else { walker.wake_at(now) };
+        } else if !active || now.duration_since(walk_last) > Duration::from_millis(200) {
+            walk_last = now;
+        }
+        if let (true, ControlFlow::WaitUntil(t)) = (active, *flow) {
+            *flow = ControlFlow::WaitUntil(t.min(pet_due.max(now)));
         }
     });
 }

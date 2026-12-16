@@ -37,10 +37,13 @@ jobs:
         run: |
           bash scripts/build-windows.sh
           test -f build/Oficina-Windows.zip
+          test -f build/Oficina-Instalador.exe
       - uses: actions/upload-artifact@v4
         with:
           name: windows
-          path: build/Oficina-Windows.zip
+          path: |
+            build/Oficina-Instalador.exe
+            build/Oficina-Windows.zip
 
   linux:
     # O Ubuntu mais antigo com WebKitGTK 4.1: o binário roda nas distros de 2022 para cá.
@@ -92,7 +95,7 @@ jobs:
           | Sistema | Baixe |
           |---|---|
           | macOS 14+ (Apple Silicon) | Oficina-macOS.zip |
-          | Windows 10/11 (x64) | Oficina-Windows.zip |
+          | Windows 10/11 (x64) | Oficina-Instalador.exe (ou Oficina-Windows.zip, sem instalar) |
           | Linux x64 (WebKitGTK 4.1) | Oficina-Linux.tar.gz |
 
           No Mac, na primeira vez: botão direito no app > Abrir (o app não é assinado pela Apple).

@@ -80,6 +80,34 @@ async function applyLook() {
 
 const Pet = {
   hideTimer: null,
+  /// Em casa (na casinha da Dock): a janela está escondida e os pensamentos
+  /// aparecem na própria casinha.
+  atHome: true,
+  lastMood: "",
+
+  /// Uma animação curta, com começo e fim (nada fica animando sozinho).
+  play(cls, ms) {
+    const f = $("faisca");
+    f.classList.remove("walk", "fast", "rise", "dive", "spin", "hop");
+    void f.getBoundingClientRect();
+    f.classList.add(cls);
+    clearTimeout(this.playTimer);
+    if (ms) this.playTimer = setTimeout(() => f.classList.remove(cls), ms);
+  },
+
+  /// Só o desenho (e o balão aberto) recebe o mouse: em volta dela, o clique
+  /// passa para o que está embaixo da janela.
+  hits() {
+    // Pelo lugar dela na página, não pelo desenho na tela: no meio de um pulo
+    // ou de uma animação o desenho está deslocado e o recorte sairia errado.
+    // Folga em cima para os pulinhos e o giro.
+    const f = $("faisca"), w = f.clientWidth, h = f.clientHeight;
+    const parts = [[(innerWidth - w) / 2 - 6, innerHeight - h - 18, w + 12, h + 18]];
+    const b = $("balloon");
+    if (b.classList.contains("on")) parts.push([b.offsetLeft - 2, b.offsetTop - 2, b.offsetWidth + 4, b.offsetHeight + 4]);
+    const msg = "hit:" + parts.map(p => p.map(n => Math.round(n)).join(",")).join(";");
+    if (msg !== this.lastHits) { this.lastHits = msg; ipc(msg); }
+  },
 
   show(on) {
     $("faisca").classList.toggle("gone", !on);
@@ -87,6 +115,10 @@ const Pet = {
   },
 
   say(text, actions) {
+    const asks = !!(actions && actions.length);
+    // Em casa, um pensamento solto fica na casinha da Dock; com botões, ela sai para perguntar.
+    if (this.atHome && !asks) return;
+    if (asks) ipc("out");
     const b = $("balloon");
     $("say").textContent = text;
     const a = $("actions");
@@ -95,13 +127,14 @@ const Pet = {
       const btn = document.createElement("button");
       btn.textContent = label;
       if (solid) btn.className = "solid";
-      btn.onclick = () => { b.classList.remove("on"); fn(); };
+      btn.onclick = () => { b.classList.remove("on"); this.hits(); ipc("quiet"); fn(); };
       a.appendChild(btn);
     }
     b.classList.add("on");
+    this.hits();
     this.wake();
     clearTimeout(this.hideTimer);
-    if (!actions || !actions.length) this.hideTimer = setTimeout(() => b.classList.remove("on"), 7000);
+    if (!asks) this.hideTimer = setTimeout(() => { b.classList.remove("on"); this.hits(); }, 7000);
   },
 
   /// Uma rajada curta de vida: balança e a faísca brilha, depois para.
@@ -126,6 +159,8 @@ const Pet = {
   },
 
   mood(m, sleeping) {
+    const key = `${m || ""},${sleeping ? 1 : 0}`;
+    if (key !== this.lastMood) { this.lastMood = key; ipc("mood:" + key); }
     const f = $("faisca");
     f.classList.toggle("sleeping", !!sleeping);
     const mouth = $("mouth");
@@ -136,11 +171,13 @@ const Pet = {
   wire() {
     const f = $("faisca");
     let down = null;
-    f.addEventListener("mousedown", e => { down = { x: e.screenX, y: e.screenY }; });
+    f.addEventListener("mousedown", e => { if (e.button === 0) down = { x: e.screenX, y: e.screenY }; });
     f.addEventListener("mousemove", e => {
       if (down && (Math.abs(e.screenX - down.x) > 3 || Math.abs(e.screenY - down.y) > 3)) { down = null; ipc("drag"); }
     });
-    f.addEventListener("mouseup", () => { if (down) ipc("chat"); down = null; });
+    f.addEventListener("mouseup", e => { if (down && e.button === 0) { this.play("hop", 650); ipc("chat"); } down = null; });
+    // Botão direito: o menu da Oficina (conversar, esconder, Sair da Oficina…).
+    document.addEventListener("contextmenu", e => { e.preventDefault(); down = null; ipc("menu"); });
   },
 };
 
@@ -180,6 +217,8 @@ async function petCorpo() {
     if (!r.ok) { await sleep(3000); continue; }
     const res = await r.json();
     Pet.show(res.here);
+    // Chegou aqui: sai da casinha para ser vista, e depois segue a vida.
+    if (res.here && Pet.atHome) { ipc("out"); setTimeout(() => ipc("quiet"), 8000); }
     for (const c of res.commands || []) {
       ipc("relay:" + JSON.stringify(c));
       if (c.kind === "arrive") Pet.say("Cheguei!");
@@ -262,6 +301,9 @@ window.Oficina = {
     this.__petStarted = true;
     Pet.wire();
     Pet.blink();
+    requestAnimationFrame(() => Pet.hits());
+    // A janela acabou de aparecer: o recorte volta depois de ela pintar (ver show_win no app).
+    window.hitsAgain = () => { Pet.lastHits = ""; requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => Pet.hits(), 60))); };
     await applyLook();
     if (C.mode === "corpo") petCorpo(); else petCasa();
   },
@@ -286,6 +328,28 @@ window.Oficina = {
 
   /// O app chama isto para trazer comandos que o pet recebeu.
   receive(_) {},
+
+  // O passeio, conduzido pelo app (ele move a janela; aqui só o corpo mexe).
+  /// Saiu da casinha: aparece com um pulo.
+  rise() { Pet.atHome = false; Pet.play("rise", 420); Pet.hits(); },
+  /// Andando por `ms` milissegundos (0 para parar), olhando para onde vai.
+  walk(ms, right, fast) {
+    const f = $("faisca");
+    clearTimeout(Pet.walkTimer);
+    f.classList.remove("look-l", "look-r");
+    if (!ms) { f.classList.remove("walk", "fast"); return; }
+    f.style.setProperty("--steps", Math.max(1, Math.round(ms / (fast ? 300 : 520))));
+    Pet.play("walk");
+    f.classList.toggle("fast", !!fast);
+    f.classList.add(right ? "look-r" : "look-l");
+    Pet.walkTimer = setTimeout(() => f.classList.remove("walk", "fast", "look-l", "look-r"), ms + 80);
+  },
+  /// Chegou na porta: mergulha na casinha (o app esconde a janela logo depois).
+  dive() { $("balloon").classList.remove("on"); Pet.play("dive"); },
+  /// Trocou de ambiente na Dock: um giro de alegria.
+  spin() { Pet.play("spin", 650); },
+  /// Em casa ou fora (sem Dock, ela mora no canto da tela).
+  home(on) { Pet.atHome = !!on; if (on) { $("balloon").classList.remove("on"); $("faisca").classList.remove("dive"); } },
   /// A Dock pede para ela falar (o foco acabou, por exemplo).
   say(text) { if ($("faisca")) Pet.say(text); },
   focus() { $("input") && $("input").focus(); },
@@ -293,7 +357,8 @@ window.Oficina = {
   /// Procura uma build nova da Oficina (só nos apps baixados da página de builds).
   /// A única coisa enviada é o pedido à API pública do GitHub, sem dado nenhum de quem usa.
   async update(build, platform, manual) {
-    const asset = { windows: "Oficina-Windows.zip", linux: "Oficina-Linux.tar.gz" }[platform];
+    // No Windows, o instalador (atualiza no lugar); builds antigas só têm o .zip.
+    const assets = { windows: ["Oficina-Instalador.exe", "Oficina-Windows.zip"], linux: ["Oficina-Linux.tar.gz"] }[platform] || [];
     let rel;
     try {
       const r = await fetch("https://api.github.com/repos/AlanEdward19/oficina/releases/latest", { headers: { Accept: "application/vnd.github+json" } });
@@ -310,7 +375,7 @@ window.Oficina = {
       if (manual) Pet.say(`Você já está na build mais nova (${build}).`);
       return;
     }
-    const file = (rel.assets || []).find(a => a.name === asset);
+    const file = assets.map(n => (rel.assets || []).find(a => a.name === n)).find(Boolean);
     const url = (file && file.browser_download_url) || rel.html_url;
     ipc(`update:${n} ${url}`);
     // Avisa uma vez por build; depois fica só o item na bandeja.

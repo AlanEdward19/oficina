@@ -11,7 +11,7 @@
 
 <p align="center">
   <a href="https://github.com/AlanEdward19/oficina/releases/latest/download/Oficina-macOS.zip"><img alt="Baixar para macOS" src="https://img.shields.io/badge/Baixar-macOS-111111?style=for-the-badge&logo=apple&logoColor=white"></a>
-  <a href="https://github.com/AlanEdward19/oficina/releases/latest/download/Oficina-Windows.zip"><img alt="Baixar para Windows" src="https://img.shields.io/badge/Baixar-Windows-0078D4?style=for-the-badge&logo=windows11&logoColor=white"></a>
+  <a href="https://github.com/AlanEdward19/oficina/releases/latest/download/Oficina-Instalador.exe"><img alt="Baixar para Windows" src="https://img.shields.io/badge/Baixar-Windows-0078D4?style=for-the-badge&logo=windows11&logoColor=white"></a>
   <a href="https://github.com/AlanEdward19/oficina/releases/latest/download/Oficina-Linux.tar.gz"><img alt="Baixar para Linux" src="https://img.shields.io/badge/Baixar-Linux-E95420?style=for-the-badge&logo=linux&logoColor=white"></a>
 </p>
 
@@ -60,7 +60,7 @@ Cada push na `main` gera o app para os três sistemas e publica como [release](h
 | Sistema | Arquivo | Como abrir |
 | --- | --- | --- |
 | macOS 14+ (Apple Silicon) | [Oficina-macOS.zip](https://github.com/AlanEdward19/oficina/releases/latest/download/Oficina-macOS.zip) | Descompacte, mova para Aplicativos e, na primeira vez, botão direito › Abrir (o app não é notarizado). |
-| Windows 10/11 (x64) | [Oficina-Windows.zip](https://github.com/AlanEdward19/oficina/releases/latest/download/Oficina-Windows.zip) | Descompacte e abra o `Oficina.exe`. Se o firewall perguntar, permita em redes privadas. |
+| Windows 10/11 (x64) | [Oficina-Instalador.exe](https://github.com/AlanEdward19/oficina/releases/latest/download/Oficina-Instalador.exe) | Abra e pronto: instala só para você (sem administrador), com atalhos no Menu Iniciar e na Área de Trabalho, e pode começar com o Windows. Se o firewall perguntar, permita em redes privadas. Para desligar, botão direito na Faísca, na Dock ou no ícone da bandeja › **Sair da Oficina**; para desinstalar, Configurações › Aplicativos. Sem instalar: [Oficina-Windows.zip](https://github.com/AlanEdward19/oficina/releases/latest/download/Oficina-Windows.zip). |
 | Linux x64 | [Oficina-Linux.tar.gz](https://github.com/AlanEdward19/oficina/releases/latest/download/Oficina-Linux.tar.gz) | Precisa de WebKitGTK 4.1 (Ubuntu 22.04+, Fedora 36+, Debian 12+). Extraia e rode `./Oficina`. |
 
 Para a Faísca morar num computador, instale o [Claude Code](https://claude.com/claude-code) e faça login com `claude auth login`. Sem ele, um Windows ou Linux no mesmo Wi-Fi do Mac vira mais um corpo da mesma Faísca.
