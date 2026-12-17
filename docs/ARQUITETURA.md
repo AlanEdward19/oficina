@@ -212,7 +212,7 @@ Roda no core, num ciclo de 500 ms (0,03% de CPU), e fica em `mind.json`.
   (`core/ui/`), sem segredo; o app injeta o token.
 - **Dock no Windows** (`desktop/src/dock.rs`): a mesma ideia da Dock do Mac. Ambientes (Trabalho, Pessoal) com apps
   fixados, o ícone de verdade de cada programa (tirado do atalho do Menu Iniciar pelo Shell do Windows e enviado como
-  PNG), "+" para escolher entre os apps instalados, clique para abrir, botão direito para tirar e a casinha da Faísca
+  PNG), "Adicionar app…" no botão direito da barra para escolher entre os instalados (com a Dock vazia, um "+"), clique para abrir, botão direito para tirar e a casinha da Faísca
   no fim, que abre a conversa. Fica embaixo, no centro, e só a barra recebe cliques (ver "Cliques passam pela folga").
   Sem nada salvo, começa com poucos widgets (Iniciar, relógio, Wi-Fi e som, Lixeira); o resto entra pelo Personalizar. Guardada em `dock.json`. "Mostrar Dock" na bandeja liga e desliga. A barra de tarefas
   do Windows continua lá: substituí-la, como no Mac, fica para depois.
@@ -231,11 +231,23 @@ Roda no core, num ciclo de 500 ms (0,03% de CPU), e fica em `mind.json`.
 - **Cliques passam pela folga.** A janela da Dock é maior que a barra (folga para os ícones ampliados, as dicas e os
   painéis), e a da Faísca, maior que o desenho (espaço do balão). A página manda os retângulos que importam (`hit:`) e o
   app recorta a janela (`SetWindowRgn`): fora da barra, do mascote e da Faísca, o clique cai no que está embaixo. Com o
-  mouse na barra, um painel aberto ou algo sendo arrastado, a janela inteira volta a receber. No Linux não recorta.
+  mouse na barra, entra também a faixa dos ícones ampliados; com um painel aberto ou algo sendo arrastado, a janela
+  inteira volta a receber. No Linux não recorta. O recorte também corta a pintura: a sombra da barra só existe com o
+  mouse em cima (`#lift`).
   O WebView2 para de pintar se o recorte chega com a janela escondida ou antes do primeiro quadro depois de aparecer:
   por isso `show_win` tira o recorte ao esconder e, ao mostrar, pede de novo à página (`hitsAgain`), que o manda dois
   quadros depois. Os retângulos saem do lugar no layout, não do desenho, para uma animação não deslocar o recorte.
   Escondida, a página também fica suspensa (`WebView::set_visible(false)`).
+- **Nítida em qualquer monitor.** Sem tamanho escolhido, a Dock se ajusta à altura da tela (44 px em 1080 linhas, 60 em
+  1440, até 72 em 4K a 100%). A 100% de escala qualquer meio pixel borra: todas as medidas da barra são inteiras e pares
+  (`setSize`). O ícone do Windows perde a margem vazia e é reamostrado uma vez para o dobro exato do tamanho em repouso
+  (`sharp`); com algum monitor acima de 125%, o app manda o original de 256 px.
+- **Nada pisca.** Embaixo e em cima, a janela já nasce com o tamanho do maior painel (`roomy`), então abrir um não a
+  redimensiona. A barra só troca os itens que mudaram (`paintRow`) e os vizinhos deslizam até o lugar. Na ampliação, cada
+  ícone persegue o próprio tamanho, um passo por quadro (`swell`), e o laço para quando tudo assenta.
+- **Vidro sem desfocar ao vivo** (`desktop/src/wall.rs`). A página não enxerga o que está atrás da janela. O app manda uma
+  amostra de 320 px do papel de parede e a página desfoca, uma vez, o pedaço atrás da barra (temas Vidro e Grafite). Ele
+  confere se a foto mudou no máximo a cada 10 s. É o papel de parede, não as janelas que passam por trás.
 - **A Faísca mora na Dock** (`desktop/src/walk.rs`), como no Mac: fica na casinha (a janela dela escondida e suspensa) e,
   de 25 a 70 s, decide se sai. Inquieta (carente, entediada) sai mais; dormindo, fica ou volta. Fora, pula da casinha,
   passeia pela barra ou pelo chão da tela, cai quando sai da barra e, depois de 1,5 a 4 min, anda de volta e mergulha

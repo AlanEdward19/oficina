@@ -165,8 +165,8 @@ o Linux num Xvfb, sem placa de vídeo), tira prints e mede CPU e memória parada
 | Animação ao abrir | ✅ pular, pulsar, tremer ou nada (no Mac também, em Ajustes › Ao abrir um app) |
 | Arrastar para reordenar, arrastar para fora para tirar | ✅ |
 | Menu do app (mostrar na pasta, manter, tirar, fechar janelas) | ✅ |
-| Ícones nítidos | ✅ ícone grande do Windows (até 128 px) e opção de placas |
-| Tamanho da barra | ✅ 36 a 80 px |
+| Ícones nítidos | ✅ ícone grande do Windows (até 256 px em tela de alta densidade), sem margem e em pixel inteiro, e opção de placas |
+| Tamanho da barra | ✅ automático pela altura do monitor, ou de 36 a 80 px |
 | Auto-ocultar | ✅ não some com um painel aberto; atraso rápido, normal ou devagar |
 | Uma Dock por monitor | ✅ |
 | Botão Iniciar | ✅ widget Iniciar |

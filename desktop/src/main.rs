@@ -19,6 +19,7 @@ mod peek;
 mod system;
 mod tray;
 mod walk;
+mod wall;
 
 use std::{
     fs,
@@ -409,6 +410,8 @@ enum UserEvent {
     DockGithub(String),
     /// A agenda baixada (ou o motivo de não ter vindo), para todas as Docks.
     DockAgenda(String),
+    /// Amostra nova do papel de parede (PNG em base64), para o vidro das Docks.
+    DockWall(String),
     /// Ícones de um pacote, em JSON, para todas as Docks.
     DockPack(String),
     /// O que está tocando (JSON já conferido), para o widget de mídia.
@@ -635,22 +638,70 @@ fn dock_origin(area: (f64, f64, f64, f64), pw: f64, ph: f64, edge: Edge) -> (i32
 }
 
 fn place_dock(win: &Window, view: &WebView, area: (f64, f64, f64, f64), scale: f64, width: f64, height: f64, edge: Edge) {
-    win.set_inner_size(LogicalSize::new(width, height));
-    // Redimensionar a janela faz o WebView2 voltar a pintar a área nova opaca
-    // (cinza): sem reaplicar o fundo transparente, essa borda aparece de novo.
-    let _ = view.set_background_color((0, 0, 0, 0));
     // `area` é física (ver monitor_area); width/height vêm em CSS px (lógico)
     // da própria página, então convertemos para física com a escala do
     // monitor ALVO antes de centralizar — `set_outer_position` lógica usa a
     // escala do monitor onde a janela está agora, que pode ser outro.
     let (px, py) = dock_origin(area, width * scale, height * scale, edge);
-    win.set_outer_position(PhysicalPosition::new(px, py));
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{SWP_NOACTIVATE, SWP_NOZORDER, SetWindowPos};
+        // Sem moldura visível, mas o Windows ainda pode contar uma: soma a diferença.
+        let (inner, outer) = (win.inner_size(), win.outer_size());
+        let (fw, fh) = (outer.width.saturating_sub(inner.width) as i32, outer.height.saturating_sub(inner.height) as i32);
+        let (w, h) = ((width * scale).round() as i32 + fw, (height * scale).round() as i32 + fh);
+        if win.outer_position().is_ok_and(|p| (p.x, p.y) == (px, py)) && (outer.width as i32, outer.height as i32) == (w, h) {
+            return;
+        }
+        // Lugar e tamanho de uma vez só: em dois passos, a barra pulava na tela.
+        // SAFETY: a janela é nossa e está viva.
+        unsafe { SetWindowPos(hwnd_of(win) as _, std::ptr::null_mut(), px, py, w, h, SWP_NOACTIVATE | SWP_NOZORDER) };
+    }
+    #[cfg(not(windows))]
+    {
+        win.set_inner_size(LogicalSize::new(width, height));
+        win.set_outer_position(PhysicalPosition::new(px, py));
+    }
+    // Redimensionar a janela faz o WebView2 voltar a pintar a área nova opaca
+    // (cinza): sem reaplicar o fundo transparente, essa borda aparece de novo.
+    let _ = view.set_background_color((0, 0, 0, 0));
 }
 
-/// Onde está o mouse em relação à Dock: (na borda dela, na faixa da Dock;
-/// sobre a Dock). Tudo em pixels físicos, do monitor dela.
+/// Põe a janela na frente das outras que também ficam sempre à vista.
+fn raise(win: &Window) {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetWindowPos};
+        // SAFETY: a janela é nossa; nem lugar, nem tamanho, nem foco mudam.
+        unsafe { SetWindowPos(hwnd_of(win) as _, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE) };
+    }
+    #[cfg(not(windows))]
+    let _ = win;
+}
+
+/// Um retângulo da página (CSS px) na tela, em pixels físicos: (x0, y0, x1, y1).
+/// A janela cresce a partir da borda onde a Dock mora e do meio dela; contar
+/// dali vale mesmo se o tamanho mudou depois de a página medir.
+fn on_screen(d: &DockWin, r: [f64; 4], edge: Edge) -> Option<(f64, f64, f64, f64)> {
+    let (_, _, page) = d.geo?;
+    let (at, size, s) = (d.win.inner_position().ok()?, d.win.inner_size(), d.win.scale_factor());
+    Some(rect_on_screen((at.x as f64, at.y as f64, size.width as f64, size.height as f64), page, r, s, edge))
+}
+fn rect_on_screen(win: (f64, f64, f64, f64), page: [f64; 4], r: [f64; 4], s: f64, edge: Edge) -> (f64, f64, f64, f64) {
+    let (wx, wy, ww, wh) = win;
+    let (mid_x, mid_y) = (wx + ww / 2.0 - page[2] * s / 2.0, wy + wh / 2.0 - page[3] * s / 2.0);
+    let (ox, oy) = match edge {
+        Edge::Bottom => (mid_x, wy + wh - page[3] * s),
+        Edge::Top => (mid_x, wy),
+        Edge::Left => (wx, mid_y),
+        Edge::Right => (wx + ww - page[2] * s, mid_y),
+    };
+    (ox + r[0] * s, oy + r[1] * s, ox + (r[0] + r[2]) * s, oy + (r[1] + r[3]) * s)
+}
+
 /// Onde está o mouse em relação à Dock: (encostou na borda, sobre a Dock, perto da borda).
-fn dock_pointer(win: &Window, monitor: &tao::monitor::MonitorHandle, edge: Edge) -> Option<(bool, bool, bool)> {
+fn dock_pointer(d: &DockWin, edge: Edge) -> Option<(bool, bool, bool)> {
+    let (win, monitor) = (&d.win, &d.monitor);
     let c = win.cursor_position().ok()?;
     let pos = win.outer_position().ok()?;
     let size = win.outer_size();
@@ -658,8 +709,16 @@ fn dock_pointer(win: &Window, monitor: &tao::monitor::MonitorHandle, edge: Edge)
     let (mtop, mbottom) = (monitor.position().y as f64, (monitor.position().y + monitor.size().height as i32) as f64);
     let (mleft, mright) = (monitor.position().x as f64, (monitor.position().x + monitor.size().width as i32) as f64);
     let margin = 24.0 * scale;
-    let (x0, x1) = (pos.x as f64 - margin, pos.x as f64 + size.width as f64 + margin);
-    let (y0, y1) = (pos.y as f64 - margin, pos.y as f64 + size.height as f64 + margin);
+    // A janela é bem maior que a barra (cabe um painel): vale a barra, com a
+    // folga dos ícones ampliados e das dicas.
+    let (bx0, by0, bx1, by1) = match d.geo.and_then(|g| on_screen(d, g.0, edge)) {
+        Some((x0, y0, x1, y1)) => {
+            let grow = 48.0 * scale;
+            (x0 - grow, y0 - grow, x1 + grow, y1 + grow)
+        }
+        None => (pos.x as f64, pos.y as f64, pos.x as f64 + size.width as f64, pos.y as f64 + size.height as f64),
+    };
+    let (x0, x1, y0, y1) = (bx0 - margin, bx1 + margin, by0 - margin, by1 + margin);
     let over = c.x >= x0 && c.x <= x1 && c.y >= y0 && c.y <= y1;
     // Encostar na borda, mais ou menos junto da Dock, faz ela aparecer. A faixa
     // é estreita: com outro monitor colado ali, o cursor continua andando nele,
@@ -761,7 +820,7 @@ struct DockWin {
     /// Um painel da Dock está aberto (ajustes, menu…): não some sozinha.
     popped: bool,
     /// A barra e a casinha da Faísca, medidas pela página (CSS px, na janela).
-    geo: Option<([f64; 4], [f64; 4])>,
+    geo: Option<([f64; 4], [f64; 4], [f64; 4])>,
     /// Onde a janela recebe o mouse (vazio: ela toda).
     hits: Vec<[f64; 4]>,
 }
@@ -844,13 +903,11 @@ fn pet_floor(d: &DockWin, edge: Edge, dock_on: bool) -> (walk::Floor, Option<f64
     let mut floor = walk::Floor { bar: None, ground: ay + ah, left: ax, right: ax + aw };
     let mut door = None;
     if dock_on && edge == Edge::Bottom {
-        if let (Some((bar, home)), Ok(inner)) = (d.geo, d.win.inner_position()) {
-            let s = d.win.scale_factor();
-            let (ix, iy) = (inner.x as f64, inner.y as f64);
-            door = Some(ix + (home[0] + home[2] / 2.0) * s);
+        if let Some((bar, home)) = d.geo.and_then(|g| Some((on_screen(d, g.0, edge)?, on_screen(d, g.1, edge)?))) {
+            door = Some((home.0 + home.2) / 2.0);
             if d.shown && !d.hidden {
                 // Pisa um tiquinho dentro da barra, como quem senta nela.
-                floor.bar = Some((ix + bar[0] * s, ix + (bar[0] + bar[2]) * s, iy + bar[1] * s + 3.0 * s));
+                floor.bar = Some((bar.0, bar.2, bar.1 + 3.0 * d.win.scale_factor()));
             }
         }
     }
@@ -895,9 +952,20 @@ fn load_icons(apps: Vec<dock::App>, proxy: tao::event_loop::EventLoopProxy<UserE
     }
     std::thread::spawn(move || {
         dock::com_init();
-        for a in apps {
-            if let Some(png) = dock::icon_png(&a.path) {
-                let _ = proxy.send_event(UserEvent::DockIcon(a.path, dock::base64(&png)));
+        // Logo depois de entrar no Windows (ou com vários pedidos juntos) o Shell
+        // às vezes não devolve o ícone: tenta de novo antes de ficar com a letra.
+        let mut left = apps;
+        for wait in [0, 400, 1500, 5000] {
+            std::thread::sleep(Duration::from_millis(wait));
+            left.retain(|a| match dock::icon_png(&a.path) {
+                Some(png) => {
+                    let _ = proxy.send_event(UserEvent::DockIcon(a.path.clone(), dock::base64(&png)));
+                    false
+                }
+                None => true,
+            });
+            if left.is_empty() {
+                break;
             }
         }
     });
@@ -984,8 +1052,10 @@ fn main() {
     // por monitor, cada uma substituindo a barra de tarefas do seu monitor.
     let mut dock_data = dock::Dock::open(&data_dir());
     let mut dock_icons: std::collections::HashMap<String, String> = std::collections::HashMap::new();
+    let mut icons_loose: std::collections::HashSet<String> = std::collections::HashSet::new();
     let mut dock_peek_until: Option<Instant> = None;
     let monitors: Vec<_> = event_loop.available_monitors().collect();
+    dock::BIG_ICONS.store(monitors.iter().any(|m| m.scale_factor() > 1.25), std::sync::atomic::Ordering::Relaxed);
     let mut docks: Vec<DockWin> = monitors
         .into_iter()
         .enumerate()
@@ -1058,6 +1128,7 @@ fn main() {
     sync_media(&mut media_proc, &dock_data.look, &proxy);
     let mut tray_svc: Option<tray::Tray> = None;
     let mut tray_last = String::new();
+    let (mut wall_last, mut wall_at, mut wall_stamp) = (String::new(), None::<Instant>, wall::Stamp::default());
     sync_tray(&mut tray_svc, &dock_data.look, &proxy);
 
     // O sistema medido fora do laço de eventos (a cada segundo e meio no
@@ -1340,7 +1411,7 @@ fn main() {
                     pointer_near = false;
                     for d in &mut docks {
                         let picker = d.popped;
-                        if let Some((at_edge, over, near)) = dock_pointer(&d.win, &d.monitor, edge_of(&dock_data.look)) {
+                        if let Some((at_edge, over, near)) = dock_pointer(d, edge_of(&dock_data.look)) {
                             pointer_near |= near || over;
                             if over || peek.shown {
                                 d.seen = now;
@@ -1555,6 +1626,9 @@ fn main() {
                         if let (false, Some(d)) = (tray_last.is_empty(), docks.get(i)) {
                             let _ = d.view.evaluate_script(&format!("Dock.tray({tray_last})"));
                         }
+                        if let (false, Some(d)) = (wall_last.is_empty(), docks.get(i)) {
+                            let _ = d.view.evaluate_script(&format!("Dock.wall(\"{wall_last}\")"));
+                        }
                         if let (Mode::Home { token }, Some(d)) = (&mode, docks.get(i)) {
                             if let Some(c) = settings_tint(token) {
                                 let _ = d.view.evaluate_script(&format!("Dock.tint({})", serde_json::json!(c)));
@@ -1727,6 +1801,10 @@ fn main() {
                         }
                         if let Some(d) = docks.get_mut(i) {
                             d.popped = arg == "1";
+                            if d.popped {
+                                // O painel passa na frente da Faísca, não atrás dela.
+                                raise(&d.win);
+                            }
                             d.seen = Instant::now();
                         }
                     }
@@ -1782,8 +1860,8 @@ fn main() {
                         }
                     }
                     "geo" => {
-                        if let (Some(d), [bar, home]) = (docks.get_mut(i), parse_rects(arg).as_slice()) {
-                            d.geo = Some((*bar, *home));
+                        if let (Some(d), [bar, home, page]) = (docks.get_mut(i), parse_rects(arg).as_slice()) {
+                            d.geo = Some((*bar, *home, *page));
                         }
                     }
                     "size" => {
@@ -1817,6 +1895,14 @@ fn main() {
                         });
                     }
                     "faisca" => open_chat(&mut chat, target, true),
+                    // Ícones dos apps à vista no "Adicionar app": vão só para quem
+                    // pediu, sem ficar guardados aqui.
+                    "icons" => {
+                        let paths: Vec<String> = serde_json::from_str(arg).unwrap_or_default();
+                        let apps: Vec<dock::App> = paths.into_iter().take(40).map(|path| dock::App { name: String::new(), path }).collect();
+                        icons_loose.extend(apps.iter().map(|a| a.path.clone()));
+                        load_icons(apps, proxy.clone());
+                    }
                     "quit" => {
                         shutdown(&mode);
                         *flow = ControlFlow::Exit;
@@ -1837,10 +1923,32 @@ fn main() {
                 for d in &docks {
                     let _ = d.view.evaluate_script(&format!("Dock.icon({}, {})", serde_json::json!(path), serde_json::json!(url)));
                 }
-                dock_icons.insert(path, url);
+                if !icons_loose.remove(&path) {
+                    dock_icons.insert(path, url);
+                }
+            }
+            Event::UserEvent(UserEvent::DockWall(b64)) => {
+                wall_last = format!("data:image/png;base64,{b64}");
+                for d in &docks {
+                    let _ = d.view.evaluate_script(&format!("Dock.wall(\"{wall_last}\")"));
+                }
             }
             Event::UserEvent(UserEvent::Live(s)) => {
                 sample = *s;
+                // De carona na medida do sistema: o papel de parede mudou?
+                if wall_at.is_none_or(|t| t.elapsed() >= Duration::from_secs(10)) {
+                    wall_at = Some(Instant::now());
+                    let now = wall::stamp();
+                    if now != wall_stamp {
+                        wall_stamp = now.clone();
+                        let p = proxy.clone();
+                        std::thread::spawn(move || {
+                            if let Some(png) = wall::sample(&now) {
+                                let _ = p.send_event(UserEvent::DockWall(dock::base64(&png)));
+                            }
+                        });
+                    }
+                }
                 let mut live = dock_live(&dock_data, &sample, &mut targets);
                 if cpu_at.elapsed() >= Duration::from_secs(5) {
                     cpu_shown = serde_json::json!([live["cpu"], live["mem"], live["net"]]);
@@ -2049,6 +2157,19 @@ fn settings_tint(token: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn barra_no_lugar_mesmo_com_a_janela_de_outro_tamanho() {
+        // A página mediu numa janela de 800×150; agora ela tem 1000×600 (um painel abriu).
+        let bar = [100.0, 80.0, 600.0, 64.0];
+        let page = [0.0, 0.0, 800.0, 150.0];
+        let antes = rect_on_screen((1000.0, 850.0, 800.0, 150.0), page, bar, 1.0, Edge::Bottom);
+        let depois = rect_on_screen((900.0, 400.0, 1000.0, 600.0), page, bar, 1.0, Edge::Bottom);
+        assert_eq!(antes, (1100.0, 930.0, 1700.0, 994.0));
+        assert_eq!(antes, depois);
+        // Em cima, conta do topo; em 150%, tudo escala junto.
+        assert_eq!(rect_on_screen((0.0, 0.0, 1200.0, 900.0), page, bar, 1.5, Edge::Top), (150.0, 120.0, 1050.0, 216.0));
+    }
 
     #[test]
     fn processador_so_vai_com_o_widget_sistema() {
