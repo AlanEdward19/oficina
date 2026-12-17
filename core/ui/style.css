@@ -14,20 +14,29 @@ html, body { margin: 0; font: 14px/1.45 "Segoe UI Variable Text", "Segoe UI", sy
 body.pet { background: transparent; overflow: hidden; user-select: none; height: 100vh; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; }
 /* Nada anima sem parar: animação infinita redesenha a tela 60 vezes por segundo.
    Ela pisca de vez em quando e se mexe em rajadas curtas, quando tem algo a dizer. */
-#faisca { width: 96px; height: 104px; cursor: grab; transform-origin: 50% 100%; filter: drop-shadow(0 6px 10px rgba(0,0,0,.25)); }
-#faisca.alive { animation: bob 3.2s ease-in-out 2; }
+#faisca { width: calc(96px * var(--size, 1)); height: calc(104px * var(--size, 1)); overflow: visible; flex-shrink: 0; cursor: grab; transform-origin: 50% 100%; transition: transform .16s; filter: drop-shadow(0 6px 10px rgba(0,0,0,.25)); }
+#faisca.alive { animation: bob 2.4s ease-in-out 1; }
+#faisca.alive.asks { animation: bob 3.2s ease-in-out 2; }
 #faisca.gone { opacity: 0; transform: scale(.6); transition: .5s; pointer-events: none; }
-#faisca .eye { transform-origin: center; }
+#faisca .eye { transform-box: fill-box; transform-origin: center; }
+#faisca.sleeping .glint, #faisca.blinking .glint, #faisca.bliss .glint { opacity: 0; }
+/* Carinho: olhos fechados de felicidade por um instante. */
+#faisca.bliss .eye { transform: scaleY(.18); }
+/* Na mão da pessoa: pendurada, um pouco esticada. */
+#faisca.held { transform: scale(.95, 1.06) rotate(-3deg); cursor: grabbing; }
+#faisca .bang { opacity: 0; transition: opacity .2s; }
+#faisca.waiting .bang { opacity: 1; }
 #faisca.blinking .eye { transform: scaleY(.1); }
 #faisca.sleeping .eye { transform: scaleY(.15); animation: none; }
 @keyframes bob { 50% { transform: translateY(-5px); } }
-#faisca.alive #spark { animation: glow 1.6s ease-in-out 4; }
+/* O brilho redesenha ela inteira, com a sombra, a cada quadro: só quando pergunta. */
+#faisca.alive.asks .spark { animation: glow 1.6s ease-in-out 4; }
 @keyframes glow { 50% { opacity: .55; } }
 /* Fora do Mac ela também mora na casinha da Dock e sai para passear. Cada
    movimento tem começo e fim: o app diz quantos passos ela dá. */
-#eyes { transition: transform .15s; }
-#faisca.look-l #eyes { transform: translateX(-3px); }
-#faisca.look-r #eyes { transform: translateX(3px); }
+.eyes { transition: transform .15s; }
+#faisca.look-l .eyes { transform: translateX(-3px); }
+#faisca.look-r .eyes { transform: translateX(3px); }
 #faisca.walk { animation: waddle .52s ease-in-out var(--steps, 1); }
 #faisca.walk.fast { animation-duration: .3s; }
 @keyframes waddle { 25% { transform: rotate(5deg) translateY(-2.5px); } 50% { transform: none; } 75% { transform: rotate(-5deg) translateY(-2.5px); } }
@@ -40,11 +49,17 @@ body.pet { background: transparent; overflow: hidden; user-select: none; height:
 #faisca.hop { animation: hop .3s ease-out 2; }
 @keyframes hop { 50% { transform: translateY(-12px) scale(.97, 1.03); } }
 @media (prefers-reduced-motion: reduce) { #faisca.walk, #faisca.rise, #faisca.spin, #faisca.hop { animation: none; } #faisca.dive { animation: none; opacity: 0; } }
-.balloon { position: absolute; left: 8px; right: 8px; top: 6px; background: var(--raised); color: var(--ink); border-radius: 12px;
-  padding: 10px 12px; font-size: 13px; box-shadow: 0 6px 24px rgba(0,0,0,.18); border: 1px solid var(--line); display: none; }
+/* O balão sai da cabeça dela, com a ponta apontando para ela, e anda junto. Na beira
+   da tela ele desliza para dentro (--shift) e a ponta continua sobre ela. */
+.balloon { position: absolute; left: 50%; bottom: calc(104px * var(--size, 1) + 14px); width: max-content; max-width: min(288px, calc(100vw - 16px));
+  translate: calc(-50% + var(--shift, 0px)) 0; background: var(--raised); color: var(--ink); border-radius: 12px;
+  padding: 10px 14px; font-size: 13px; line-height: 18px; box-shadow: 0 6px 24px rgba(0,0,0,.18); border: 1px solid var(--line); display: none; }
+.balloon::after { content: ""; position: absolute; left: calc(50% - var(--shift, 0px)); bottom: -7px; width: 12px; height: 12px; margin-left: -6px;
+  background: var(--raised); border: solid var(--line); border-width: 0 1px 1px 0; transform: rotate(45deg); }
 .balloon.on { display: block; animation: pop .18s ease-out; }
 @keyframes pop { from { transform: translateY(6px); opacity: 0; } }
-.balloon .actions { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+.balloon .actions { display: flex; gap: 16px; margin-top: 10px; align-items: center; }
+.balloon .actions button { white-space: nowrap; }
 
 /* Botões: um preenchido por tela; o resto é texto que acende na cor dela. */
 button { font: inherit; border: 0; background: none; color: var(--faint); cursor: pointer; padding: 0; font-weight: 500; }

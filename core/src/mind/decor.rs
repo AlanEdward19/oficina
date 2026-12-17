@@ -32,6 +32,27 @@ pub fn default_decor() -> Decor {
     }
 }
 
+/// Caminhas prontas, sem gastar tokens nem precisar do Claude.
+pub fn ready() -> Vec<Decor> {
+    let p = |(shape, color): (&str, &str)| Piece { shape: shape.into(), color: color.into() };
+    let make = |id: &str, name: &str, bed, blanket, extra| Decor {
+        id: format!("pronta:{id}"),
+        name: name.into(),
+        theme: name.into(),
+        bed: p(bed),
+        blanket: p(blanket),
+        extra: p(extra),
+        created_at: 0,
+    };
+    vec![
+        make("nuvem", "Nuvem", ("cloud", "#E9F1FB"), ("stars", "#7C8FD9"), ("moon", "#FFE08A")),
+        make("cesta", "Cesta de vime", ("basket", "#B98A52"), ("stripes", "#E56B5D"), ("bone", "#F5EEDC")),
+        make("ninho", "Ninho", ("nest", "#9A7448"), ("plain", "#8DB580"), ("plant", "#4E9A5B")),
+        make("caixa", "Caixa de papelão", ("box", "#C79A63"), ("plain", "#6FA8DC"), ("none", "#FFFFFF")),
+        make("leitura", "Canto de leitura", ("cushion", "#A65E7A"), ("stripes", "#F2D6C4"), ("lamp", "#FFD27A")),
+    ]
+}
+
 pub fn prompt(theme: &str, suggestion: Option<&str>) -> String {
     let wish = suggestion
         .map(|s| format!(" O usuário sugeriu: \"{}\".", s.chars().take(200).collect::<String>()))
@@ -85,6 +106,13 @@ pub fn parse(text: &str, theme: &str, id: String, now: u64) -> Result<Decor, Str
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn prontas_usam_so_o_vocabulario() {
+        for d in ready() {
+            assert!(BEDS.contains(&d.bed.shape.as_str()) && BLANKETS.contains(&d.blanket.shape.as_str()) && EXTRAS.contains(&d.extra.shape.as_str()), "{}", d.name);
+        }
+    }
 
     #[test]
     fn le_e_valida() {

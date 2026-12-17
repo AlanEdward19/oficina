@@ -39,6 +39,10 @@ pub enum Then {
     Nothing,
     /// Chegou na porta: entra em casa.
     EnterHome,
+    /// Entra em casa e vai direto para a caminha (a pessoa a trouxe de volta).
+    GoToBed,
+    /// Chegou no ícone que foi visitar: dá uma cutucada nele e volta.
+    Nudge,
 }
 
 /// O que a janela e a página precisam fazer depois de um passo.
@@ -52,8 +56,10 @@ pub enum Act {
     Stop,
     /// Mergulha na casinha; a janela some logo depois.
     Dive,
-    /// Já está em casa: esconder a janela.
-    Hidden,
+    /// Já está em casa: esconder a janela. Com `bed`, ela abre a caminha e dorme.
+    Hidden { bed: bool },
+    /// Cutuca o ícone da Dock que foi visitar.
+    Nudge,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -78,6 +84,8 @@ pub struct Walker {
     hold: Option<(Instant, Then)>,
     /// Arrastada pela pessoa: o laço confere quando o botão solta.
     pub dragging: bool,
+    /// Saiu de casa para ir até este x.
+    errand: Option<f64>,
     out_until: Instant,
     next: Instant,
     seed: u64,
@@ -88,7 +96,7 @@ const WANDER: (u64, u64) = (25, 70);
 
 impl Walker {
     pub fn new(now: Instant, scale: f64, seed: u64) -> Self {
-        let mut w = Walker { home: true, x: 0.0, y: 0.0, half: 22.0 * scale, scale, goal: None, hold: None, dragging: false, out_until: now, next: now, seed: seed | 1 };
+        let mut w = Walker { home: true, x: 0.0, y: 0.0, half: 22.0 * scale, scale, goal: None, hold: None, dragging: false, errand: None, out_until: now, next: now, seed: seed | 1 };
         w.next = now + w.secs(8, 20);
         w
     }
@@ -138,8 +146,13 @@ impl Walker {
     fn arrive(&mut self, then: Then, now: Instant) -> Option<Act> {
         match then {
             Then::Nothing => Some(Act::Stop),
-            Then::EnterHome => {
-                self.hold = Some((now + Duration::from_millis(320), Then::EnterHome));
+            Then::Nudge => {
+                // Um instante ali e volta para o passeio (ou para casa, se a hora chegou).
+                self.next = now + Duration::from_millis(1600);
+                Some(Act::Nudge)
+            }
+            Then::EnterHome | Then::GoToBed => {
+                self.hold = Some((now + Duration::from_millis(320), then));
                 Some(Act::Dive)
             }
         }
@@ -164,6 +177,7 @@ impl Walker {
             return None;
         }
         self.hold = None;
+        self.errand = None;
         self.go(door, 110.0, Then::EnterHome, floor, now)
     }
 
@@ -176,20 +190,84 @@ impl Walker {
         self.y = floor.at(self.x, self.half);
     }
 
-    /// Solta depois de arrastada: onde caiu. Em cima da barra, perto da
-    /// casinha, ela entra; fora, fica por ali mais um tempo.
-    pub fn dropped(&mut self, x: f64, y: f64, door: Option<f64>, floor: &Floor, now: Instant) -> Option<Act> {
+    /// Puxada para fora da casinha pela pessoa: segue o mouse até soltar.
+    pub fn pull(&mut self, x: f64, y: f64) {
+        self.home = false;
+        self.dragging = true;
+        self.goal = None;
+        self.hold = None;
+        self.x = x;
+        self.y = y;
+    }
+
+    /// Este ponto da tela cai em cima dela?
+    pub fn covers(&self, x: f64, y: f64) -> bool {
+        (x - self.x).abs() < 46.0 * self.scale && y > self.y - 112.0 * self.scale && y <= self.y
+    }
+
+    /// O corpo dela está dentro da Dock? Qualquer ponto da barra serve, desde
+    /// que ela entre um pouco nela; perto da casinha, basta encostar.
+    pub fn over_dock(&self, x: f64, y: f64, door: Option<f64>, floor: &Floor) -> bool {
+        let (Some(d), Some((a, b, top))) = (door, floor.bar) else { return false };
+        let inside = x > a && x < b && y > top + 12.0 * self.scale;
+        let at_door = (x - d).abs() < 70.0 * self.scale && (y - top).abs() < 60.0 * self.scale;
+        inside || at_door
+    }
+
+    /// Solta depois de arrastada: onde caiu. Dentro da Dock ela corre para a
+    /// casinha e vai descansar; fora, fica por ali mais um tempo. Com `stay`
+    /// falso (presa na Dock), volta para casa de onde estiver.
+    pub fn dropped(&mut self, x: f64, y: f64, door: Option<f64>, floor: &Floor, stay: bool, now: Instant) -> Option<Act> {
         self.dragging = false;
         self.x = x;
         self.y = y;
-        if let (Some(d), Some((a, b, top))) = (door, floor.bar) {
-            if x > a && x < b && (y - top).abs() < 60.0 * self.scale && (x - d).abs() < 160.0 * self.scale {
-                return self.go(d, 160.0, Then::EnterHome, floor, now);
-            }
+        let bed = self.over_dock(x, y, door, floor);
+        if let Some(d) = door.filter(|_| bed || !stay) {
+            // Da ponta de uma barra larga até a porta, menos de um segundo.
+            let speed = (320.0f64).max((x - d).abs() / self.scale / 0.8);
+            return self.go(d, speed, if bed { Then::GoToBed } else { Then::EnterHome }, floor, now);
         }
         self.out_until = now + Duration::from_secs(300);
         self.next = now + self.secs(WANDER.0, WANDER.1);
         None
+    }
+
+    /// Foi para a caminha: nada de passeio pelos próximos 10 minutos.
+    pub fn nap(&mut self, now: Instant) {
+        self.next = now + Duration::from_secs(600);
+    }
+
+    /// Acordou antes: volta ao ritmo de sempre.
+    pub fn woke(&mut self, now: Instant) {
+        self.next = now + self.secs(WANDER.0, WANDER.1);
+    }
+
+    /// "Colocar para dormir", com ela fora: volta e abre a caminha.
+    pub fn put_to_bed(&mut self, door: f64, floor: &Floor, now: Instant) -> Option<Act> {
+        if self.home || self.dragging {
+            return None;
+        }
+        self.hold = None;
+        self.errand = None;
+        self.go(door, 160.0, Then::GoToBed, floor, now)
+    }
+
+    /// Vai correndo até um ícone da Dock (o app que acabaram de abrir, ou um
+    /// que ela quis ver), cutuca e volta.
+    pub fn visit(&mut self, x: f64, door: Option<f64>, floor: &Floor, now: Instant) -> Option<Act> {
+        // Um passeio sem destino pode mudar de rumo; indo para casa, não.
+        let going = self.goal.is_some_and(|g| g.then != Then::Nothing);
+        if self.dragging || going || self.hold.is_some() || floor.bar.is_none() {
+            return None;
+        }
+        if self.home {
+            let act = self.come_out(door?, floor, now);
+            // Saiu só para isso: depois da visita, casa.
+            self.out_until = now + Duration::from_secs(4);
+            self.errand = Some(x);
+            return act;
+        }
+        self.go(x, 320.0, Then::Nudge, floor, now)
     }
 
     /// Um quadro: anda e cai até o chão. Devolve o que mudou de fase.
@@ -202,9 +280,15 @@ impl Walker {
                 return None;
             }
             self.hold = None;
-            if then == Then::EnterHome {
+            if matches!(then, Then::EnterHome | Then::GoToBed) {
                 self.home = true;
-                return Some(Act::Hidden);
+                if then == Then::GoToBed {
+                    self.nap(now);
+                }
+                return Some(Act::Hidden { bed: then == Then::GoToBed });
+            }
+            if let Some(x) = self.errand.take() {
+                return self.go(x, 320.0, Then::Nudge, floor, now);
             }
             // Acabou de sair: um passeio já.
             return self.stroll(floor, now);
@@ -229,6 +313,11 @@ impl Walker {
             self.y = ground;
         }
         act
+    }
+
+    /// Um passeio em cada três vai até um ícone da Dock.
+    pub fn curious(&mut self) -> bool {
+        self.rand() < 0.33
     }
 
     /// Um passeio curto para um lado.
@@ -319,7 +408,10 @@ mod tests {
             t += Duration::from_millis(33);
             match w.step(0.033, &f, t) {
                 Some(Act::Dive) => dived = true,
-                Some(Act::Hidden) => break,
+                Some(Act::Hidden { bed }) => {
+                    assert!(!bed);
+                    break;
+                }
                 _ => {}
             }
         }
@@ -367,16 +459,65 @@ mod tests {
         assert!(w.x <= 300.0 - w.half);
     }
 
+    /// Deixa o tempo correr até ela parar; diz o que aconteceu no caminho.
+    fn run(w: &mut Walker, f: &Floor, mut t: Instant) -> Vec<Act> {
+        let mut acts = Vec::new();
+        for _ in 0..400 {
+            t += Duration::from_millis(33);
+            acts.extend(w.step(0.033, f, t));
+        }
+        acts
+    }
+
     #[test]
-    fn solta_perto_da_casinha_entra() {
+    fn solta_em_qualquer_ponto_da_dock_vai_para_a_caminha() {
+        let f = floor();
+        let t0 = Instant::now();
+        for x in [1010.0, 1500.0, 1900.0] {
+            let mut w = Walker::new(t0, 1.0, 5);
+            w.pull(x, 1425.0);
+            assert!(w.over_dock(x, 1425.0, Some(1900.0), &f));
+            let first = w.dropped(x, 1425.0, Some(1900.0), &f, true, t0);
+            assert!(matches!(first, Some(Act::Walk { .. } | Act::Dive)), "{first:?}");
+            assert!(run(&mut w, &f, t0).contains(&Act::Hidden { bed: true }), "x = {x}");
+            assert!(w.home && !w.busy());
+        }
+    }
+
+    #[test]
+    fn solta_fora_da_dock_fica_ali_e_presa_na_dock_volta() {
         let f = floor();
         let t0 = Instant::now();
         let mut w = Walker::new(t0, 1.0, 5);
-        w.stay_out(500.0, &f);
-        w.dragging = true;
-        assert!(matches!(w.dropped(1850.0, 1385.0, Some(1900.0), &f, t0), Some(Act::Walk { .. })));
-        w.dragging = true;
-        assert_eq!(w.dropped(400.0, 900.0, Some(1900.0), &f, t0), None);
+        w.pull(400.0, 900.0);
+        assert!(!w.over_dock(400.0, 900.0, Some(1900.0), &f));
+        assert_eq!(w.dropped(400.0, 900.0, Some(1900.0), &f, true, t0), None);
         assert!(!w.home);
+        run(&mut w, &f, t0);
+        assert_eq!((w.x, w.y), (400.0, 1440.0), "cai até o chão");
+        assert!(w.covers(420.0, 1400.0) && !w.covers(480.0, 1400.0) && !w.covers(400.0, 1300.0));
+        // Com os pés só encostados na barra, longe da porta, ela fica de pé ali.
+        w.pull(1300.0, 1381.0);
+        assert_eq!(w.dropped(1300.0, 1381.0, Some(1900.0), &f, true, t0), None);
+        // Presa na Dock: solta longe, volta para casa sem ir dormir.
+        w.pull(400.0, 900.0);
+        assert!(matches!(w.dropped(400.0, 900.0, Some(1900.0), &f, false, t0), Some(Act::Walk { .. })));
+        assert!(run(&mut w, &f, t0).contains(&Act::Hidden { bed: false }));
+    }
+
+    #[test]
+    fn visita_o_icone_cutuca_e_volta() {
+        let f = floor();
+        let t0 = Instant::now();
+        let mut w = Walker::new(t0, 1.0, 11);
+        assert_eq!(w.visit(1200.0, Some(1900.0), &f, t0), Some(Act::Rise));
+        let acts = run(&mut w, &f, t0);
+        assert!(acts.contains(&Act::Nudge), "{acts:?}");
+        assert_eq!(w.x, 1200.0);
+        let later = t0 + Duration::from_secs(20);
+        assert!(matches!(w.wander(later, Some(1900.0), &f, false, false, false), Some(Act::Walk { .. })));
+        assert!(run(&mut w, &f, later).contains(&Act::Hidden { bed: false }));
+        // Sem a barra à vista não há ícone para visitar.
+        assert_eq!(w.visit(1200.0, Some(1900.0), &Floor { bar: None, ..f }, later), None);
     }
 }

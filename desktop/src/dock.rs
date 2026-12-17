@@ -44,11 +44,59 @@ pub struct Dock {
     pub downloads_seen: u64,
     /// A Faísca aparece na tela (desligada, ela só mora na casinha da Dock e na bandeja).
     pub pet_visible: bool,
+    /// Sem mascote: nem na tela, nem na casinha da Dock. Conversar continua valendo.
+    pub pet_off: bool,
+}
+
+/// Onde a Faísca vive: passeando, só na casinha da Dock ou em lugar nenhum.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Mascot {
+    Roams,
+    Docked,
+    Off,
+}
+
+impl Mascot {
+    pub fn parse(s: &str) -> Option<Self> {
+        Some(match s {
+            "passeia" => Self::Roams,
+            "dock" => Self::Docked,
+            "desligada" => Self::Off,
+            _ => return None,
+        })
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Roams => "passeia",
+            Self::Docked => "dock",
+            Self::Off => "desligada",
+        }
+    }
+}
+
+impl Dock {
+    pub fn mascot(&self) -> Mascot {
+        match (self.pet_off, self.pet_visible) {
+            (true, _) => Mascot::Off,
+            (_, true) => Mascot::Roams,
+            _ => Mascot::Docked,
+        }
+    }
+
+    /// Desligar não mexe em `pet_visible`: ligada de novo pela bandeja, ela
+    /// volta a passear ou a ficar na Dock, como estava.
+    pub fn set_mascot(&mut self, m: Mascot) {
+        self.pet_off = m == Mascot::Off;
+        if m != Mascot::Off {
+            self.pet_visible = m == Mascot::Roams;
+        }
+    }
 }
 
 impl Default for Dock {
     fn default() -> Self {
-        Self { envs: Vec::new(), active: 0, visible: true, autohide: false, look: serde_json::Value::Null, downloads_seen: 0, pet_visible: true }
+        Self { envs: Vec::new(), active: 0, visible: true, autohide: false, look: serde_json::Value::Null, downloads_seen: 0, pet_visible: true, pet_off: false }
     }
 }
 
@@ -188,6 +236,9 @@ fn clean_name(name: &str) -> Option<String> {
 /// O executável de um app fixado, em minúsculas, para saber se ele está
 /// aberto: o destino do atalho .lnk (Windows) ou o comando do .desktop (Linux).
 pub fn target(path: &str) -> Option<String> {
+    if path.starts_with(crate::start::STORE) {
+        return crate::start::family(path);
+    }
     let p = Path::new(path);
     match p.extension().and_then(|x| x.to_str()).map(|x| x.to_lowercase()).as_deref() {
         Some("lnk") => lnk_target(&fs::read(p).ok()?).map(|t| expand_env(&t).to_lowercase()),
@@ -362,9 +413,16 @@ fn desktop_name(p: &Path) -> Option<String> {
 pub fn launch(path: &str) {
     #[cfg(windows)]
     {
-        use std::os::windows::process::CommandExt;
+        if path.starts_with(crate::start::STORE) {
+            return crate::system::open_path(path);
+        }
+        // Direto pelo Shell, sem passar pelo `cmd`: abre antes. Em outra thread,
+        // porque um atalho pode demorar a ser resolvido.
         let path = path.replace('/', "\\");
-        let _ = std::process::Command::new("cmd").args(["/C", "start", "", &path]).creation_flags(0x0800_0000).spawn();
+        std::thread::spawn(move || {
+            com_init();
+            crate::system::open_path(&path);
+        });
     }
     #[cfg(not(windows))]
     {
@@ -399,7 +457,7 @@ pub fn icon_png(path: &str) -> Option<Vec<u8>> {
     use std::mem::{size_of, zeroed};
     use windows_sys::Win32::UI::{
         Controls::{ILD_TRANSPARENT, ImageList_GetIcon, ImageList_GetIconSize},
-        Shell::{SHFILEINFOW, SHGFI_SYSICONINDEX, SHGetFileInfoW, SHGetImageList, SHIL_EXTRALARGE, SHIL_JUMBO},
+        Shell::{SHFILEINFOW, SHGFI_PIDL, SHGFI_SYSICONINDEX, SHGetFileInfoW, SHGetImageList, SHParseDisplayName, SHIL_EXTRALARGE, SHIL_JUMBO},
         WindowsAndMessaging::DestroyIcon,
     };
     const IID_IIMAGELIST: windows_sys::core::GUID = windows_sys::core::GUID::from_u128(0x46eb5926_582e_4017_9fdf_e8998daa0950);
@@ -409,7 +467,20 @@ pub fn icon_png(path: &str) -> Option<Vec<u8>> {
     // sistema é compartilhada (não se libera) e o ícone tirado dela é destruído.
     unsafe {
         let mut info: SHFILEINFOW = zeroed();
-        if SHGetFileInfoW(wide.as_ptr(), 0, &mut info, size_of::<SHFILEINFOW>() as u32, SHGFI_SYSICONINDEX) == 0 {
+        let size = size_of::<SHFILEINFOW>() as u32;
+        let found = if path.starts_with(crate::start::STORE) {
+            // App da Loja não tem arquivo: o ícone sai do item na pasta de apps.
+            let mut item = std::ptr::null_mut();
+            if SHParseDisplayName(wide.as_ptr(), std::ptr::null_mut(), &mut item, 0, std::ptr::null_mut()) < 0 {
+                return None;
+            }
+            let r = SHGetFileInfoW(item as _, 0, &mut info, size, SHGFI_SYSICONINDEX | SHGFI_PIDL);
+            windows_sys::Win32::System::Com::CoTaskMemFree(item as _);
+            r
+        } else {
+            SHGetFileInfoW(wide.as_ptr(), 0, &mut info, size, SHGFI_SYSICONINDEX)
+        };
+        if found == 0 {
             return None;
         }
         for list in [SHIL_JUMBO, SHIL_EXTRALARGE] {
@@ -755,5 +826,21 @@ mod tests {
         let red = [255u8, 0, 0, 255].repeat(4);
         let h = half(&red, 2);
         assert_eq!(h, vec![255, 0, 0, 255]);
+    }
+
+    #[test]
+    fn mascote_desligado_lembra_como_estava() {
+        // Arquivo de antes da opção: vale o que já estava.
+        let mut d: Dock = serde_json::from_str(r#"{"envs":[],"pet_visible":false}"#).unwrap();
+        assert_eq!(d.mascot(), Mascot::Docked);
+        d.set_mascot(Mascot::Off);
+        assert_eq!(d.mascot(), Mascot::Off);
+        d.pet_off = false;
+        assert_eq!(d.mascot(), Mascot::Docked);
+        for m in [Mascot::Roams, Mascot::Docked, Mascot::Off] {
+            d.set_mascot(m);
+            assert_eq!((d.mascot(), Mascot::parse(m.name())), (m, Some(m)));
+        }
+        assert_eq!(Mascot::parse("x"), None);
     }
 }
