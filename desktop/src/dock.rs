@@ -388,9 +388,12 @@ pub fn com_init() {
 #[cfg(not(windows))]
 pub fn com_init() {}
 
-/// O ícone do programa em PNG de até 128×128: o "jumbo" do Explorer, reduzido
-/// pela metade (nítido mesmo ampliado na Dock). Programa antigo sem ícone
-/// grande cai para o de 48.
+/// Algum monitor usa escala alta (150%, 200%…): os ícones vão inteiros, em 256.
+pub static BIG_ICONS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// O ícone do programa em PNG: o "jumbo" do Explorer, reduzido pela metade
+/// (128×128 sobram para a Dock ampliada) ou inteiro com `BIG_ICONS`. Programa
+/// antigo sem ícone grande cai para o de 48.
 #[cfg(windows)]
 pub fn icon_png(path: &str) -> Option<Vec<u8>> {
     use std::mem::{size_of, zeroed};
@@ -429,7 +432,7 @@ pub fn icon_png(path: &str) -> Option<Vec<u8>> {
             if list == SHIL_JUMBO && only_corner(&px, n, 48) {
                 continue;
             }
-            let (px, n) = if n >= 256 { (half(&px, n), n / 2) } else { (px, n) };
+            let (px, n) = if n >= 256 && !BIG_ICONS.load(std::sync::atomic::Ordering::Relaxed) { (half(&px, n), n / 2) } else { (px, n) };
             return Some(png(n, n, &px));
         }
         None
