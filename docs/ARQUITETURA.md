@@ -51,7 +51,7 @@ O que segura esses números:
   em rajadas quando tem algo a dizer; os efeitos de tema (neve, pisca-pisca, morcegos) vêm em rajadas, e
   "Movimento: Mínimo" (ou o movimento reduzido do sistema) os desliga.
 - A neve cai a 24 quadros por segundo, uns 20 s por minuto.
-- Com auto-ocultar, o mouse é olhado a cada 120 ms só perto da borda; longe dela, a cada 400 ms.
+- Com auto-ocultar, o mouse é olhado a cada 60 ms só perto da borda; longe dela, a cada 250 ms.
 - Lixeira, Downloads e bateria são medidos a cada 9 s; janelas, processador e memória a cada 1,5 s. O
   executável de cada processo com janela fica guardado.
 - O widget de mídia confere a sessão a cada 1,5 s tocando e a cada 5 s parado, e só monta o JSON com a capa
@@ -215,7 +215,7 @@ Roda no core, num ciclo de 500 ms (0,03% de CPU), e fica em `mind.json`.
   PNG), "Adicionar app…" no botão direito da barra para escolher entre os instalados (com a Dock vazia, um "+"), clique para abrir, botão direito para tirar e a casinha da Faísca
   no fim, que abre a conversa. Fica embaixo, no centro, e só a barra recebe cliques (ver "Cliques passam pela folga").
   Sem nada salvo, começa com poucos widgets (Iniciar, relógio, Wi-Fi e som, Lixeira); o resto entra pelo Personalizar. Guardada em `dock.json`. "Mostrar Dock" na bandeja liga e desliga. A barra de tarefas
-  do Windows continua lá: substituí-la, como no Mac, fica para depois.
+  do Windows fica escondida enquanto a Dock está ligada e volta quando ela é desligada ou a Oficina sai.
 - **Tudo pelo Wi-Fi.** Ao abrir, o app grita `oficina?` na rede. Se outra Oficina responde (o Mac), este computador vira
   um corpo da mesma Faísca (tipo `pc`), sem pareamento: o pet só aparece quando ela vem para cá, a conversa vai para a
   mente no Mac e as respostas são faladas com a voz do Windows. Se ninguém responde, o app liga o `oficinad` local e a
@@ -246,15 +246,68 @@ Roda no core, num ciclo de 500 ms (0,03% de CPU), e fica em `mind.json`.
   redimensiona. A barra só troca os itens que mudaram (`paintRow`) e os vizinhos deslizam até o lugar. Na ampliação, cada
   ícone persegue o próprio tamanho, um passo por quadro (`swell`), e o laço para quando tudo assenta.
 - **Vidro sem desfocar ao vivo** (`desktop/src/wall.rs`). A página não enxerga o que está atrás da janela. O app manda uma
-  amostra de 320 px do papel de parede e a página desfoca, uma vez, o pedaço atrás da barra (temas Vidro e Grafite). Ele
-  confere se a foto mudou no máximo a cada 10 s. É o papel de parede, não as janelas que passam por trás.
+  amostra de 320 px do papel de parede de cada monitor e a página desfoca, uma vez, o pedaço atrás da barra (temas Vidro
+  e Grafite), com o mesmo encaixe que o Windows usa (preencher, ajustar, uma foto por todos os monitores…). É o papel de
+  parede, não as janelas que passam por trás.
+- **A Dock segue o Windows** (`desktop/src/taskbar.rs`). Uma thread dorme até o Windows avisar que mudou a barra de
+  tarefas ou o papel de parede (`RegNotifyChangeKeyValue` e aviso na pasta `Themes`); nada é conferido de tempos em
+  tempos. O vidro troca em fusão. Seguem o Windows: em que monitores a barra aparece e em que Dock cada app aberto entra.
+  Ajustes › Windows deixa escolher diferente (`screens`, `windows_on`, `pinned`, `menus` em `look`; `null` = como no
+  Windows). Com uma Dock só à vista, ela mostra todos os apps. Monitor ligado ou desligado refaz as Docks.
+- **Trocar de ambiente sem clique errado.** Os apps saem por um lado e entram pelo outro enquanto a barra cresce. Com o
+  mouse nela, quem está embaixo dele não sai do lugar: a barra inteira se desloca (`setHold`) e só volta ao centro quando
+  o mouse sai. Cliques em apps não valem nos primeiros 450 ms, nem, com o mouse parado, nos 450 ms seguintes.
+- **Menus próprios** (`desktop/src/start.rs`, `audio.rs`; `openStart`, `centralPanel` e `calendarPanel` na página). Iniciar
+  com busca (apps, inclusive da Loja, configurações do Windows e arquivos recentes), fixados, todos os apps e energia;
+  central com volume, música, atalhos e bandeja; calendário com a agenda. A tecla Windows sozinha
+  abre o Iniciar da Faísca (`winkey.rs`): um gancho de teclado vê se ela desceu e subiu sem outra no meio e não guarda
+  nada; Win+E, Win+L e os outros atalhos seguem para o Windows. Com "Menus do Windows" ou a Dock escondida, o gancho nem
+  existe. Com um programa de administrador na frente, o Windows não mostra as teclas a quem não é, e abre o menu dele. A lista de apps e os recentes ficam no computador. Shell e áudio são falados por COM sem dependência nova
+  (`com.rs`).
 - **A Faísca mora na Dock** (`desktop/src/walk.rs`), como no Mac: fica na casinha (a janela dela escondida e suspensa) e,
   de 25 a 70 s, decide se sai. Inquieta (carente, entediada) sai mais; dormindo, fica ou volta. Fora, pula da casinha,
   passeia pela barra ou pelo chão da tela, cai quando sai da barra e, depois de 1,5 a 4 min, anda de volta e mergulha
   na casinha, que fica vazia enquanto ela passeia. Só o app move a janela, um quadro a cada 30 ms e só enquanto ela
   anda; a página faz o gingado com o número exato de passos. Pergunta com botões (iniciativa, build nova) a faz sair e
-  esperar a resposta; pensamento solto, em casa, fica na dica da casinha. Arrastada e solta perto da casinha, entra.
-  Sem Dock embaixo, ela fica no canto da tela. "Mostrar a Faísca na tela" desligado a deixa só na casinha.
+  esperar a resposta; pensamento solto, em casa, fica na dica da casinha.
+  Sem Dock embaixo, ela fica no canto da tela. Em Ajustes › Aparência, no botão direito dela ou
+  na bandeja dá para deixá-la passear, ficar só na casinha ou desligar a mascote: aí somem ela e a casinha, ela não
+  sugere nada, e lembretes e fins de foco aparecem num recado em cima da Dock (o mesmo de quando ela está em casa).
+- **Na mão da pessoa** (Windows): ela sai da Dock arrastada pela casinha e volta solta em qualquer ponto da barra, que
+  mostra o lugar dela enquanto isso. O arraste que nasce na janela da Dock não passa para a do pet, então quem leva a
+  janela dela até o mouse é o laço, a cada 12 ms e só durante o arraste. Com a Dock escondida, chegar à borda com ela na
+  mão faz a Dock aparecer; ir pegá-la no chão, não (a Dock surgiria embaixo do mouse e o clique pegaria um ícone). Solta na
+  Dock, ela corre até a casinha, abre a caminha e dorme; um clique acorda. Só vale para a Dock embaixo.
+  Ela fica sempre na frente da Dock (`keep_front`), menos de um painel aberto.
+- **Abrir depressa.** Procurar outra Faísca na rede leva 2 s: em casa, o app abre já e a busca segue por trás; se achar
+  uma, recomeça como corpo dela (`corpo` na pasta de dados marca isso, e da próxima vez ele espera a rede). Os ícones
+  ficam em disco (`icons.rs`, em `%LOCALAPPDATA%\Oficina\icones`, com o nome feito do caminho e da data do app); os que
+  faltam são preparados por uma cópia do app (`--icones`) que fecha ao terminar, para não deixar na memória a cópia
+  grande que o Shell guarda de cada um.
+- **Sobe e desce.** Com o auto-ocultar, a página desliza a barra para lá da borda (`Dock.leave`) e só então a janela some;
+  ao voltar, a janela aparece com a barra ainda fora e ela sobe (`Dock.appear`). No meio do caminho, volta de onde está.
+- **Janelas na tela toda** (`workarea.rs`). Escondida, a barra do Windows ainda reserva a faixa dela. Como no Mac: com
+  a Dock que se oculta, as janelas maximizadas usam a tela toda; com a Dock fixa, param nela. O app muda a área útil de
+  cada monitor sem avisar o sistema (com o aviso, o Explorer refaz a conta) e leva junto as janelas já maximizadas ou
+  encaixadas. O Explorer pode refazer a conta sozinho, então o app confere a cada 3 s, no máximo. Ao sair, o aviso faz
+  o Explorer devolver a faixa.
+- **Balões da Faísca.** Fora de casa, o balão sai da cabeça dela com a ponta apontando para ela, no tamanho do texto e
+  com os botões numa linha. A janela dela é larga (560 pt) para o balão deslizar para dentro da tela quando ela está na
+  beira; só ela e o balão recebem clique. Uma pergunta não some por um pensamento solto nem quando ela é carregada.
+  Em casa, quem fala é a casinha (`#said` na Dock): o recado acompanha a casinha quando os ícones crescem, fica acima
+  deles e da dica, e some quando ela sai.
+- **Painéis saem da Dock**: todo painel (o menu Iniciar também) sobe de trás da barra e volta para trás dela,
+  cortado na borda dela enquanto anda. O lugar fica em `translate` e o movimento em `transform`: juntos, ele
+  vinha de lado. Pela tecla Windows com a Dock escondida, os dois sobem juntos, depois de a janela pintar.
+  Campo de texto em painel recebe o foco com `preventScroll`: sem isso a página rola atrás dele.
+- **Quarto da Faísca** (botão direito nela ou bandeja): roupas, caminhas, jeito e mente. O desenho dela é um só
+  (`core/ui/faisca.js`), para a janela do pet e a casinha. Dez roupas e cinco caminhas vêm prontas no core
+  (`outfit::ready`, `decor::ready`); as outras quem desenha é o Claude, e se ele falhar num tema que já existe pronto,
+  ela veste o pronto. Para ela ter o que pedir, o app conta à mente qual programa está na frente (só o nome) e, uma vez
+  por minuto, se a pessoa está no computador. No Linux isso ainda não é enviado.
+- **Janelas que somem de verdade.** O tao devolve a barra de título a cada `set_visible`, e o Windows 11 anima o fechar de
+  qualquer janela com ela: o contorno transparente da Faísca aparecia quando ela entrava em casa. `set_shown` fala direto
+  com o Windows, e o recorte só sai depois de a janela sumir.
 - **Instalador** (`instalador/`): um `Oficina-Instalador.exe` em Rust, sem dependência nova, que leva os três arquivos dentro.
   Instala para a pessoa, sem administrador, em `%LOCALAPPDATA%\Programs\Oficina`, com atalhos no Menu Iniciar e na Área de
   Trabalho, `Oficina.ico` desenhado na hora, entrada em "Aplicativos instalados" (`HKCU\…\Uninstall\Oficina`, com

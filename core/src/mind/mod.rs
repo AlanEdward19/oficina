@@ -162,6 +162,9 @@ pub struct Snapshot {
     pub memory: MemoryView,
     pub outfits: Vec<Outfit>,
     pub decors: Vec<Decor>,
+    /// Prontas: vestem e usam na hora, sem gastar tokens.
+    pub ready_outfits: Vec<Outfit>,
+    pub ready_decors: Vec<Decor>,
     pub context: WorkContext,
     pub today: Option<String>,
 }
@@ -785,7 +788,7 @@ impl Mind {
     pub fn use_decor(&self, id: Option<&str>) -> bool {
         let mut s = self.state.lock().unwrap();
         if let Some(id) = id {
-            if !s.mem.decors.iter().any(|d| d.id == id) {
+            if s.mem.find_decor(id).is_none() {
                 return false;
             }
         }
@@ -800,15 +803,15 @@ impl Mind {
     pub fn decor_theme(&self) -> String {
         let s = self.state.lock().unwrap();
         s.mem.outfit.as_ref()
-            .and_then(|id| s.mem.outfits.iter().find(|o| &o.id == id))
-            .map(|o| o.theme.clone())
+            .and_then(|id| s.mem.find_outfit(id))
+            .map(|o| o.theme)
             .unwrap_or_else(|| "aconchegante".into())
     }
 
     pub fn wear(&self, id: Option<&str>) -> bool {
         let mut s = self.state.lock().unwrap();
         if let Some(id) = id {
-            if !s.mem.outfits.iter().any(|o| o.id == id) {
+            if s.mem.find_outfit(id).is_none() {
                 return false;
             }
         }
@@ -859,6 +862,8 @@ impl Mind {
             },
             outfits: s.mem.outfits.clone(),
             decors: s.mem.decors.clone(),
+            ready_outfits: outfit::ready(),
+            ready_decors: decor::ready(),
             context: context_of(&s, now()),
             today: s.mem.diary.sentence(),
         }
@@ -1009,7 +1014,7 @@ fn best(s: &State, now: u64, forced: bool) -> Option<Candidate> {
     let hour = local_hour(now);
     let mut c = Vec::new();
     let mem = &s.mem;
-    let ai_outfit = mem.outfits.iter().any(|o| o.theme == "AI Engineer");
+    let ai_outfit = mem.outfits.iter().any(|o| o.theme == "AI Engineer") || mem.outfit.as_deref() == Some("pronta:ia");
     if (mem.ai_minutes() >= 15.0 || mem.ai_interest() >= 3) && !ai_outfit {
         c.push(Candidate {
             kind: "outfit".into(),
@@ -1020,7 +1025,7 @@ fn best(s: &State, now: u64, forced: bool) -> Option<Candidate> {
             action: Action::Outfit { theme: "AI Engineer".into() },
         });
     }
-    if let Some(o) = mem.outfit.as_ref().and_then(|id| mem.outfits.iter().find(|o| &o.id == id)) {
+    if let Some(o) = mem.outfit.as_ref().and_then(|id| mem.find_outfit(id)) {
         if !mem.decors.iter().any(|d| d.theme == o.theme) {
             c.push(Candidate {
                 kind: "decor".into(),
@@ -1170,10 +1175,9 @@ fn brief_of(s: &State) -> Brief {
         sleeping: s.sleeping,
         thought: s.thoughts.back().cloned(),
         initiative: s.initiative.clone(),
-        outfit: s.mem.outfit.as_ref().and_then(|id| s.mem.outfits.iter().find(|o| &o.id == id)).cloned(),
+        outfit: s.mem.outfit.as_ref().and_then(|id| s.mem.find_outfit(id)),
         decor: s.mem.decor.as_ref()
-            .and_then(|id| s.mem.decors.iter().find(|d| &d.id == id))
-            .cloned()
+            .and_then(|id| s.mem.find_decor(id))
             .unwrap_or_else(decor::default_decor),
         call: s.call.as_ref().map(|c| c.name.clone()),
     }
@@ -1285,6 +1289,19 @@ mod tests {
         assert!(m.summary().contains("meu painel é de cozinha"));
         m.forget();
         assert!(!m.summary().contains("cozinha"));
+    }
+
+    #[test]
+    fn veste_e_usa_as_prontas() {
+        let m = mind();
+        assert!(m.wear(Some("pronta:mago")));
+        assert!(m.use_decor(Some("pronta:nuvem")));
+        assert!(!m.wear(Some("pronta:nada")) && !m.use_decor(Some("pronta:nada")));
+        let b = m.brief();
+        assert_eq!((b.outfit.unwrap().name.as_str(), b.decor.name.as_str()), ("Mago", "Nuvem"));
+        assert!(m.snapshot().outfits.is_empty(), "as prontas não contam como criadas");
+        assert!(m.wear(None));
+        assert!(m.brief().outfit.is_none());
     }
 
     #[test]

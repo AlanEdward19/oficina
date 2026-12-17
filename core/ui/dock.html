@@ -54,12 +54,21 @@
   #stage { display: flex; flex-direction: column; align-items: center; flex-shrink: 0; }
   #room { flex-shrink: 0; }
   /* max-content: a largura medida é a do conteúdo, não a da janela (senão a Dock nunca "passa" da tela e não encolhe). */
+  /* Escondida, a barra fica fora da tela, para lá da borda onde mora. Sai e
+     chega devagar; interrompida no meio, volta de onde está. */
+  #dock { transition: transform .52s cubic-bezier(.3,.55,.2,1); }
+  #dock.gone { transform: translateY(calc(100% + 34px)); transition: transform .42s cubic-bezier(.45,.05,.6,.9); }
+  html.top #dock.gone { transform: translateY(calc(-100% - 34px)); }
+  html.vert #dock.gone { transform: translateX(calc(-100% - 34px)); }
+  html.vert.right #dock.gone { transform: translateX(calc(100% + 34px)); }
+  #dock.jump { transition: none; }
   #dock { position: relative; margin-bottom: 6px; flex-shrink: 0; width: max-content; --l: 0px; --r: 0px; }
   [data-theme="flutuante"] #dock { margin-bottom: calc(var(--s) * .45); }
   #bg { position: absolute; top: 0; bottom: 0; left: calc(0px - var(--l)); right: calc(0px - var(--r)); border-radius: var(--radius); background: var(--bar);
     box-shadow: inset 0 1px 0 var(--edge), inset 0 0 0 1px var(--edge2); }
   /* A sombra mora numa camada só dela. No Windows a janela é recortada rente à
      barra: ali a sombra só aparece com o mouse em cima (a barra "levanta"). */
+  .bg-old { position: absolute; pointer-events: none; }
   #lift { position: absolute; top: 0; bottom: 0; left: calc(0px - var(--l)); right: calc(0px - var(--r)); border-radius: var(--radius); box-shadow: var(--shadow); pointer-events: none; transition: opacity .18s; }
   .cut #lift { opacity: 0; } .cut.hot #lift { opacity: 1; }
   /* O vidro: papel de parede desfocado (amostra parada, ver Dock.wall) sob um
@@ -275,7 +284,28 @@
   .home .face { overflow: visible; }
   /* Ela saiu para passear: a casinha fica vazia, só o contorno, esperando. */
   .home svg { transition: opacity .25s, transform .25s; }
-  .home.out svg { opacity: .28; transform: scale(.82); filter: grayscale(1); }
+  .home.out:not(.nest) svg { opacity: .28; transform: scale(.82); filter: grayscale(1); }
+  /* Na caminha (dormindo) ou com a Faísca na mão em cima da Dock: a casinha
+     se abre. Só a posição e a opacidade mudam, uma vez cada. */
+  .home.sleeping, .home.nest { width: calc(var(--s) * 1.25); width: round(calc(var(--s) * 1.25), 2px); }
+  .vert .home.sleeping, .vert .home.nest { width: var(--s); }
+  .home .cozy { transform: translate(48px, 89px) scale(.95, .82) translate(-48px, -102px); transition: transform .35s ease-in-out, opacity .2s; }
+  .home.nest .cozy, .home.sleeping.out .cozy { opacity: 0; }
+  .home.nest .face { transform: scale(1.08); }
+  .home .face { transition: transform .2s cubic-bezier(.2,1.3,.4,1); transform-origin: 50% 100%; }
+  .home.nest .bedback, .home.nest .bedfront, .home.making .bedback, .home.making .bedfront { animation: bedpop .45s ease-out 1 backwards; transform-origin: 48px 104px; }
+  @keyframes bedpop { from { transform: scale(.4); opacity: 0; } 55% { transform: scale(1.12); opacity: 1; } 80% { transform: scale(.96); } }
+  /* Como um cachorrinho antes de dormir: vira para um lado e para o outro,
+     amassa a caminha e só então se deita. */
+  .home.making .cozy { transform: none; }
+  .home.making .her { animation: curl 2.2s ease-in-out 1; transform-origin: 48px 102px; }
+  @keyframes curl { 10% { transform: scaleX(.15) rotate(4deg); } 22%, 38% { transform: scaleX(-1) rotate(-4deg); } 50% { transform: scaleX(.15) rotate(3deg); } 62% { transform: none; }
+    70% { transform: translateY(-4px); } 76% { transform: none; } 82% { transform: translateY(-4px); } 88% { transform: none; } 94% { transform: translateY(-4px); } }
+  .home.making .zz { opacity: 0 !important; }
+  .home.bliss .eye { transform: scaleY(.18); }
+  .home.blinking .glint, .home.sleeping:not(.making) .glint, .home.bliss .glint { opacity: 0; }
+  .nudge .face { animation: nudge .5s ease-in-out 1; }
+  @keyframes nudge { 25% { transform: rotate(-7deg) translateY(-3px); } 60% { transform: rotate(5deg); } }
   /* Nada anima sem parar (cada animação infinita redesenha a Dock 60 vezes por
      segundo): a Faísca pisca de vez em quando e respira em rajadas, quando pensa algo. */
   .home svg { width: 82%; height: 92%; overflow: visible; filter: drop-shadow(0 3px 4px rgba(0,0,0,.3)); transform-origin: 50% 100%; }
@@ -285,9 +315,9 @@
      não redesenhar a barra (com desfoque) junto. */
   .home .face { contain: paint; will-change: transform; }
   .home.blinking .eye { transform: scaleY(.1); }
-  .home.sleeping .eye { transform: scaleY(.12); animation: none; }
+  .home.sleeping:not(.making) .eye { transform: scaleY(.12); animation: none; }
   @keyframes breathe { 50% { transform: scale(1.035, .97); } }
-  .home .zz { position: absolute; top: -8%; right: -2%; font-size: calc(var(--s) * .2); font-weight: 700; color: var(--tile-faint); opacity: 0; }
+  .home .zz { position: absolute; top: 8%; right: 10%; line-height: 1; font-size: calc(var(--s) * .24); font-weight: 700; color: var(--tile-faint); opacity: 0; }
   .home.sleeping .zz { opacity: .85; transform: translate(4px, -6px); }
 
   /* Efeitos de tema */
@@ -411,8 +441,10 @@
   .vert .line .run .ind { width: 3px; height: 14px; margin: -7px 0 0 0; }
   .vert .line .run.front .ind { width: 3px; height: 22px; margin: -11px 0 0 0; }
   .vert .sep { width: calc(var(--s) - 16px); height: 1px; margin: 3px 0; }
-  .vert .envs { width: var(--s); height: auto; align-items: center; gap: 8px; padding: 6px 0; margin: 0; align-self: center; }
-  .vert .env { font-size: 0; gap: 0; padding: 0; height: auto; background: none !important; }
+  .vert .envs { width: var(--s); height: auto; align-items: center; gap: 0; padding: 0; margin: 0; align-self: center; }
+  /* O ponto é pequeno; quem recebe o clique é a faixa toda da barra. */
+  .vert .env { font-size: 0; gap: 0; padding: 0; width: var(--s); height: 22px; justify-content: center; background: none !important; }
+  .vert .env:hover i { opacity: .9; }
   .vert .env i { width: 9px; height: 9px; border-radius: 5px; }
   .vert .envs.many .env:not(.on) { display: flex; }
   .vert .drop-before::before { left: 10%; right: 10%; top: calc(var(--s) * -.1); bottom: auto; width: auto; height: 2px; }
@@ -454,12 +486,62 @@
   #tip { position: fixed; left: 0; top: 0; padding: 6px 12px; border-radius: 8px; background: var(--raised); color: var(--ink); font-size: 13px; line-height: 18px; font-weight: 500; white-space: nowrap; pointer-events: none;
     box-shadow: 0 4px 14px rgba(0,0,0,.26), 0 0 0 1px var(--line); opacity: 0; transition: opacity .12s; z-index: 5; }
   #tip.on { opacity: 1; }
+  /* Recado (lembrete, fim do foco) quando a Faísca não está na tela para falar */
+  #said { position: fixed; left: 0; top: 0; max-width: min(420px, calc(100vw - 16px)); padding: 10px 16px; border-radius: 12px; background: var(--raised); color: var(--ink); font-size: 13px; line-height: 18px; font-weight: 500; opacity: 0; visibility: hidden; transition: opacity .18s, visibility .18s; box-shadow: 0 0 0 1px var(--line); cursor: pointer; }
+  #said.on { opacity: 1; visibility: visible; transition: opacity .18s, visibility .18s, transform .16s ease-out; }
+  /* A ponta aponta para a casinha, que é quem fala. */
+  #said.tail::after { content: ""; position: absolute; left: var(--tail, 50%); bottom: -6px; width: 12px; height: 12px; margin-left: -6px; background: var(--raised);
+    transform: rotate(45deg); box-shadow: 1px 1px 0 0 var(--line); }
+  #said.tail.down::after { bottom: auto; top: -6px; box-shadow: -1px -1px 0 0 var(--line); }
+  #said .sa { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; margin-top: 9px; }
+  #said button { font: inherit; border: 0; background: none; color: var(--faint); cursor: pointer; padding: 0; }
+  #said button:hover { color: var(--tint); }
+  #said button.solid { background: var(--ink); color: var(--raised); border-radius: 7px; padding: 5px 13px; font-weight: 600; }
+  /* O quarto da Faísca: guarda-roupa, caminhas, o jeito dela e a mente */
+  .quarto { width: min(520px, calc(100vw - 24px)); }
+  .quarto .rgrid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; margin-top: 4px; }
+  .quarto .rc { cursor: pointer; text-align: center; font-size: 11px; line-height: 14px; color: var(--faint); padding: 10px 4px 8px; border-radius: 10px; box-shadow: inset 0 0 0 1px var(--line); min-width: 0; }
+  .quarto .rc:hover { color: var(--ink); background: color-mix(in srgb, var(--ink) 5%, transparent); }
+  .quarto .rc.on { color: var(--ink); font-weight: 600; box-shadow: inset 0 0 0 2px var(--tint); }
+  .quarto svg.faisca { width: 54px; height: 60px; overflow: visible; display: block; margin: 0 auto 8px; }
+  .quarto .beds svg.faisca { width: 50px; height: 56px; }
+  .quarto .top svg.faisca { width: 72px; height: 78px; }
+  .quarto .cozy { transform: translate(48px, 89px) scale(.95, .82) translate(-48px, -102px); }
+  .quarto .beds .eye { transform-box: fill-box; transform-origin: center; transform: scaleY(.12); }
+  .quarto .beds .glint { opacity: 0; }
+  .quarto .ask { display: flex; gap: 12px; align-items: center; margin-top: 12px; }
+  .quarto .ask input { flex: 1; }
+  .quarto .top { display: flex; align-items: center; gap: 16px; padding-top: 12px; }
+  .quarto .top svg.faisca { margin: 0 4px 0 2px; flex-shrink: 0; }
+  .quarto .swatch { width: 22px; height: 22px; border-radius: 50%; cursor: pointer; box-shadow: inset 0 0 0 1px rgba(0,0,0,.15); }
+  .quarto .swatch.on { outline: 2px solid var(--tint); outline-offset: 2px; }
+  .quarto .swatches { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .quarto input[type=color] { width: 26px; height: 26px; border: 0; padding: 0; background: none; cursor: pointer; }
+  .quarto .drive { display: grid; grid-template-columns: 110px 1fr; align-items: center; gap: 12px; padding: 4px 0; font-size: 12px; }
+  .quarto .drive i { height: 4px; border-radius: 2px; background: var(--line); overflow: hidden; display: block; }
+  .quarto .drive i b { display: block; height: 100%; border-radius: 2px; background: var(--tint); }
+  .quarto .tl { font-size: 12.5px; padding: 5px 0; border-bottom: 1px solid var(--line); display: flex; justify-content: space-between; gap: 12px; }
+  .quarto .tl:last-child { border: 0; } .quarto .tl span { color: var(--faint); white-space: nowrap; }
+  .quarto .foot { display: flex; gap: 18px; align-items: center; margin-top: 14px; }
 
   /* Painéis (Bancada) */
   #pop { display: none; width: 100%; justify-content: center; margin-bottom: 10px; }
   #pop.on { display: flex; }
+  /* O painel sai de trás da Dock e volta para trás dela: enquanto anda, o que passaria
+     por cima da barra fica cortado na borda dela. `translate` guarda o lugar (perto de
+     quem abriu) e `transform` só o movimento: juntos num só, ele vinha de lado. */
+  #pop.move { clip-path: inset(-90px -90px -10px -90px); }
+  html.top #pop.move { clip-path: inset(-8px -90px -90px -90px); }
+  html.vert #pop.move { clip-path: inset(-90px -90px -90px -8px); }
+  html.vert.right #pop.move { clip-path: inset(-90px -8px -90px -90px); }
+  #pop > .panel { transition: transform .34s cubic-bezier(.2,.85,.25,1); }
+  #pop.away > .panel { transform: translateY(calc(100% + 14px)); transition: transform .2s cubic-bezier(.5,0,.85,.5); }
+  html.top #pop.away > .panel { transform: translateY(calc(-100% - 14px)); }
+  html.vert #pop.away > .panel { transform: translateX(calc(-100% - 14px)); }
+  html.vert.right #pop.away > .panel { transform: translateX(calc(100% + 14px)); }
+  #pop.jump > .panel { transition: none; }
   .panel { position: relative; background: var(--raised); color: var(--ink); border-radius: 14px;
-    box-shadow: 0 18px 48px rgba(0,0,0,.34), 0 2px 8px rgba(0,0,0,.18), 0 0 0 1px var(--line); padding: 16px 18px; animation: popin .18s cubic-bezier(.2,.9,.3,1); max-height: 520px; overflow: auto; }
+    box-shadow: 0 18px 48px rgba(0,0,0,.34), 0 2px 8px rgba(0,0,0,.18), 0 0 0 1px var(--line); padding: 16px 18px; max-height: 520px; overflow: auto; }
   /* Rolagem fina e discreta, no lugar da cinza com setas do sistema. */
   ::-webkit-scrollbar { width: 10px; height: 10px; }
   ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent; }
@@ -538,6 +620,63 @@
   .bars .row2 { display: flex; justify-content: space-between; font-size: 12px; }
   .days { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-top: 12px; text-align: center; font-size: 12px; }
   .days svg { width: 30px; height: 30px; display: block; margin: 4px auto; }
+  .seg.col { flex-wrap: wrap; row-gap: 8px; }
+  /* Menu Iniciar, central e calendário */
+  .startm { width: 620px; max-height: none; padding: 18px 0 0; overflow: hidden; display: flex; flex-direction: column; height: min(560px, calc(100vh - 110px)); }
+  .ssearch { display: flex; align-items: center; gap: 10px; margin: 0 20px 4px; padding: 0 14px; height: 42px; border-radius: 12px; background: color-mix(in srgb, var(--ink) 7%, transparent); }
+  .ssearch svg { width: 18px; height: 18px; color: var(--faint); flex-shrink: 0; }
+  .panel .ssearch input { border: 0; padding: 0; height: 100%; font-size: 15px; }
+  .ssearch:focus-within { box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--tint) 70%, transparent); }
+  #sbody { flex: 1; overflow: auto; padding: 0 14px 12px 20px; }
+  .none { margin: 18px 0; }
+  .shead { display: flex; align-items: center; justify-content: space-between; }
+  .shead h2 small { font-weight: 400; color: var(--faint); }
+  .shead button { padding: 4px 8px; }
+  .sgrid { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
+  .sapp { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 12px 4px 10px; border-radius: 12px; cursor: pointer; }
+  .sapp:hover, .sapp.sel { background: var(--line); }
+  .sapp:active { transform: scale(.96); }
+  .sapp .ic, .sapp .ic > * { width: 36px; height: 36px; font-size: 16px; }
+  .sapp .nm { font-size: 12px; line-height: 15px; width: 100%; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .srecent { display: grid; grid-template-columns: 1fr 1fr; gap: 0 8px; }
+  .srecent > * { min-width: 0; }
+  .approw.doc .ic, .approw.doc .ic > * { width: 22px; height: 22px; font-size: 11px; }
+  .approw .ic.line svg { width: 20px; height: 20px; color: var(--faint); }
+  .letterh { padding: 10px 8px 4px; font-size: 12px; font-weight: 600; color: var(--tint); }
+  .sfoot { display: flex; align-items: center; gap: 4px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+  .startm .sfoot { margin: 0; padding: 10px 16px 10px 20px; }
+  .sfoot .grow { flex: 1; }
+  .sfoot button { padding: 7px 8px; border-radius: 8px; }
+  .sfoot button:hover { background: var(--line); color: var(--ink); }
+  .sfoot svg { width: 19px; height: 19px; display: block; }
+  .who { display: flex; align-items: center; gap: 10px; font-weight: 500; }
+  .who i { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-size: 12px; font-weight: 600; background: color-mix(in srgb, var(--tint) 24%, transparent); }
+  .ctx { position: absolute; z-index: 5; background: var(--raised); border-radius: 12px; box-shadow: 0 12px 32px rgba(0,0,0,.36), 0 0 0 1px var(--line); animation: popin .12s ease-out; }
+  .cvol { display: flex; align-items: center; gap: 10px; }
+  .cvol svg { width: 20px; height: 20px; display: block; }
+  .cvol b { width: 26px; text-align: right; font-weight: 500; }
+  .cmedia { display: flex; align-items: center; gap: 4px; margin-top: 12px; padding: 8px; border-radius: 12px; background: color-mix(in srgb, var(--ink) 6%, transparent); }
+  .cmedia i { width: 40px; height: 40px; border-radius: 8px; background: var(--line) var(--art) center / cover; flex-shrink: 0; }
+  .cmedia span { flex: 1; min-width: 0; padding: 0 6px; }
+  .cmedia b, .cmedia small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+  .cmedia small { color: var(--faint); }
+  .cmedia button { width: 30px; height: 30px; border-radius: 8px; }
+  .ctiles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 14px; }
+  .ctile { display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: 12px; cursor: pointer; font-size: 12px; background: color-mix(in srgb, var(--ink) 6%, transparent); }
+  .ctile:hover { background: color-mix(in srgb, var(--ink) 12%, transparent); }
+  .ctile svg { width: 20px; height: 20px; }
+  .ctray { display: flex; flex-wrap: wrap; gap: 4px; }
+  .ctray img { width: 34px; height: 34px; padding: 8px; border-radius: 8px; cursor: pointer; }
+  .ctray img:hover { background: var(--line); }
+  .cgrid { display: grid; grid-template-columns: repeat(7, 1fr); margin-top: 8px; text-align: center; }
+  .cgrid > * { height: 34px; display: grid; place-items: center; position: relative; font-style: normal; }
+  .cgrid i { color: var(--faint); font-size: 11px; }
+  .cgrid .today { color: #fff; font-weight: 600; z-index: 0; }
+  .cgrid .today::before { content: ""; position: absolute; z-index: -1; width: 30px; height: 30px; border-radius: 50%; background: var(--tint); }
+  .cgrid .ev::after { content: ""; position: absolute; bottom: 3px; width: 4px; height: 4px; border-radius: 50%; background: currentColor; opacity: .7; }
+  .cev { display: flex; gap: 10px; padding: 4px 0; }
+  .cev .num { color: var(--tint); font-size: 12px; flex-shrink: 0; }
+  .cev span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .list { max-height: 260px; overflow: auto; margin-top: 6px; }
   .rowpick { padding: 7px 8px; border-radius: 8px; cursor: pointer; display: flex; justify-content: space-between; align-items: center; }
   .rowpick:hover, .rowpick.sel { background: var(--line); }
@@ -590,6 +729,8 @@
   </div>
   <canvas id="snow"></canvas>
   <div id="tip"></div>
+  <div id="said" role="status"></div>
+<script src="faisca.js"></script>
 <script>
 "use strict";
 // O WebView2 roda o script do documento mais de uma vez nesta janela (document
@@ -646,6 +787,9 @@ const look = () => S.state.look;
 /// O tema do ambiente atual, se ele tiver um; senão o da Dock.
 const side = () => ({ esquerda: "left", direita: "right" })[look().position] || "";
 const onTop = () => look().position === "topo";
+/// Onde a Faísca vive: "passeia", "dock" (só na casinha) ou "desligada".
+const noMascot = () => S.state.mascot === "desligada";
+function setMascot(v) { S.state.mascot = v; ipc("mascot:" + v); render(); }
 const theme = () => (S.state.envs[S.state.active] || {}).theme || lookSeason() || look().theme;
 /// Com "Tema da época" ligado: Natal de 1º de dezembro a 6 de janeiro, Halloween de 24 de outubro a 1º de novembro.
 /// Quem escolheu um tema de época fica com o seu.
@@ -691,14 +835,16 @@ function ring(parts, label, sub) {
 }
 const level = p => p >= 90 ? "#ff453a" : p >= 70 ? "#ff9f0a" : null;
 
-const faiscaSvg = mood => {
-  const mouths = { feliz: "M40 86 Q48 95 56 86", cansada: "M42 90 L54 90", carente: "M41 91 Q48 86 55 91", entediada: "M42 90 L54 89" };
-  return `<svg viewBox="0 0 96 104"><path d="M48 14 C66 38 86 56 86 74 C86 92 69 102 48 102 C27 102 10 92 10 74 C10 56 30 38 48 14 Z" fill="var(--tint)"/>
-    <path d="M48 14 C58 28 68 38 74 48 C62 40 52 36 40 38 C42 30 45 22 48 14 Z" fill="#fff" opacity=".28"/>
-    <ellipse class="eye" cx="37" cy="70" rx="5" ry="8" fill="#1a1a1a"/><ellipse class="eye" cx="59" cy="70" rx="5" ry="8" fill="#1a1a1a"/>
-    <circle cx="39" cy="66.5" r="1.8" fill="#fff"/><circle cx="61" cy="66.5" r="1.8" fill="#fff"/>
-    <path d="${mouths[mood] || "M41 86 Q48 92 55 86"}" stroke="#1a1a1a" stroke-width="3" fill="none" stroke-linecap="round"/></svg>`;
-};
+/// Dormindo: pela mente dela ou, longe de casa, até a soneca acabar.
+const napping = () => !!(S.mind && S.mind.sleeping) || Date.now() < (S.napUntil || 0);
+/// A Faísca como está agora, para a casinha: roupa, jeito e, dormindo (ou com
+/// ela na mão em cima da Dock), a caminha aberta.
+function herSvg() {
+  const m = S.mind || {}, her = S.her || {};
+  return Faisca.svg({ mood: m.mood, outfit: m.outfit, eyes: her.eyes, antenna: her.antenna, decor: napping() || S.nest ? m.decor || BED : null });
+}
+/// A caminha de sempre, a mesma de core/src/mind/decor.rs.
+const BED = { bed: { shape: "cushion", color: "#8FA8C8" }, blanket: { shape: "dots", color: "#F2E9DC" }, extra: { shape: "pillow", color: "#F7D6E0" } };
 const folderSvg = n => `<svg viewBox="0 0 48 48"><path d="M5 12a3 3 0 0 1 3-3h10l4 4h18a3 3 0 0 1 3 3v22a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3z" fill="#3b8ef0"/>
   <path d="M5 18a3 3 0 0 1 3-3h32a3 3 0 0 1 3 3v20a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3z" fill="#5aa7ff"/>
   <path d="M24 21v11m-5-4.5 5 5 5-5" stroke="#fff" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
@@ -1146,10 +1292,10 @@ function setSize(n) {
 /// Troca só o que mudou na barra: cada item tem uma chave e o seu HTML. Refazer
 /// tudo a cada janela aberta piscava os ícones e perdia o que estava sob o mouse.
 const tpl = document.createElement("template");
-const MOVING = ["bounce", "pulse", "shake", "blinking", "in"];
-function paintRow(list) {
+const MOVING = ["bounce", "pulse", "shake", "blinking", "in", "making", "bliss", "nudge"];
+function paintRow(list, turn) {
   const row = $("row"), old = row._map, map = new Map(), v = !!side();
-  const mid = v ? $("dock").offsetHeight / 2 : $("dock").offsetWidth / 2;
+  const mid = midpoint();
   const was = new Map();
   if (old && !still()) for (const [k, n] of old) was.set(k, (v ? n.el.offsetTop : n.el.offsetLeft) - mid);
   for (let { key, html } of list) {
@@ -1165,30 +1311,98 @@ function paintRow(list) {
         if (n.inner !== inner) n.el.innerHTML = inner;
       } else {
         n = { el: fresh };
-        if (old && !still()) { fresh.classList.add("in"); fresh.addEventListener("animationend", () => fresh.classList.remove("in"), { once: true }); }
+        if (old && !still() && !turn) { fresh.classList.add("in"); fresh.addEventListener("animationend", () => fresh.classList.remove("in"), { once: true }); }
       }
       n.html = html; n.inner = inner; n.el._n = n;
       if (n.el.classList.contains("it")) wireItem(n.el);
     }
     map.set(key, n);
   }
-  if (old) for (const [k, n] of old) if (map.get(k) !== n) n.el.remove();
+  // Trocando de ambiente, quem sai ganha uma cópia que desliza para fora.
+  const gone = [];
+  if (old) for (const [k, n] of old) if (map.get(k) !== n) {
+    if (turn && !still() && /^[ao]:/.test(k)) { const g = n.el.cloneNode(true); g._at = was.get(k); g.className = n.el.className.replace(/\b(in|bounce|pulse|shake)\b/g, ""); g.style.transform = ""; gone.push(g); }
+    n.el.remove();
+  }
   let i = 0;
   for (const n of map.values()) { if (row.children[i] !== n.el) row.insertBefore(n.el, row.children[i] || null); i++; }
   row._map = map;
-  return { was, mid };
+  return { was, mid, gone, turn };
+}
+/// O meio da barra, contando o quanto ela está deslocada pela âncora do mouse.
+const midpoint = () => (side() ? $("dock").offsetHeight : $("dock").offsetWidth) / 2 - (S.hold || 0);
+/// Com o mouse na barra, o que está embaixo dele não sai do lugar: quando ela
+/// cresce ou encolhe (trocar de ambiente, abrir um app), a barra inteira se
+/// desloca em vez de o ícone fugir e outro aparecer sob o clique. Ao sair o
+/// mouse, ela volta para o centro.
+function anchorKey() {
+  const map = $("row")._map;
+  if (!S.hot || !map) return null;
+  let alt = null;
+  for (const [k, n] of map) { if (n.el === S.hover) return k; if (k === "envs") alt = k; }
+  return alt;
+}
+function setHold(px) {
+  const d = $("dock"), v = !!side();
+  // Sem sair da janela (nem, por tabela, da tela).
+  const room = Math.max(0, ((v ? innerHeight - d.offsetHeight : innerWidth - d.offsetWidth) / 2) - 8);
+  S.hold = clamp(Math.round(px / 2) * 2, -room, room) || 0;
+  d.style.left = v || !S.hold ? "" : S.hold + "px";
+  d.style.top = !v || !S.hold ? "" : S.hold + "px";
+}
+function letGo() {
+  if (!S.hold) return;
+  const from = S.hold, v = !!side();
+  setHold(0);
+  placeRow();
+  if (still()) return syncHit();
+  busy(340);
+  $("dock").animate([{ translate: v ? `0 ${from}px` : from + "px 0" }, { translate: "0 0" }], { duration: 320, easing: "cubic-bezier(.3,.9,.3,1)" });
+}
+/// Durante um movimento a janela não pode ser recortada rente à barra nova.
+function busy(ms) {
+  S.busy = performance.now() + ms;
+  syncHit();
+  clearTimeout(S.busyT);
+  S.busyT = setTimeout(syncHit, ms + 20);
+}
+/// Logo depois de uma troca, um clique num app é quase sempre sem querer: o
+/// ícone acabou de chegar ali. Vale até assentar, ou até o mouse se mexer.
+function guarded() {
+  const g = S.guard;
+  return !!g && performance.now() < (S.moved ? g : g + 450);
 }
 /// Entrou ou saiu algo: os vizinhos deslizam até o lugar novo, e a barra junto.
-function slideRow({ was, mid }) {
+/// Na troca de ambiente os apps novos entram pelo lado do ambiente escolhido.
+function slideRow({ was, mid, gone, turn }) {
   if (!was.size || S.drag != null) return;
-  const v = !!side(), now = v ? $("dock").offsetHeight / 2 : $("dock").offsetWidth / 2, T = { duration: 260, easing: "cubic-bezier(.2,.85,.3,1)" };
+  const v = !!side(), now = midpoint(), dock = $("dock");
+  const T = { duration: turn ? 320 : 260, easing: "cubic-bezier(.2,.85,.3,1)" };
+  const go = d => v ? `0 ${d}px` : `${d}px 0`;
+  let i = 0;
   for (const [k, n] of $("row")._map) {
-    if (!was.has(k)) continue;
+    if (!was.has(k)) {
+      if (turn && /^[ao]:/.test(k)) n.el.animate([{ translate: go(turn * 38), opacity: 0 }, { translate: "0 0", opacity: 1 }], { ...T, delay: 50 + 22 * i++, fill: "backwards" });
+      continue;
+    }
     const d = was.get(k) - ((v ? n.el.offsetTop : n.el.offsetLeft) - now);
-    if (Math.abs(d) >= 1) n.el.animate([{ translate: v ? `0 ${d}px` : `${d}px 0` }, { translate: "0 0" }], T);
+    if (Math.abs(d) >= 1) n.el.animate([{ translate: go(d) }, { translate: "0 0" }], T);
   }
-  const d = now - mid;
-  if (Math.abs(d) >= 1) for (const id of ["bg", "lift", "fx"]) $(id).animate([v ? { top: d + "px", bottom: d + "px" } : { left: d + "px", right: d + "px" }, {}], T);
+  for (const g of gone) {
+    Object.assign(g.style, { position: "absolute", pointerEvents: "none", margin: 0, [v ? "left" : "top"]: "var(--pad)", [v ? "top" : "left"]: g._at + now + "px" });
+    g.removeAttribute("data-kind");
+    g.setAttribute("aria-hidden", "true");
+    dock.appendChild(g);
+    g.animate([{ translate: "0 0", opacity: 1 }, { translate: go(-turn * 30), opacity: 0 }], { duration: 170, easing: "ease-in", fill: "forwards" }).onfinish = () => g.remove();
+  }
+  const half = (v ? dock.offsetHeight : dock.offsetWidth) / 2;
+  // As duas pontas do fundo, de onde estavam até onde ficam.
+  const hold = S.hold || 0, half0 = S.half ?? half, hold0 = S.held || 0;
+  const left = half - hold - (half0 - hold0), right = half + hold - (half0 + hold0);
+  if (Math.abs(left) >= 1 || Math.abs(right) >= 1) {
+    for (const id of ["bg", "lift", "fx"]) $(id).animate([v ? { top: left + "px", bottom: right + "px" } : { left: left + "px", right: right + "px" }, {}], T);
+    busy(T.duration + 20);
+  }
 }
 /// O miolo de um item mudou por fora do render: o próximo refaz esse item.
 const stale = el => { if (el && el._n) el._n.html = el._n.inner = ""; };
@@ -1224,6 +1438,8 @@ function render() {
     const r = run[a.path.toLowerCase()];
     return { key: "a:" + a.path, html: `<div class="it app${r ? " run" : ""}${r === 2 ? " front" : ""}" data-kind="app" data-i="${i}" data-path="${esc(a.path)}" data-tip="${esc(a.name)}" draggable="true"><div class="face">${appFace(a)}</div><div class="ind"></div></div>` };
   });
+  // Como pedido em Ajustes › Windows: fixado só aparece se estiver aberto.
+  if (lk.pinned === "abertos") for (let i = apps.length - 1; i >= 0; i--) if (!run[s.apps[i].path.toLowerCase()]) apps.splice(i, 1);
   const open = (S.live.open || []).map(a => ({ key: "o:" + a.path, html: `<div class="it app run${a.front ? " front" : ""}" data-kind="open" data-path="${esc(a.path)}" data-tip="${esc(a.name)}"><div class="face">${appFace(a)}</div><div class="ind"></div></div>` }));
   const wtile = (id, w) => `<div class="it w ${w.cls}" data-kind="w" data-w="${id}" data-tip="${esc(w.tip)}"><div class="face"${w.style ? ` style="${w.style}"` : ""}>${w.html}</div>${w.badge ? `<div class="badge">${w.badge > 99 ? "99+" : w.badge}</div>` : ""}</div>`;
   const startW = allWidgets().includes("iniciar") && widget("iniciar");
@@ -1239,13 +1455,20 @@ function render() {
     return { key: "p:" + key, html: wtile(ids[i], w).replace('class="it w ', `data-stack="${esc(key)}" class="it w stacked `).replace(/<\/div>$/, `<div class="dots">${ids.map((_, j) => `<i class="${j === i ? "on" : ""}"></i>`).join("")}</div></div>`) };
   }).filter(Boolean);
   const m = S.mind;
-  const home = `<div class="it home${S.away ? " out" : ""}${m && m.sleeping ? " sleeping" : ""}${S.aliveUntil > Date.now() ? " alive" : ""}" data-kind="home" data-tip="${esc(m && m.thought ? m.thought.text : "Faísca")}"><div class="face">${faiscaSvg(m && m.mood)}<span class="zz">z</span></div>${m && m.initiative ? `<div class="badge">1</div>` : ""}</div>`;
+  const home = noMascot() ? "" : `<div class="it home${S.away ? " out" : ""}${napping() ? " sleeping" : ""}${S.nest ? " nest" : ""}${S.aliveUntil > Date.now() ? " alive" : ""}" data-kind="home" data-tip="${esc(S.ask ? S.ask.text : m && m.thought ? m.thought.text : "Faísca")}"><div class="face">${herSvg()}<span class="zz">z<small>z</small></span></div>${S.ask || S.waiting ? `<div class="badge">!</div>` : ""}</div>`;
   const sep = k => ({ key: "s:" + k, html: `<div class="sep"></div>` });
+  const turn = S.env != null && S.env !== s.active ? Math.sign(s.active - S.env) : 0;
+  S.env = s.active;
+  if (turn) { S.guard = performance.now() + 450; S.moved = false; }
+  const v = !!side(), pin = anchorKey(), at = k => { const n = $("row")._map.get(k); return n && n.el.offsetParent ? (v ? n.el.offsetTop : n.el.offsetLeft) - midpoint() : null; };
+  const from = pin ? at(pin) : null;
+  S.half = (v ? $("dock").offsetHeight : $("dock").offsetWidth) / 2; S.held = S.hold || 0;
   const moved = paintRow([...start, ...(envs ? [{ key: "envs", html: envs }] : []), ...apps,
     { key: "add", html: `<div class="it add${s.apps.length ? " quiet" : ""}" data-kind="add" data-tip="Adicionar app"><div class="face">+</div></div>` },
-    ...(open.length ? [sep("open"), ...open] : []), ...(ws.length ? [sep("ws"), ...ws] : []), sep("home"), { key: "home", html: home }]);
+    ...(open.length ? [sep("open"), ...open] : []), ...(ws.length ? [sep("ws"), ...ws] : []), ...(home ? [sep("home"), { key: "home", html: home }] : [])], turn);
   evenEnvs();
   fit();
+  if (from != null) { const to = at(pin) ?? at("envs"); if (to != null && (at(pin) != null || pin === "envs")) setHold((S.hold || 0) + from - to); }
   effects();
   renderPet();
   if (S.hover && !S.hover.isConnected) { S.hover = null; $("tip").classList.remove("on"); }
@@ -1267,6 +1490,7 @@ function evenEnvs() {
   if (!side()) el.style.width = Math.ceil(el.offsetWidth / 2 + .5) * 2 + "px";
 }
 function wireItem(el) {
+  if (el.dataset.kind === "home") wireHome(el);
   el.onclick = e => click(el, e);
   el.oncontextmenu = e => {
     e.preventDefault();
@@ -1345,25 +1569,44 @@ function paintWall() {
   if (S.wallKey === key) { bg.classList.add("wall"); return; }
   S.wallKey = key;
   const x = sd === "left" ? 6 : sd === "right" ? W - w - 6 : (W - w) / 2, y = sd ? (H - h) / 2 : onTop() ? 6 : H - h - 6;
-  // Como o Windows preenche a tela: a foto cobre tudo, centrada.
-  const k = Math.max(W / img.naturalWidth, H / img.naturalHeight), ox = (W - img.naturalWidth * k) / 2, oy = (H - img.naturalHeight * k) / 2;
   const q = 160 / Math.max(w, h), c = document.createElement("canvas");
   c.width = Math.max(8, Math.round(w * q)); c.height = Math.max(8, Math.round(h * q));
   const g = c.getContext("2d", { willReadFrequently: true });
   g.imageSmoothingQuality = "high";
   g.filter = "blur(7px) saturate(1.7)";
   g.setTransform(q, 0, 0, q, -x * q, -y * q);
-  g.drawImage(img, ox, oy, img.naturalWidth * k, img.naturalHeight * k);
+  // O mesmo encaixe que o Windows usa (Configurações › Personalização › Tela de fundo).
+  const i = S.wallInfo, [bx, by, bw, bh] = i.fit === 5 ? i.span : [0, 0, W, H];
+  let [iw, ih] = [i.w, i.h];
+  if (i.fit === 2) [iw, ih] = [bw, bh];
+  else if (i.fit > 2) { const k = Math[i.fit === 3 ? "min" : "max"](bw / iw, bh / ih); iw *= k; ih *= k; }
+  const ox = bx + (bw - iw) / 2, oy = by + (bh - ih) / 2;
+  if (i.fit === 1) { for (let ty = Math.floor(y / i.h) * i.h; ty < y + h; ty += i.h) for (let tx = Math.floor(x / i.w) * i.w; tx < x + w; tx += i.w) g.drawImage(img, tx, ty, i.w, i.h); }
+  else g.drawImage(img, ox, oy, iw, ih);
   // Rente à borda da tela o desfoque puxaria transparência: por baixo vai a
-  // mesma foto, maior a partir do meio da barra.
+  // mesma foto, maior a partir do meio da barra, e a cor da área de trabalho.
   g.globalCompositeOperation = "destination-over";
   const cx = x + w / 2, cy = y + h / 2;
-  g.drawImage(img, cx - (cx - ox) * 6, cy - (cy - oy) * 6, img.naturalWidth * k * 6, img.naturalHeight * k * 6);
+  if (i.fit === 2 || i.fit > 3) g.drawImage(img, cx - (cx - ox) * 6, cy - (cy - oy) * 6, iw * 6, ih * 6);
+  g.filter = "none";
+  g.fillStyle = i.color;
+  g.fillRect(x - w, y - h, w * 3, h * 3);
   // Foto clara pede véu mais forte (no tema claro, é a escura que pede).
   const px = g.getImageData(0, 0, c.width, c.height).data;
   let sum = 0;
   for (let i = 0; i < px.length; i += 4) sum += px[i] * .299 + px[i + 1] * .587 + px[i + 2] * .114;
   const lum = sum / (px.length / 4) / 255, dark = theme() === "grafite" || matchMedia("(prefers-color-scheme: dark)").matches;
+  // Foto nova: a barra antiga se desfaz por cima da nova.
+  if (S.wallFresh && bg.classList.contains("wall") && !still()) {
+    const ghost = bg.cloneNode(false);
+    ghost.removeAttribute("id");
+    ghost.className = "bg-old";
+    const now = getComputedStyle(bg);
+    Object.assign(ghost.style, { background: now.background, borderRadius: now.borderRadius, left: now.left, right: now.right, top: now.top, bottom: now.bottom });
+    bg.after(ghost);
+    ghost.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 700, easing: "ease-in-out", fill: "forwards" }).onfinish = () => ghost.remove();
+  }
+  S.wallFresh = false;
   bg.style.setProperty("--veil", (.5 + .26 * (dark ? lum : 1 - lum)).toFixed(2));
   bg.style.setProperty("--wall", `url(${c.toDataURL("image/png")})`);
   bg.classList.add("wall");
@@ -1387,12 +1630,12 @@ function magnify(x) {
   S.mx = wave.x = x;
   if (!S.pop && S.drag == null && MAX() > 1) roll();
 }
-function rest() { S.mx = null; roll(); }
+function rest() { S.mx = null; S.calm = false; roll(); }
 function swell(now) {
   wave.raf = 0;
   const dt = clamp(now - wave.last, 1, 40);
   wave.last = now;
-  const on = S.mx != null && !S.pop && S.drag == null;
+  const on = S.mx != null && !S.pop && S.drag == null && !S.calm;
   const max = MAX(), reach = REACH(), eff = look().effect, x = wave.x;
   const young = Math.max(0, 1 - (now - wave.born) / 260);
   const ease = still() ? 1 : 1 - Math.exp(-dt / (!on || eff === "crescer" ? 62 : 12 + 58 * young));
@@ -1423,20 +1666,79 @@ function swell(now) {
   for (const id of ["bg", "lift", "fx"]) { const st = $(id).style; st.setProperty("--l", l); st.setProperty("--r", r); }
   if (theme() === "faisca") { const st = $("bg").style; st.setProperty("--mx", (x / Math.max(1, S.row.len) * 100).toFixed(1) + "%"); st.setProperty("--glow", on ? "1" : "0"); }
   if (S.hover) placeTip();
+  S.saidHit = true; placeSaid(); S.saidHit = false;
   if (moving) wave.raf = requestAnimationFrame(swell);
   else if (!on) syncHit();
 }
 function showTip(el) {
   const t = $("tip");
-  if (!el || !el.dataset.tip || S.pop || S.drag != null || S.peeking === el) { S.tip = null; t.classList.remove("on"); return; }
+  if (!el || !el.dataset.tip || S.pulling || S.pop || S.drag != null || S.peeking === el) { S.tip = null; t.classList.remove("on"); return; }
   if (t.textContent !== el.dataset.tip || !S.tip) {
     t.textContent = el.dataset.tip;
     S.tip = { w: t.offsetWidth, h: t.offsetHeight };
   }
   placeTip();
   t.classList.add("on");
+  placeSaid();
 }
 /// Em pixel inteiro: a dica é texto, e texto em meio pixel borra.
+/// Um recado por cima da barra, por sete segundos ou até um clique.
+function sayHere(text, acts) {
+  const b = $("said");
+  b.textContent = text;
+  if (acts) {
+    const row = document.createElement("div");
+    row.className = "sa";
+    for (const [label, fn, solid] of acts) {
+      const x = document.createElement("button");
+      x.textContent = label;
+      if (solid) x.className = "solid";
+      x.onclick = fn;
+      row.appendChild(x);
+    }
+    b.appendChild(row);
+  }
+  // No lugar antes de aparecer: aberto, ele desliza para onde a casinha for.
+  b.classList.remove("on");
+  placeSaid(true);
+  void b.offsetWidth;
+  b.classList.add("on");
+  syncHit();
+  const off = () => { b.classList.remove("on"); setTimeout(syncHit, 200); };
+  clearTimeout(S.saidT);
+  S.saidT = setTimeout(off, acts ? 25000 : 7000);
+  b.onclick = () => { clearTimeout(S.saidT); off(); };
+}
+/// O recado sai da casinha dela, que é quem está falando, e a acompanha quando os
+/// ícones crescem e a empurram.
+function placeSaid(first) {
+  const b = $("said");
+  if (!first && !b.classList.contains("on")) return;
+  // Onde a barra fica parada: subindo ou escondida, ela está deslocada da borda.
+  const m = new DOMMatrix(getComputedStyle($("dock")).transform);
+  const parked = r => r && DOMRect.fromRect({ x: r.x - m.e, y: r.y - m.f, width: r.width, height: r.height });
+  const d = parked($("dock").getBoundingClientRect()), sd = side();
+  const home = document.querySelector(".home"), hr = home && parked(home.getBoundingClientRect());
+  const w = b.offsetWidth, h = b.offsetHeight, cx = hr ? hr.left + hr.width / 2 : d.left + d.width / 2;
+  const x = sd === "left" ? d.right + 12 : sd === "right" ? d.left - w - 12 : clamp(cx - w / 2, 4, innerWidth - w - 4);
+  // Acima de tudo o que cresceu com o mouse e da dica: senão a dica cobre o recado.
+  const tp = $("tip").classList.contains("on") ? $("tip").getBoundingClientRect() : null;
+  const tip = tp && tp.right > x && tp.left < x + w ? tp : null;
+  // Só os que ficam embaixo do recado.
+  const grown = S.mx != null && !sd ? (S.rest || []).map(r => parked(r.el.getBoundingClientRect())).filter(r => r.right > x && r.left < x + w) : [];
+  const y = sd ? clamp(d.top + (d.height - h) / 2, 4, innerHeight - h - 4)
+    : onTop() ? Math.max(d.bottom, hr ? hr.bottom : 0, ...grown.map(r => r.bottom), tip ? tip.bottom : 0) + 12
+    : Math.max(4, Math.min(d.top, hr ? hr.top : d.top, ...grown.map(r => r.top), tip ? tip.top : Infinity) - h - 12);
+  const t = `translate(${Math.round(x)}px, ${Math.round(y)}px)`;
+  if (b.style.transform === t) return;
+  b.style.transform = t;
+  // Onde ele vai parar (o desenho ainda desliza até lá): é isso que recebe o clique.
+  S.saidBox = [x - 9, y - 9, w + 18, h + 18].map(n => Math.round(n)).join(",");
+  b.classList.toggle("tail", !sd);
+  b.classList.toggle("down", onTop());
+  b.style.setProperty("--tail", Math.round(clamp(cx - x, 18, w - 18)) + "px");
+  if (S.saidHit) syncHit();
+}
 function placeTip() {
   const el = S.hover, tip = S.tip;
   if (!el || !tip) return;
@@ -1452,7 +1754,7 @@ function placeTip() {
 /// (que cai pela janela toda) fica o tamanho justo.
 const cuts = () => WIN;
 const roomy = () => cuts() && !side() && fam(theme()) !== "natal";
-const POP_MAX = 540;
+const POP_MAX = 580;
 
 /// Manda ao app o tamanho exato do que aparece: a janela vira só isso, com
 /// folga para os ícones ampliados e as dicas.
@@ -1463,20 +1765,21 @@ function measure() {
   const head = Math.max(Math.ceil(size * (MAX() - 1) + 46), pc ? Math.ceil(42 * (pc.size || 1) * 25 / 34 + 30) : 0);
   const room = $("room");
   const spread = spreadOf(size);
-  const dock = $("dock"), pop = $("pop");
+  // Voltando para a Dock, o painel ainda ocupa o lugar dele.
+  const dock = $("dock"), pop = $("pop"), open = S.pop || S.popOut;
   if (side()) {
     // De lado, a dica vai ao lado do ícone: a folga é para ela.
     room.style.height = "";
-    room.style.width = (S.pop ? 0 : Math.ceil(size * (MAX() - 1) + size * .5 + 150)) + "px";
-    const h = Math.ceil(Math.max(dock.offsetHeight + 2 * spread, S.pop ? pop.firstElementChild.offsetHeight + 24 : 0, 220));
+    room.style.width = (open ? 0 : Math.ceil(size * (MAX() - 1) + size * .5 + 150)) + "px";
+    const h = Math.ceil(Math.max(dock.offsetHeight + 2 * spread, open ? pop.firstElementChild.offsetHeight + 24 : 0, 220));
     const key = Math.ceil($("stage").offsetWidth) + "," + h;
     if (key !== S.lastSize) { S.lastSize = key; ipc("size:" + key); }
     return;
   }
   room.style.width = "";
-  room.style.height = (S.pop ? 6 : head) + "px";
+  room.style.height = (open ? 6 : head) + "px";
   S.head = head; S.spread = spread;
-  let w = Math.ceil(Math.max(dock.offsetWidth + 2 * spread, S.pop ? pop.firstElementChild.offsetWidth + 24 : 0, 220));
+  let w = Math.ceil(Math.max(dock.offsetWidth + 2 * spread, open ? pop.firstElementChild.offsetWidth + 24 : 0, 220));
   let h = Math.ceil($("stage").offsetHeight);
   if (roomy()) {
     // Em degraus: um app a mais na barra também não mexe na janela.
@@ -1504,22 +1807,67 @@ function syncHit() {
   // O mascote anda por transformação: esse vale onde está desenhado.
   const seen = (el, pad) => { const b = el.getBoundingClientRect(); return [b.left - pad, b.top - pad, b.width + 2 * pad, b.height + 2 * pad].map(n => Math.round(n)).join(","); };
   const dock = $("dock");
-  const full = S.pop || S.drag != null || (S.hot && !roomy());
+  const moving = performance.now() < (S.busy || 0);
+  // Subindo ou descendo: a coluna toda por onde a barra passa. Com um painel junto (a
+  // tecla Windows, com a Dock escondida), a janela inteira: a coluna cortaria o painel.
+  if (S.sliding && !S.pop && !S.popOut) {
+    const hit = "hit:" + slideArea();
+    if (hit !== S.lastHit) { S.lastHit = hit; ipc(hit); }
+    return;
+  }
+  const full = S.pop || S.popOut || S.drag != null || ((S.hot || moving) && !roomy());
   const parts = full ? [] : [box(dock, 2)];
-  if (S.hot && !full) {
+  if ((S.hot || moving) && !full) {
     // Com o mouse em cima: a barra crescida, os ícones ampliados, a dica e a sombra.
     const hh = dock.offsetHeight + S.head + 24;
-    parts[0] = [Math.max(0, dock.offsetLeft - S.spread), onTop() ? 0 : Math.max(0, innerHeight - hh), Math.min(innerWidth, dock.offsetWidth + 2 * S.spread), hh].join(",");
+    const wide = moving ? Math.max(0, (S.half || 0) - dock.offsetWidth / 2) + Math.abs(S.held || 0) : 0;
+    parts[0] = [Math.max(0, dock.offsetLeft - S.spread - wide), onTop() ? 0 : Math.max(0, innerHeight - hh), Math.min(innerWidth, dock.offsetWidth + 2 * (S.spread + wide)), hh].join(",");
   }
-  const pet = $("pet");
+  const pet = $("pet"), said = $("said");
   if (!full && pet) parts.push(seen(pet, 2));
+  // Com folga para a ponta, que sai do balão.
+  if (!full && said.classList.contains("on") && S.saidBox) parts.push(S.saidBox);
   const hit = "hit:" + parts.join(";");
   if (hit !== S.lastHit) { S.lastHit = hit; ipc(hit); }
-  const home = document.querySelector(".home");
-  if (home && S.mx == null) {
+  // Sem mascote não há casinha: o app ainda quer saber onde está a barra.
+  const home = document.querySelector(".home") || (noMascot() ? dock : null);
+  if (home && S.mx == null && !S.hold) {
     const geo = `geo:${box(dock, 0)};${box(home, 0)};0,0,${innerWidth},${innerHeight}`;
     if (geo !== S.lastGeo) { S.lastGeo = geo; ipc(geo); }
   }
+}
+
+/// Por onde a barra passa ao subir ou descer: ela, mais o caminho até a borda.
+function slideArea() {
+  const d = $("dock"), x = d.offsetLeft, y = d.offsetTop, w = d.offsetWidth, h = d.offsetHeight, p = 30;
+  const [x0, y0, x1, y1] = side() === "left" ? [0, y - p, x + w + p, y + h + p] : side() === "right" ? [x - p, y - p, innerWidth, y + h + p]
+    : onTop() ? [x - p, 0, x + w + p, y + h + p] : [x - p, y - p, x + w + p, innerHeight];
+  return [x0, y0, x1 - x0, y1 - y0].map(n => Math.round(n)).join(",");
+}
+/// A Dock sobe da borda ou desce até sumir (a janela some logo depois).
+function slide(on) {
+  const d = $("dock");
+  clearTimeout(S.slideT);
+  if (!on && S.popOut) popGone();
+  S.sliding = true;
+  // Estava parada no lugar e vai aparecer: começa do lado de fora, sem se mostrar antes.
+  if (on && !d.classList.contains("gone")) { d.classList.add("jump", "gone"); void d.offsetWidth; }
+  if (!on) { S.rising = null; rest(); S.hover = null; $("tip").classList.remove("on"); hush(); }
+  const go = () => {
+    d.classList.toggle("jump", still());
+    void d.offsetWidth;
+    d.classList.toggle("gone", !on);
+    if (on) S.slideT = setTimeout(() => { S.sliding = false; d.classList.remove("jump"); syncHit(); }, still() ? 0 : 540);
+  };
+  syncHit();
+  if (!on || still()) return go();
+  // A janela acabou de aparecer e leva um instante para pintar: sem esperar, metade da
+  // subida passava antes do primeiro quadro.
+  const then = [];
+  const start = () => { if (S.rising !== then) return; S.rising = null; go(); then.forEach(f => f()); };
+  S.rising = then;
+  requestAnimationFrame(() => requestAnimationFrame(start));
+  S.slideT = setTimeout(start, 160);
 }
 
 /// A janela acabou de aparecer: o recorte volta depois de ela pintar (ver show_win no app).
@@ -1538,9 +1886,12 @@ function launchFx(el) {
 
 function click(el, e) {
   const k = el.dataset.kind;
+  // O clique que sobra de tirar a Faísca da casinha não é um clique nela.
+  if (k === "home" && performance.now() - (S.pulledAt || -1e9) < 400) return;
   const ti = e.target.closest("[data-tray]");
   if (ti) { $("tip").classList.remove("on"); return ipc(`trayclick:${ti.dataset.tray},l`); }
   if (e.target.closest("[data-tray-more]")) return ipc("tray");
+  if (k !== "home" && guarded()) return;
   const mk = e.target.closest("[data-k]");
   if (mk) {
     ipc("key:" + mk.dataset.k);
@@ -1552,11 +1903,171 @@ function click(el, e) {
     const running = el.classList.contains("run");
     clearTimeout(S.peekT);
     S.peeking = null;
-    if (!running) launchFx(el);
+    if (!running) {
+      launchFx(el);
+      // App abrindo e o mouse ainda ali: ela corre para ver de perto.
+      clearTimeout(S.visitT);
+      S.visitT = setTimeout(() => { if (S.hover === el) visit(el); }, 700);
+    }
     ipc((e.shiftKey ? "new:" : "open:") + el.dataset.path);
   } else if (k === "add") openPicker();
-  else if (k === "home") ipc("faisca");
+  else if (k === "home") homeClick();
   else if (k === "w") widgetClick(el.dataset.w, el);
+}
+
+// MARK: A casinha da Faísca
+
+/// Conta à mente dela (só quando ela mora neste computador).
+function mindEvent(kind) { if (C.mode === "casa") post("/v1/mind/events", [{ kind }]).catch(() => {}); }
+const post = (path, json) => fetch(path, { method: "POST", headers: { Authorization: "Bearer " + C.token, "Content-Type": "application/json" }, body: JSON.stringify(json || {}) });
+
+/// Clique: acorda, responde o que ela perguntou ou abre a conversa.
+function homeClick() {
+  if (napping()) wakeHer();
+  mindEvent("pet_click");
+  if (S.ask) return showAsk();
+  ipc("faisca");
+}
+function wakeHer() {
+  S.napUntil = 0;
+  S.settle = performance.now() + 1200;
+  if (S.mind) S.mind.sleeping = false;
+  render();
+  wakeHome();
+}
+/// Vai para a caminha: ela aparece com um "pop", se ajeita e só então deita.
+function nap(secs) {
+  S.napUntil = C.mode === "casa" ? 0 : Date.now() + secs * 1000;
+  if (C.mode === "casa") S.mind = { ...(S.mind || {}), sleeping: true };
+  S.away = S.nest = false;
+  S.settle = performance.now() + 2600;
+  render();
+  const h = document.querySelector(".home");
+  if (h && !still()) { h.classList.add("making"); setTimeout(() => { for (const x of document.querySelectorAll(".making")) x.classList.remove("making"); }, 2300); }
+  loadMind();
+}
+/// Tirar a Faísca da casinha com o mouse. O botão foi apertado aqui, e a janela
+/// dela não pode pegar o arraste no meio: o app leva a janela até o mouse, e
+/// esta página só conta que ele andou ou soltou.
+function wireHome(el) {
+  let from = null;
+  el.onpointerdown = e => { if (e.button === 0 && !S.away) { from = { x: e.screenX, y: e.screenY }; el.setPointerCapture(e.pointerId); } };
+  el.onpointermove = e => {
+    if (S.pulling) return ipc("pulling");
+    if (!from || Math.hypot(e.screenX - from.x, e.screenY - from.y) < 5) return;
+    from = null;
+    S.pulling = true;
+    S.hover = S.tip = null;
+    S.napUntil = 0;
+    S.settle = performance.now() + 1200;
+    if (S.mind) S.mind.sleeping = false;
+    closePop();
+    $("tip").classList.remove("on");
+    ipc("pull");
+  };
+  el.onpointerup = el.onpointercancel = () => {
+    from = null;
+    if (S.pulling) { S.pulling = false; S.pulledAt = performance.now(); ipc("pulled"); rest(); }
+  };
+  Faisca.petting(el, () => {
+    if (S.away || napping()) return;
+    el.classList.add("bliss");
+    setTimeout(() => el.classList.remove("bliss"), 1400);
+    wakeHome();
+    mindEvent("pet_petted");
+  });
+}
+/// O que ela quer perguntar, quando está presa na Dock: o balão sai da casinha e,
+/// se ninguém responder, fica o "!" nela até clicarem.
+function showAsk() {
+  const q = S.ask;
+  if (!q) return;
+  sayHere(q.text, q.actions.map((a, i) => [a.label, e => { e.stopPropagation(); S.ask = null; hush(); render(); ipc("answer:" + i); }, a.solid]));
+}
+function hush() { clearTimeout(S.saidT); $("said").classList.remove("on"); setTimeout(syncHit, 200); }
+/// Ela vai até um ícone da Dock ver de perto (e cutucar).
+function visit(el) {
+  if (!el || S.state.mascot !== "passeia" || side() || onTop() || S.pop || napping()) return;
+  const b = el.getBoundingClientRect();
+  S.visit = el;
+  ipc("visit:" + Math.round(b.left + b.width / 2));
+}
+async function suggest() {
+  try {
+    const r = await post("/v1/mind/suggest");
+    if (r.status === 204) sayHere("Não tenho nada para sugerir agora. Quanto mais eu te conheço, mais ideias aparecem.");
+  } catch (_) { sayHere("Não consegui pensar em nada agora."); }
+}
+async function loadHer() {
+  if (C.mode !== "casa") return;
+  try {
+    S.her = await core("/v1/settings");
+    document.documentElement.style.setProperty("--tint", S.her.body_color);
+    document.documentElement.style.setProperty("--spark", S.her.spark_color);
+    render();
+  } catch (_) {}
+}
+
+// MARK: O quarto da Faísca (guarda-roupa, caminhas, jeito e mente)
+
+const openRoom = tab => { const go = () => showPop(roomPanel(tab), document.querySelector(".home")); go(); loadMind().then(() => { if (S.pop && document.querySelector(".quarto")) go(); }); };
+const DRIVES = { alegria: "Alegria", curiosidade: "Curiosidade", tedio: "Tédio", cansaco: "Cansaço", carencia: "Carência", foco: "Foco", iniciativa: "Iniciativa" };
+const ago = at => { const m = Math.max(0, Math.round(Date.now() / 60000 - at / 60)); return m < 1 ? "agora" : m < 60 ? `há ${m} min` : m < 1440 ? `há ${Math.round(m / 60)} h` : `há ${Math.round(m / 1440)} d`; };
+function roomPanel(tab = "roupas") {
+  const m = S.mind || {}, her = S.her || {}, name = her.name || "Faísca";
+  const tabs = [["roupas", "Roupas"], ["caminhas", "Caminhas"], ["jeito", "Jeito"], ["mente", "Mente"]];
+  const again = t => { if (S.pop && document.querySelector(".quarto")) showPop(roomPanel(t), document.querySelector(".home")); };
+  const look = { eyes: her.eyes, antenna: her.antenna };
+  // Escolher veste na hora; quem confirma é a mente dela.
+  const pick = (path, id, key, value) => on(async () => { S.mind = { ...m, [key]: value }; render(); again(tab); await post(path, { id }).catch(() => {}); loadMind(); });
+  const wish = (path, hint, done) => {
+    const send = async () => {
+      const v = $("wish").value.trim();
+      if (!v) return $("wish").focus({ preventScroll: true });
+      closePop();
+      const r = await post(path, { suggestion: v }).catch(() => null);
+      sayHere(r && r.ok ? done : "Não consegui pedir agora. Tente daqui a pouco.");
+    };
+    return `<div class="ask"><input type="text" id="wish" maxlength="120" placeholder="${hint}" data-ev="keydown" data-h="${on(e => { if (e.key === "Enter") send(); })}"><button class="solid" data-h="${on(send)}">Criar</button></div>
+      <p class="muted">Quem desenha é o Claude, com a sua assinatura: gasta alguns tokens e leva um minuto.</p>`;
+  };
+  let body = "";
+  if (tab === "roupas") {
+    const cur = m.outfit && m.outfit.id;
+    const card = (o, label) => `<div class="rc${(o ? o.id : null) === (cur || null) ? " on" : ""}" data-h="${pick("/v1/mind/outfit", o && o.id, "outfit", o)}">${Faisca.svg({ ...look, mood: "feliz", outfit: o })}${esc(label)}</div>`;
+    const mine = m.outfits || [];
+    body = `${mine.length ? `<h3>Criadas para você</h3><div class="rgrid">${mine.slice().reverse().map(o => card(o, o.name)).join("")}</div>` : ""}
+      <h3>Guarda-roupa</h3><div class="rgrid">${card(null, "Sem roupa")}${(m.ready_outfits || []).map(o => card(o, o.name)).join("")}</div>
+      <h3>Pedir uma roupa nova</h3>${wish("/v1/mind/outfit/create", "Um tema: astronauta, chef, pirata…", "Já volto com a roupa nova!")}`;
+  } else if (tab === "caminhas") {
+    const cur = (m.decor && m.decor.id) || "padrao";
+    const card = (o, label) => `<div class="rc${(o.id || "padrao") === cur ? " on" : ""}" data-h="${pick("/v1/mind/decor/use", o.id === "padrao" ? null : o.id, "decor", o)}">${Faisca.svg({ ...look, outfit: null, decor: o })}${esc(label)}</div>`;
+    const mine = m.decors || [];
+    body = `${mine.length ? `<h3>Criadas para você</h3><div class="rgrid beds">${mine.slice().reverse().map(o => card(o, o.name)).join("")}</div>` : ""}
+      <h3>Prontas</h3><div class="rgrid beds">${card({ id: "padrao", ...BED }, "Almofada")}${(m.ready_decors || []).map(o => card(o, o.name)).join("")}</div>
+      <h3>Pedir uma caminha nova</h3>${wish("/v1/mind/decor", "Um tema: praia, pirata, espaço…", "Vou arrumar a casinha. Te aviso quando ficar pronta.")}
+      <div class="foot"><button class="link" data-h="${on(() => { closePop(); if (napping() && !S.away) { wakeHer(); mindEvent("pet_click"); } else ipc("bed"); })}">${napping() && !S.away ? "Acordar" : "Colocar para dormir agora"}</button></div>`;
+  } else if (tab === "jeito") {
+    const save = patch => { S.her = { ...S.her, ...patch }; document.documentElement.style.setProperty("--tint", S.her.body_color); document.documentElement.style.setProperty("--spark", S.her.spark_color); render(); clearTimeout(S.herT); S.herT = setTimeout(async () => { await post("/v1/settings", S.her).catch(() => {}); ipc("relook"); }, 350); };
+    const seg = (key, opts) => `<div class="seg">${opts.map(([v, n]) => `<button class="${her[key] === v ? "on" : ""}" data-h="${on(() => { save({ [key]: v }); again(tab); })}">${n}</button>`).join("")}</div>`;
+    const color = (key, list) => `<div class="swatches">${list.map(c => `<i class="swatch${(her[key] || "").toLowerCase() === c ? " on" : ""}" style="background:${c}" data-h="${on(() => { save({ [key]: c }); again(tab); })}"></i>`).join("")}<input type="color" value="${esc(her[key] || "#ff9e29")}" title="Outra cor" data-ev="change" data-h="${on(e => { save({ [key]: e.target.value }); again(tab); })}"></div>`;
+    body = !S.her ? `<p class="muted">Ainda não consegui ler o jeito dela.</p>` : `<div class="top">${Faisca.svg({ ...look, mood: "feliz", outfit: m.outfit })}<div style="flex:1"><input type="text" maxlength="24" value="${esc(name)}" aria-label="Nome" data-ev="change" data-h="${on(e => { if (e.target.value.trim()) save({ name: e.target.value.trim() }); })}"><p class="muted">O nome e a cor valem na conversa também.</p></div></div>
+      <div class="setrow"><span>Cor</span>${color("body_color", ["#ff9e29", "#ff6b6b", "#ff8ac4", "#a78bfa", "#5ac8fa", "#34d399", "#ffd60a"])}</div>
+      <div class="setrow"><span>Faísca da antena</span>${color("spark_color", ["#ffd60a", "#ff453a", "#5ac8fa", "#34d399", "#ffffff"])}</div>
+      <div class="setrow"><span>Olhos</span>${seg("eyes", [["tall", "Altos"], ["round", "Redondos"], ["dots", "Pontinhos"]])}</div>
+      <div class="setrow"><span>Antena</span>${seg("antenna", [[true, "Com"], [false, "Sem"]])}</div>
+      <div class="setrow"><span>Tamanho</span>${seg("size", [[.8, "Pequena"], [1, "Normal"], [1.2, "Grande"], [1.4, "Enorme"]])}</div>
+      ${m.outfit ? `<p class="muted">A roupa "${esc(m.outfit.name)}" traz a cor dela. Sem roupa, vale a daqui.</p>` : ""}`;
+  } else {
+    const mem = m.memory || {}, apps = (mem.apps || []).slice(0, 5), facts = (mem.facts || []).slice(0, 5), th = (m.thoughts || []).slice(0, 5);
+    const hm = n => n >= 60 ? `${Math.floor(n / 60)} h ${Math.round(n % 60)} min` : `${Math.round(n)} min`;
+    body = `<h3>Como ela está</h3>${[["Energia", m.energy || 0], ...(m.drives || []).filter(x => x.name !== "cansaco").map(x => [DRIVES[x.name] || x.name, x.value])].map(([n, v]) => `<div class="drive"><span>${esc(n)}</span><i><b style="width:${(clamp(v, 0, 1) * 100).toFixed(0)}%"></b></i></div>`).join("")}
+      ${th.length ? `<h3>Pensamentos</h3>${th.map(t => `<div class="tl">${esc(t.text)}<span>${ago(t.at)}</span></div>`).join("")}` : ""}
+      <h3>O que ela sabe de você</h3>${apps.length || facts.length ? apps.map(a => `<div class="tl">${esc(a.name)}<span>${hm(a.minutes)}</span></div>`).join("") + facts.map(f => `<div class="tl">${esc(f.text)}<span>${ago(f.at)}</span></div>`).join("") : `<p class="muted">Ainda nada. Ela aprende quais apps você usa e quando, para sugerir coisas na hora certa.</p>`}
+      <p class="muted">Tudo fica neste computador: nomes de apps e horários, nunca o que você escreve ou vê neles.</p>
+      <div class="foot"><button class="solid" data-h="${on(() => { closePop(); suggest(); })}">Me sugere algo</button><button data-h="${on((e, b) => { if (b.dataset.sure) { closePop(); post("/v1/mind/forget").then(() => { loadMind(); sayHere("Esqueci tudo. Vamos começar de novo!"); }); } else { b.dataset.sure = 1; b.textContent = "Apagar o que ela aprendeu? (roupas e caminhas ficam)"; b.style.color = "#e5484d"; } })}">Esquecer tudo…</button></div>`;
+  }
+  return `<div class="panel quarto"><h2>${esc(name)}</h2><div class="tabs">${tabs.map(([id, n]) => `<button class="${id === tab ? "on" : ""}" data-h="${on(() => showPop(roomPanel(id), document.querySelector(".home")))}">${n}</button>`).join("")}</div>${body}</div>`;
 }
 
 function widgetClick(id, el) {
@@ -1568,14 +2079,14 @@ function widgetClick(id, el) {
     case "downloads": ipc("stack"); return showPop(`<div class="panel"><h2>Downloads</h2><p class="muted">Abrindo…</p></div>`, el);
     case "lixeira": return ipc("trash:open");
     case "sistema": return ipc("system");
-    case "relogio": case "analogico": case "data": return ipc("calendar");
+    case "relogio": case "analogico": case "data": return ownMenus() ? showPop(calendarPanel(), el) : ipc("calendar");
     case "bateria": return ipc("power");
-    case "iniciar": return ipc("key:start");
+    case "iniciar": return ownMenus() ? openStart(el) : ipc("key:start");
     case "agua": return drink();
     case "tarefas": return showPop(tasksPanel(), el);
     case "cor": return pickColor(el);
     case "github": if (!S.github) loadGithub(); return showPop(githubPanel(), el);
-    case "ajustes": return ipc("key:quick");
+    case "ajustes": if (!ownMenus()) return ipc("key:quick"); ipc("central"); return showPop(centralPanel(), el);
     case "lembretes": return showPop(remindersPanel(), el);
     case "conversor": return showPop(converterPanel(), el);
     case "agenda": if (look().ics && !S.agenda) loadAgenda(); return showPop(agendaPanel(), el);
@@ -1636,7 +2147,11 @@ function context(el) {
     if (el.dataset.stack) items.push(["Desfazer a pilha", () => setLook({ widgets: look().widgets.flatMap(w => Array.isArray(w) && w.join("+") === el.dataset.stack ? w : [w]) })]);
     items.push("-", ["Tirar da Dock", () => removeWidget(id)], ["Widgets…", () => showPop(settingsPanel("widgets"))]);
   } else if (k === "home") {
-    items = [["t", "Faísca"], ["Conversar", () => ipc("faisca"), "Ctrl+Alt+Espaço"], ["Ajustes da Dock…", () => showPop(settingsPanel())], "-", ["Sair da Oficina", () => ipc("quit")]];
+    const casa = C.mode === "casa", on = !S.away;
+    items = [["t", (S.her && S.her.name) || "Faísca"], ["Conversar", () => ipc("faisca"), "Ctrl+Alt+Espaço"],
+      ...(casa ? [["Quarto: roupas e caminhas…", () => openRoom()], ["Me sugere algo", suggest]] : []),
+      on && napping() ? ["Acordar", () => { wakeHer(); mindEvent("pet_click"); }] : ["Colocar para dormir", () => ipc("bed")], "-", ["Ajustes da Dock…", () => showPop(settingsPanel())],
+      S.state.mascot === "dock" ? ["Deixar passear pela tela", () => setMascot("passeia")] : ["Ficar só na Dock", () => setMascot("dock")], ["Desligar a mascote", () => setMascot("desligada")], "-", ["Sair da Oficina", () => ipc("quit")]];
   } else {
     items = barMenu();
   }
@@ -1645,15 +2160,20 @@ function context(el) {
 function barMenu() {
   return [["t", "Dock"], ["Adicionar app…", () => openPicker()], "-", ["Ajustes da Dock…", () => showPop(settingsPanel())], ["Widgets…", () => showPop(settingsPanel("widgets"))], ["Ambientes…", () => showPop(settingsPanel("ambientes"))], "-",
     ["Ocultar automaticamente", () => ipc("autohide")]].concat(pileOn() && pileAvg() >= .5 ? [["Limpar a neve", plowSnow]] : []).concat(pileOn() && men.length ? [["Trocar a roupa dos bonecos", dressMen], ["Desmanchar os bonecos de neve", meltMen]] : [])
-    .concat(["-", ["Conversar com a Faísca", () => ipc("faisca")], ["Sair da Oficina", () => ipc("quit")]]);
+    .concat(["-", ["Conversar com a Faísca", () => ipc("faisca")], ...(noMascot() ? [["Ligar a mascote", () => setMascot("passeia")]] : []), ["Sair da Oficina", () => ipc("quit")]]);
 }
 
 // MARK: Painéis
 
 function showPop(html, anchor) {
   const pop = $("pop");
+  // Trocar o que um painel aberto mostra não o faz entrar de novo.
+  const enter = !S.pop && !still();
   rest();
+  clearTimeout(S.popT);
+  S.popOut = false;
   pop.innerHTML = html;
+  pop.classList.remove("away", "move", "jump");
   pop.classList.add("on");
   if (!S.pop) ipc("pop:1");
   S.pop = true;
@@ -1665,21 +2185,51 @@ function showPop(html, anchor) {
     const d = $("dock");
     S.anchor = side() ? anchor.offsetTop + anchor.offsetHeight / 2 - d.offsetHeight / 2 : anchor.offsetLeft + anchor.offsetWidth / 2 - d.offsetWidth / 2;
   } else S.anchor = 0;
-  panel.style.transform = "";
   measure();
-  requestAnimationFrame(() => {
+  const place = () => {
     const v = !!side();
-    const room = v ? (pop.offsetHeight - panel.offsetHeight) / 2 : (pop.offsetWidth - panel.offsetWidth) / 2;
-    panel.style.transform = `${v ? "translateY" : "translateX"}(${clamp(S.anchor, -room, room).toFixed(0)}px)`;
-  });
+    const room = Math.max(0, v ? (pop.offsetHeight - panel.offsetHeight) / 2 : (pop.offsetWidth - panel.offsetWidth) / 2);
+    const at = clamp(S.anchor, -room, room).toFixed(0);
+    panel.style.translate = v ? `0 ${at}px` : `${at}px 0`;
+  };
+  place();
+  // A janela pode ter mudado de tamanho para ele caber.
+  requestAnimationFrame(place);
+  if (enter) {
+    pop.classList.add("move", "away", "jump");
+    void panel.offsetWidth;
+    pop.classList.remove("away", "jump");
+    rideDock();
+    S.popT = setTimeout(() => pop.classList.remove("move"), S.sliding ? 600 : 380);
+  }
   wirePanel(panel);
+}
+/// A Dock ainda está subindo (estava escondida): o painel sobe junto com ela, colado na
+/// borda da barra, enquanto sai de trás.
+function rideDock() {
+  const d = $("dock"), a = S.sliding && d.getAnimations().find(x => x.transitionProperty === "transform");
+  if (!a) return;
+  const from = String(a.effect.getKeyframes()[0].transform).replace("100%", (side() ? d.offsetWidth : d.offsetHeight) + "px");
+  const { duration, easing } = a.effect.getTiming();
+  $("pop").animate([{ transform: from }, { transform: "none" }], { duration, easing }).currentTime = a.currentTime;
 }
 function closePop() {
   if (!S.pop) return;
   S.pop = null;
   ipc("pop:0");
-  $("pop").classList.remove("on");
-  $("pop").innerHTML = "";
+  clearTimeout(S.popT);
+  if (still() || document.hidden) return popGone();
+  // Volta para trás da Dock; só depois a janela se ajusta e o clique passa de novo.
+  S.popOut = true;
+  $("pop").classList.add("move", "away");
+  S.popT = setTimeout(popGone, 210);
+}
+function popGone() {
+  const pop = $("pop");
+  clearTimeout(S.popT);
+  S.popOut = false;
+  pop.classList.remove("on", "move", "away", "jump");
+  pop.innerHTML = "";
   measure();
 }
 
@@ -1708,13 +2258,15 @@ function setLook(patch) {
 
 function settingsPanel(tab = "aparencia") {
   const lk = look();
-  const tabs = [["aparencia", "Aparência"], ["widgets", "Widgets"], ["ambientes", "Ambientes"]];
+  const tabs = [["aparencia", "Aparência"], ["widgets", "Widgets"], ["ambientes", "Ambientes"], ...(WIN ? [["windows", "Windows"]] : [])];
   const head = `<h2>Dock</h2><div class="tabs">${tabs.map(([id, n]) => `<button class="${id === tab ? "on" : ""}" data-h="${on(() => showPop(settingsPanel(id)))}">${n}</button>`).join("")}</div>`;
   let body = "";
   if (tab === "aparencia") {
     if (S.packs === undefined) { S.packs = null; ipc("packs"); }
     const seg = (key, opts, cur = lk[key]) => `<div class="seg">${opts.map(([v, n]) => `<button class="${cur === v ? "on" : ""}" data-h="${on(() => { setLook({ [key]: v }); showPop(settingsPanel(tab)); })}">${n}</button>`).join("")}</div>`;
-    body = `<h3>Tema</h3><div class="themes">${THEMES.map(([id, n]) => `<div class="th${lk.theme === id ? " on" : ""}" data-h="${on(() => { setLook({ theme: id }); showPop(settingsPanel(tab)); })}"><div class="mini"><div class="wall"></div><div class="mbar" data-theme="${id}" style="${miniBar(id)}"><i></i><i></i><i></i><i></i></div></div>${n}</div>`).join("")}</div>
+    body = `<h3>Faísca</h3>
+      <div class="setrow"><span>Mascote</span><div class="seg">${[["passeia", "Passeia pela tela"], ["dock", "Só na Dock"], ["desligada", "Desligada"]].map(([v, n]) => `<button class="${(S.state.mascot || "passeia") === v ? "on" : ""}" data-h="${on(() => { setMascot(v); showPop(settingsPanel(tab)); })}">${n}</button>`).join("")}</div></div>
+      <h3>Tema</h3><div class="themes">${THEMES.map(([id, n]) => `<div class="th${lk.theme === id ? " on" : ""}" data-h="${on(() => { setLook({ theme: id }); showPop(settingsPanel(tab)); })}"><div class="mini"><div class="wall"></div><div class="mbar" data-theme="${id}" style="${miniBar(id)}"><i></i><i></i><i></i><i></i></div></div>${n}</div>`).join("")}</div>
       <div class="setrow"><span>Tema da época</span>${seg("seasonal", [[false, "Não"], [true, "Sim"]], !!lk.seasonal)}</div>
       ${fam(theme()) === "natal" ? `<div class="setrow"><span>Neve</span>${seg("snow", [["leve", "Leve"], [undefined, "Normal"], ["nevasca", "Nevasca"]])}</div>` : ""}
       <h3>Barra</h3>
@@ -1754,6 +2306,17 @@ function settingsPanel(tab = "aparencia") {
       <h3>Na barra</h3><div class="wlist">${rows || "<p class='muted'>Nenhum.</p>"}</div>
       ${free.length ? `<h3>Adicionar</h3><div class="chips">${free.map(([id, n, wide]) => `<div class="chip" data-h="${on(() => { setLook({ widgets: [...W, id] }); showPop(settingsPanel(tab)); })}"><span class="box"></span>${n}${wide ? `<small>${wide}</small>` : ""}</div>`).join("")}</div>` : ""}
       <h3>Clima</h3><div class="setrow"><span>Cidade</span><span>${lk.city ? esc(lk.city.name) : "<span class='muted'>nenhuma</span>"} · <button data-h="${on(() => showPop(cityPanel()))}">Trocar</button></span></div>`;
+  } else if (tab === "windows") {
+    const w = S.prefs || {}, lkv = k => lk[k] || null;
+    const seg = (key, opts, cur = lkv(key)) => `<div class="seg col">${opts.map(([v, n]) => `<button class="${cur === v ? "on" : ""}" data-h="${on(() => { setLook({ [key]: v }); showPop(settingsPanel(tab)); })}">${n}</button>`).join("")}</div>`;
+    const now = { todos: "todos", principal: "só no principal" }[w.screens] || "todos";
+    const where = { todas: "em todas", principal: "na principal e onde a janela está", onde: "só onde a janela está" }[w.windows_on] || "em todas";
+    body = `<p class="muted winset" style="margin:12px 0 4px">A Dock segue a barra de tarefas do Windows e acompanha na hora o que você muda lá. Aqui dá para escolher diferente.</p>
+      <div class="setrow"><span>Monitores</span>${seg("screens", [[null, `Como no Windows (${now})`], ["todos", "Todos"], ["principal", "Só o principal"]])}</div>
+      <div class="setrow"><span>Apps abertos</span>${seg("windows_on", [[null, `Como no Windows (${where})`], ["todas", "Em todas as Docks"], ["principal", "Na principal e onde a janela está"], ["onde", "Só onde a janela está"]])}</div>
+      <div class="setrow"><span>Apps fixados</span>${seg("pinned", [[null, "Sempre na Dock"], ["abertos", "Só quando estão abertos"]])}</div>
+      <div class="setrow"><span>Tecla Windows, relógio e som</span>${seg("menus", [[null, "Menus da Faísca"], ["windows", "Menus do Windows"]])}</div>
+      <div style="margin-top:12px"><button data-h="${on(() => { ipc("winset:ms-settings:taskbar"); closePop(); })}">Abrir os ajustes da barra de tarefas</button></div>`;
   } else {
     body = `<p class="muted" style="margin:12px 0 4px">Cada ambiente tem seus apps. Troque com Ctrl+Alt+1 a 9 ou rolando sobre os nomes.</p>${S.state.envs.map((e, i) => {
       const c = e.color || ENV_COLORS[i % ENV_COLORS.length];
@@ -1810,7 +2373,7 @@ function cityPanel() {
       } catch (_) { $("cities").innerHTML = `<p class="muted">Sem internet agora.</p>`; }
     }, 250);
   });
-  setTimeout(() => $("city") && $("city").focus(), 30);
+  setTimeout(() => $("city") && $("city").focus({ preventScroll: true }), 30);
   return `<div class="panel" style="width:360px"><h2>Cidade do clima</h2><p class="muted" style="margin:2px 0 8px">Sem pedir sua localização: só a cidade que você escolher.</p><input type="text" id="city" placeholder="Digite a cidade" data-ev="input" data-h="${id}"><div class="list" id="cities"></div></div>`;
 }
 function weatherPanel() {
@@ -1914,19 +2477,22 @@ function openPicker() {
     to.classList.add("sel");
     to.scrollIntoView({ block: "nearest" });
   });
-  setTimeout(() => $("search") && $("search").focus(), 30);
+  setTimeout(() => $("search") && $("search").focus({ preventScroll: true }), 30);
 }
 /// Os ícones chegam só para as linhas à vista, um pedido por leva.
 let iconEye = null, iconT = 0;
 const iconWant = new Set();
 function askIcons(root) {
   if (iconEye) iconEye.disconnect();
+  let first = true;
   iconEye = new IntersectionObserver(list => {
     for (const x of list) if (x.isIntersecting) { iconEye.unobserve(x.target); if (!S.icons[x.target.dataset.path]) iconWant.add(x.target.dataset.path); }
     clearTimeout(iconT);
-    iconT = setTimeout(() => { if (iconWant.size) { ipc("icons:" + JSON.stringify([...iconWant])); iconWant.clear(); } }, 60);
-  }, { root });
-  for (const r of root.querySelectorAll(".approw")) iconEye.observe(r);
+    // A primeira leva vai já; rolando, junta um pouquinho antes de pedir.
+    const send = () => { if (iconWant.size) { ipc("icons:" + JSON.stringify([...iconWant])); iconWant.clear(); } };
+    if (first) { first = false; send(); } else iconT = setTimeout(send, 30);
+  }, { root, rootMargin: "320px 0px" });
+  for (const r of root.querySelectorAll("[data-ico]")) iconEye.observe(r);
 }
 function filterPicker(q) {
   q = (q || "").trim().toLowerCase();
@@ -1934,9 +2500,223 @@ function filterPicker(q) {
   const first = a => a.name.toLowerCase().startsWith(q);
   // Quem começa com o que foi digitado vem antes de quem só contém.
   const list = S.installed.filter(a => a.name.toLowerCase().includes(q) && !have.has(a.path)).sort((a, b) => first(b) - first(a)).slice(0, 80);
-  $("plist").innerHTML = list.map((a, i) => `<div class="rowpick approw${i ? "" : " sel"}" data-path="${esc(a.path)}" data-h="${on(() => { ipc("add:" + JSON.stringify(a)); closePop(); })}"><span class="ic">${S.icons[a.path] ? `<img src="${S.icons[a.path]}" alt="">` : letterFace(a.name)}</span><span>${esc(a.name)}</span></div>`).join("") || `<p class="muted">Nada com esse nome.</p>`;
+  $("plist").innerHTML = list.map((a, i) => `<div class="rowpick approw${i ? "" : " sel"}" data-ico data-path="${esc(a.path)}" data-h="${on(() => { ipc("add:" + JSON.stringify(a)); closePop(); })}"><span class="ic">${S.icons[a.path] ? `<img src="${S.icons[a.path]}" alt="">` : letterFace(a.name)}</span><span>${esc(a.name)}</span></div>`).join("") || `<p class="muted">Nada com esse nome.</p>`;
   wirePanel($("plist"));
   askIcons($("plist"));
+}
+
+// MARK: Menu Iniciar, central e calendário
+
+/// Os menus da Faísca no lugar dos do Windows (Ajustes › Windows).
+const ownMenus = () => WIN && look().menus !== "windows";
+const svg = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+const ICO = {
+  search: svg('<circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/>'),
+  gear: svg('<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>'),
+  folder: svg('<path d="M3.5 7.5a2 2 0 0 1 2-2h3.6l2 2.2h7.4a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/>'),
+  power: svg('<path d="M12 3.5v8M7 6.6a7.5 7.5 0 1 0 10 0"/>'),
+  web: svg('<circle cx="12" cy="12" r="8.2"/><path d="M3.8 12h16.4M12 3.8c4.5 4.6 4.5 11.8 0 16.4M12 3.8c-4.5 4.6-4.5 11.8 0 16.4"/>'),
+  wifi: svg('<path d="M4 10a11.5 11.5 0 0 1 16 0M7 13.4a7.2 7.2 0 0 1 10 0"/><circle cx="12" cy="17" r="1.2" fill="currentColor"/>'),
+  blue: svg('<path d="M7 8l10 8-5 4V4l5 4-10 8"/>'),
+  moon: svg('<path d="M19.5 14.2A8 8 0 0 1 9.8 4.5a8 8 0 1 0 9.7 9.7z"/>'),
+  screen: svg('<rect x="3.5" y="5" width="17" height="11" rx="1.8"/><path d="M9 20h6"/>'),
+  shot: svg('<path d="M4 8V5.5A1.5 1.5 0 0 1 5.5 4H8M16 4h2.5A1.500 1.500 0 0 1 20 5.5V8M20 16v2.500a1.500 1.500 0 0 1-1.500 1.500H16M8 20H5.5A1.500 1.500 0 0 1 4 18.500V16"/>'),
+  bell: svg('<path d="M6.500 16.500V11a5.5 5.5 0 0 1 11 0v5.5l1.500 1.500H5zM10.500 20.500h3"/>'),
+  vol: svg('<path d="M4 9.800h3l4-3.600v11.600l-4-3.600H4z" fill="currentColor"/><path d="M14.800 9a4 4 0 0 1 0 6M17.300 6.600a7.400 7.400 0 0 1 0 10.800"/>'),
+  mute: svg('<path d="M4 9.800h3l4-3.600v11.600l-4-3.600H4z" fill="currentColor"/><path d="M15 9.500l5 5M20 9.500l-5 5"/>'),
+};
+/// Páginas das Configurações do Windows que a busca do Iniciar encontra.
+const WINSET = [["Wi-Fi e rede", "network-status", "internet rede wifi"], ["Bluetooth e dispositivos", "bluetooth", "fone mouse teclado parear"], ["Tela", "display", "monitor resolução escala brilho"],
+  ["Luz noturna", "nightlight", "tela azul"], ["Som", "sound", "volume áudio microfone alto-falante"], ["Notificações", "notifications", "avisos não perturbe"], ["Energia", "powersleep", "suspender desligar tela bateria"],
+  ["Armazenamento", "storagesense", "disco espaço limpar"], ["Plano de fundo", "personalization-background", "papel de parede foto"], ["Cores", "colors", "tema escuro claro"], ["Barra de tarefas", "taskbar", "monitores"],
+  ["Aplicativos instalados", "appsfeatures", "desinstalar programas remover"], ["Aplicativos padrão", "defaultapps", "navegador abrir com"], ["Aplicativos de inicialização", "startupapps", "iniciar com o windows"], ["Suas informações", "yourinfo", "conta usuário"],
+  ["Data e hora", "dateandtime", "relógio fuso"], ["Idioma e teclado", "regionlanguage", "língua layout"], ["Windows Update", "windowsupdate", "atualizar atualização"], ["Impressoras", "printers", "imprimir scanner"], ["Mouse", "mousetouchpad", "cursor ponteiro"],
+  ["Privacidade", "privacy", "câmera microfone permissões"], ["Acessibilidade", "easeofaccess", "lupa narrador contraste"], ["Sobre este computador", "about", "nome processador memória versão"]];
+/// Sugestões de fábrica para os fixados: só entra o que estiver instalado.
+const COMMON = ["Microsoft Edge", "Google Chrome", "Firefox", "Explorador de Arquivos", "File Explorer", "Configurações", "Settings", "Calculadora", "Calculator", "Bloco de Notas", "Notepad", "Terminal", "Word", "Excel", "Outlook", "Outlook (classic)", "Visual Studio Code", "Spotify", "WhatsApp", "Discord", "Steam", "Fotos", "Photos", "Microsoft Store", "Ferramenta de Captura", "Snipping Tool", "Paint"];
+const plain = t => String(t).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+
+function startPins() {
+  const all = (S.start && S.start.apps) || [];
+  const mine = look().startpins;
+  if (Array.isArray(mine)) return mine.filter(a => a && a.path);
+  return COMMON.map(n => all.find(a => a.name === n)).filter(Boolean).slice(0, 18);
+}
+function openStart(el) {
+  if (S.pop && $("pop").querySelector(".startm")) return closePop();
+  S.startAll = false;
+  // Mostra já o que sabe da última vez e atualiza quando a lista nova chegar.
+  ipc("start");
+  showPop(`<div class="panel startm"><label class="ssearch">${ICO.search}<input type="text" id="sq" autocomplete="off" spellcheck="false" placeholder="Pesquisar apps, configurações e arquivos"></label>
+    <div id="sbody"></div>
+    <div class="sfoot"><span class="who"></span><span class="grow"></span>
+      <button data-do="files" title="Explorador de Arquivos">${ICO.folder}</button><button data-do="settings" title="Configurações do Windows">${ICO.gear}</button><button data-do="power" title="Ligar e desligar">${ICO.power}</button></div></div>`, el);
+  const p = $("pop").querySelector(".startm");
+  $("sq").addEventListener("input", paintStart);
+  $("sq").addEventListener("keydown", startKeys);
+  p.addEventListener("click", startClick);
+  p.addEventListener("contextmenu", e => {
+    e.preventDefault();
+    const it = e.target.closest("[data-app]");
+    if (it) startContext(it, e);
+  });
+  paintStart();
+  // Já, para não perder a primeira letra de quem digita logo depois da tecla Windows.
+  // Sem rolar: o menu ainda está atrás da Dock, e a página rolava para mostrar a busca.
+  const focus = () => $("sq") && $("sq").focus({ preventScroll: true });
+  focus();
+  setTimeout(focus, 30);
+}
+const startTile = (a, cls) => `<div class="${cls}" data-go data-app data-ico data-path="${esc(a.path)}" data-name="${esc(a.name)}" title="${esc(a.name)}"><span class="ic">${S.icons[a.path] ? `<img src="${S.icons[a.path]}" alt="">` : letterFace(a.name)}</span><span class="nm">${esc(a.name)}</span></div>`;
+function paintStart() {
+  const body = $("sbody"), st = S.start;
+  if (!body) return;
+  const q = plain($("sq").value.trim());
+  const who = $("pop").querySelector(".who");
+  who.innerHTML = st && st.user ? `<i>${esc(st.user[0].toUpperCase())}</i>${esc(st.user)}` : "";
+  if (!st) { body.innerHTML = `<p class="muted none">Procurando seus apps…</p>`; return; }
+  let html = "";
+  if (q) {
+    // Começo do nome vale mais que começo de palavra, que vale mais que o meio.
+    const rank = (name, extra = "") => { const n = plain(name); return n.startsWith(q) ? 3 : n.split(/[\s\-_.]+/).some(w => w.startsWith(q)) ? 2 : n.includes(q) ? 1 : extra && plain(extra).split(" ").some(w => w.startsWith(q)) ? .5 : 0; };
+    const pick = (list, f, n) => list.map(a => [f(a), a]).filter(x => x[0] > 0).sort((a, b) => b[0] - a[0]).slice(0, n).map(x => x[1]);
+    const apps = pick(st.apps, a => rank(a.name), 7), sets = q.length > 1 ? pick(WINSET, x => rank(x[0], x[2]), 4) : [], files = q.length > 1 ? pick(st.recent, f => rank(f.name), 4) : [];
+    const typed = $("sq").value.trim();
+    html = (apps.length ? `<h3>Apps</h3>${apps.map(a => startTile(a, "rowpick approw")).join("")}` : "")
+      + (sets.length ? `<h3>Configurações do Windows</h3>${sets.map(x => `<div class="rowpick approw" data-go data-set="${x[1]}"><span class="ic line">${ICO.gear}</span><span class="nm">${x[0]}</span></div>`).join("")}` : "")
+      + (files.length ? `<h3>Arquivos recentes</h3>${files.map(f => startTile(f, "rowpick approw doc")).join("")}` : "")
+      + `<h3>Na internet</h3><div class="rowpick approw" data-go data-web="${esc(typed)}"><span class="ic line">${ICO.web}</span><span class="nm">Pesquisar “${esc(typed)}”</span></div>`;
+  } else if (S.startAll) {
+    let last = "";
+    html = `<div class="shead"><h3>Todos os apps</h3><button data-do="home">‹ Voltar</button></div>` + st.apps.map(a => {
+      const c = plain(a.name)[0] || "#", l = /[a-z]/.test(c) ? c.toUpperCase() : "#";
+      const h = l !== last ? `<div class="letterh">${l}</div>` : "";
+      last = l;
+      return h + startTile(a, "rowpick approw");
+    }).join("");
+  } else {
+    const pins = startPins();
+    html = `<div class="shead"><h3>Fixados</h3><button data-do="all">Todos os apps ›</button></div>
+      ${pins.length ? `<div class="sgrid">${pins.map(a => startTile(a, "sapp")).join("")}</div>` : `<p class="muted none">Clique com o botão direito num app e escolha “Fixar no Iniciar”.</p>`}
+      ${st.recent.length ? `<h3>Recentes</h3><div class="srecent">${st.recent.map(f => startTile(f, "rowpick approw doc")).join("")}</div>` : ""}`;
+  }
+  body.innerHTML = html;
+  body.scrollTop = 0;
+  if (q) body.querySelector("[data-go]")?.classList.add("sel");
+  askIcons(body);
+}
+function startKeys(e) {
+  if (e.key === "Escape" && $("sq").value) { e.stopPropagation(); $("sq").value = ""; return paintStart(); }
+  const list = [...$("sbody").querySelectorAll("[data-go]")], i = list.findIndex(x => x.classList.contains("sel"));
+  if (e.key === "Enter") { e.preventDefault(); const it = list[Math.max(0, i)]; if (it && (i >= 0 || $("sq").value.trim())) startGo(it); return; }
+  // Na grade, para baixo anda uma fileira.
+  const grid = list[Math.max(0, i)]?.classList.contains("sapp"), across = !$("sq").value;
+  const step = e.key === "ArrowDown" ? (grid && i >= 0 ? 6 : 1) : e.key === "ArrowUp" ? (grid ? -6 : -1) : across && e.key === "ArrowRight" ? 1 : across && e.key === "ArrowLeft" ? -1 : 0;
+  if (!step || !list.length) return;
+  e.preventDefault();
+  if (i >= 0) list[i].classList.remove("sel");
+  const to = list[i < 0 ? 0 : clamp(i + step, 0, list.length - 1)];
+  to.classList.add("sel");
+  to.scrollIntoView({ block: "nearest" });
+}
+function startGo(it) {
+  const { path, set, web } = it.dataset;
+  if (set) ipc("winset:ms-settings:" + set);
+  else if (web) ipc("url:https://www.google.com/search?q=" + encodeURIComponent(web));
+  else if (it.classList.contains("doc")) ipc("file:" + path);
+  else ipc("open:" + path);
+  closePop();
+}
+function startClick(e) {
+  const ctx = e.target.closest(".ctx");
+  if (!ctx) dropCtx();
+  const act = e.target.closest("[data-do]"), it = e.target.closest("[data-go]");
+  if (act) {
+    const d = act.dataset.do;
+    if (d === "all" || d === "home") { S.startAll = d === "all"; paintStart(); $("sq").focus({ preventScroll: true }); }
+    if (d === "files") { ipc("file:explorer.exe"); closePop(); }
+    if (d === "settings") { ipc("winset:ms-settings:"); closePop(); }
+    if (d === "power" && !ctx) powerMenu(act);
+  } else if (it && !ctx) startGo(it);
+}
+/// Um menu por cima do painel, sem fechá-lo.
+function dropCtx() { const c = $("pop").querySelector(".ctx"); if (c) c.remove(); }
+function putCtx(items, x, y, up) {
+  dropCtx();
+  const panel = $("pop").querySelector(".panel"), c = document.createElement("div");
+  c.className = "ctx menu";
+  c.innerHTML = items.map(i => i === "-" ? "<hr>" : `<button class="mi"><span>${esc(i[0])}</span></button>`).join("");
+  panel.appendChild(c);
+  const acts = items.filter(i => i !== "-");
+  c.querySelectorAll(".mi").forEach((b, n) => { b.onclick = e => { e.stopPropagation(); dropCtx(); acts[n][1](); }; });
+  c.style.left = clamp(x, 8, panel.clientWidth - c.offsetWidth - 8) + "px";
+  c.style.top = clamp(up ? y - c.offsetHeight : y, 8, panel.clientHeight - c.offsetHeight - 8) + "px";
+}
+function powerMenu(btn) {
+  const go = what => () => { closePop(); ipc("power:" + what); };
+  const r = btn.getBoundingClientRect(), p = btn.closest(".panel").getBoundingClientRect();
+  putCtx([["Bloquear", go("lock")], ["Suspender", go("sleep")], ["Sair da conta", go("logoff")], "-", ["Reiniciar", go("restart")], ["Desligar", go("shutdown")]], r.right - p.left, r.top - p.top - 6, true);
+}
+function startContext(it, e) {
+  const a = { name: it.dataset.name, path: it.dataset.path }, store = a.path.startsWith("shell:"), file = it.classList.contains("doc");
+  const p = it.closest(".panel").getBoundingClientRect();
+  const pins = startPins(), pinned = pins.some(x => x.path === a.path);
+  const docked = S.state.apps.some(x => x.path === a.path);
+  const done = f => () => { f(); if (S.pop) paintStart(); };
+  putCtx([["Abrir", () => startGo(it)],
+    ...(store || file ? [] : [["Abrir como administrador", () => { ipc("admin:" + a.path); closePop(); }]]),
+    ...(store ? [] : [["Mostrar na pasta", () => { ipc("reveal:" + a.path); closePop(); }]]),
+    ...(file ? [] : ["-", [pinned ? "Desafixar do Iniciar" : "Fixar no Iniciar", done(() => setLook({ startpins: pinned ? pins.filter(x => x.path !== a.path) : [...pins, a].slice(0, 36) }))],
+      docked ? ["Tirar da Dock", () => ipc("remove:" + a.path)] : ["Colocar na Dock", () => ipc("add:" + JSON.stringify(a))]])], e.clientX - p.left, e.clientY - p.top);
+}
+
+/// Wi-Fi, som e bandeja num lugar só.
+function centralPanel() {
+  const c = S.central || {}, m = S.media, b = S.live.battery, t = S.tray || [];
+  const uri = u => on(() => { ipc("winset:" + u); closePop(); }), key = k => on(() => { closePop(); ipc("key:" + k); });
+  const tile = (ico, name, h) => `<div class="ctile" data-h="${h}">${ICO[ico]}<span>${name}</span></div>`;
+  const known = c.volume != null;
+  return `<div class="panel central" style="width:340px">
+    ${known ? `<div class="cvol"><button title="${c.mute ? "Ligar o som" : "Silenciar"}" data-h="${on(() => { c.mute = !c.mute; ipc("mute:" + (c.mute ? 1 : 0)); refreshCentral(); })}">${ICO[c.mute ? "mute" : "vol"]}</button>
+      <input type="range" min="0" max="100" value="${c.volume}" aria-label="Volume" data-ev="input" data-h="${on(e => { c.volume = +e.target.value; $("cvoln").textContent = c.volume; if (c.mute) { c.mute = false; ipc("mute:0"); } ipc("volume:" + c.volume); })}"><b class="num" id="cvoln">${c.volume}</b></div>` : ""}
+    ${m ? `<div class="cmedia"${m.art ? ` style="--art:url('${m.art}')"` : ""}><i></i><span><b>${esc(m.title)}</b><small>${esc(m.artist)}</small></span>
+      ${[["prev", "‹‹", "Anterior"], ["play", m.playing ? "❚❚" : "►", "Tocar ou pausar"], ["next", "››", "Próxima"]].map(([k, g, n]) => `<button title="${n}" data-h="${on(() => { ipc("key:" + k); if (k === "play") { m.playing = !m.playing; refreshCentral(); } })}">${g}</button>`).join("")}</div>` : ""}
+    <div class="ctiles">${tile("wifi", "Wi-Fi", uri("ms-availablenetworks:"))}${tile("blue", "Bluetooth", uri("ms-settings:bluetooth"))}${tile("moon", "Luz noturna", uri("ms-settings:nightlight"))}
+      ${tile("screen", "Projetar", key("project"))}${tile("shot", "Capturar", key("shot"))}${tile("bell", "Avisos", key("calendar"))}</div>
+    ${t.length ? `<h3>Bandeja</h3><div class="ctray">${t.map(i => `<img data-tray="${esc(i.id)}" title="${esc(i.tip)}" src="data:image/png;base64,${i.png}" alt="${esc(i.tip)}">`).join("")}</div>` : ""}
+    <div class="sfoot"><span class="muted">${b ? `Bateria ${b.percent}%${b.charging ? ", carregando" : ""}` : ""}</span><span class="grow"></span>
+      <button data-h="${key("quick")}">Painel do Windows</button><button title="Configurações do Windows" data-h="${uri("ms-settings:")}">${ICO.gear}</button></div></div>`;
+}
+function refreshCentral() {
+  const p = S.pop && $("pop").querySelector(".central");
+  // Arrastando o volume, espera: refazer soltaria o controle da mão.
+  if (!p || p.querySelector("input:active")) return;
+  tpl.innerHTML = centralPanel();
+  const fresh = tpl.content.firstElementChild;
+  fresh.style.translate = p.style.translate;
+  fresh.style.animation = "none";
+  p.replaceWith(fresh);
+  wirePanel(fresh);
+}
+document.addEventListener("click", e => { const i = e.target.closest(".ctray [data-tray]"); if (i) ipc(`trayclick:${i.dataset.tray},l`); });
+document.addEventListener("dblclick", e => { const i = e.target.closest(".ctray [data-tray]"); if (i) ipc(`trayclick:${i.dataset.tray},d`); });
+document.addEventListener("contextmenu", e => { const i = e.target.closest(".ctray [data-tray]"); if (i) { e.preventDefault(); ipc(`trayclick:${i.dataset.tray},r`); } });
+
+/// O mês, com o que houver na agenda conectada ao widget Agenda.
+function calendarPanel(off = 0) {
+  const now = new Date(), first = new Date(now.getFullYear(), now.getMonth() + off, 1), y = first.getFullYear(), m = first.getMonth();
+  const again = n => on(() => showPop(calendarPanel(n), document.querySelector('[data-w="relogio"], [data-w="analogico"], [data-w="data"]')));
+  const days = new Date(y, m + 1, 0).getDate(), ev = S.agenda && S.agenda.ok ? S.agenda.events : [];
+  const cells = [...Array(first.getDay()).fill(""), ...Array.from({ length: days }, (_, i) => i + 1)].map(d => {
+    if (!d) return "<span></span>";
+    const a = +new Date(y, m, d), z = +new Date(y, m, d + 1), busyDay = ev.some(e => e.start < z && e.end > a);
+    return `<span class="${!off && d === now.getDate() ? "today" : ""}${busyDay ? " ev" : ""}">${d}</span>`;
+  }).join("");
+  const next = ev.filter(e => e.end > Date.now()).slice(0, 3);
+  return `<div class="panel calm" style="width:300px"><div class="shead"><h2 style="text-transform:capitalize">${first.toLocaleDateString("pt-BR", { month: "long" })} <small>${y}</small></h2><span><button title="Mês anterior" data-h="${again(off - 1)}">‹</button><button title="Hoje" data-h="${again(0)}">•</button><button title="Próximo mês" data-h="${again(off + 1)}">›</button></span></div>
+    <div class="cgrid num">${["D", "S", "T", "Q", "Q", "S", "S"].map(d => `<i>${d}</i>`).join("")}${cells}</div>
+    ${next.length ? `<h3>A seguir</h3>${next.map(e => `<div class="cev"><span class="num">${esc(evWhen(e))}</span><span>${esc(e.t)}</span></div>`).join("")}` : ""}
+    <div class="sfoot"><span class="grow"></span><button data-h="${on(() => { closePop(); ipc("calendar"); })}">Notificações do Windows</button></div></div>`;
 }
 
 // MARK: Ícones próprios (letras com degradê, ou uma imagem)
@@ -1977,8 +2757,8 @@ function iconPanel(path, name) {
 
 function tasksPanel() {
   const t = look().tasks || [];
-  const set = tasks => { setLook({ tasks }); showPop(tasksPanel(), document.querySelector('[data-w="tarefas"]')); setTimeout(() => $("newtask") && $("newtask").focus(), 30); };
-  setTimeout(() => $("newtask") && $("newtask").focus(), 30);
+  const set = tasks => { setLook({ tasks }); showPop(tasksPanel(), document.querySelector('[data-w="tarefas"]')); setTimeout(() => $("newtask") && $("newtask").focus({ preventScroll: true }), 30); };
+  setTimeout(() => $("newtask") && $("newtask").focus({ preventScroll: true }), 30);
   return `<div class="panel" style="width:340px"><h2>Tarefas</h2><div class="muted">${t.filter(x => !x.done).length} para fazer</div>
     <div class="list tasks">${t.map((x, i) => `<div class="task${x.done ? " done" : ""}"><span class="chk" data-h="${on(() => set(t.map((y, k) => k === i ? { ...y, done: !y.done } : y)))}"></span><span class="tt">${esc(x.t)}</span><button title="Apagar" data-h="${on(() => set(t.filter((_, k) => k !== i)))}">×</button></div>`).join("")}</div>
     <input type="text" id="newtask" placeholder="Nova tarefa e Enter" data-ev="keydown" data-h="${on(e => { if (e.key === "Enter" && e.target.value.trim()) set([...t, { t: e.target.value.trim().slice(0, 140), done: false }]); })}">
@@ -2069,7 +2849,7 @@ function atTime(hhmm) {
 function timerPanel() {
   const t = S.timer, el = () => document.querySelector('[data-w="temporizador"]');
   const go = m => { if (m > 0 && m <= 720) { startTimer(m); closePop(); } };
-  setTimeout(() => $("tmin") && $("tmin").focus(), 30);
+  setTimeout(() => $("tmin") && $("tmin").focus({ preventScroll: true }), 30);
   return `<div class="panel" style="width:320px"><h2>Temporizador</h2><div class="muted">${t ? `Faltam ${Math.ceil((t.end - Date.now()) / 60000)} min. A Faísca avisa no fim.` : "A Faísca avisa quando acabar."}</div>
     <div class="qrow">${[1, 3, 5, 10, 15, 30].map(m => `<button data-h="${on(() => go(m))}">${m} min</button>`).join("")}</div>
     <div class="qrow"><input type="number" id="tmin" min="1" max="720" placeholder="Minutos" style="width:110px" data-ev="keydown" data-h="${on(e => { if (e.key === "Enter") go(+e.target.value); })}"><button data-h="${on(() => go(+$("tmin").value))}">Começar</button>
@@ -2079,12 +2859,12 @@ function countdownPanel() {
   const c = look().countdown || { t: "", date: "" };
   const save = () => {
     const t = ($("cdname").value || "").trim().slice(0, 40), date = $("cddate").value;
-    if (!t) return $("cdname").focus();
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return $("cddate").focus();
+    if (!t) return $("cdname").focus({ preventScroll: true });
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return $("cddate").focus({ preventScroll: true });
     setLook({ countdown: { t, date } });
     closePop();
   };
-  setTimeout(() => $("cdname") && $("cdname").focus(), 30);
+  setTimeout(() => $("cdname") && $("cdname").focus({ preventScroll: true }), 30);
   return `<div class="panel" style="width:320px"><h2>Contagem regressiva</h2><div class="muted">Quantos dias faltam para algo que você espera.</div>
     <input type="text" id="cdname" maxlength="40" placeholder="Férias, aniversário, lançamento…" value="${esc(c.t)}" style="margin-top:8px">
     <div class="qrow"><input type="date" id="cddate" value="${esc(c.date)}"><button class="solid" data-h="${on(save)}">Salvar</button>${look().countdown ? `<button class="danger" data-h="${on(() => { setLook({ countdown: null }); closePop(); })}">Apagar</button>` : ""}</div></div>`;
@@ -2094,14 +2874,14 @@ function bookmarksPanel() {
   const set = list => { setLook({ bookmarks: list }); showPop(bookmarksPanel(), el()); };
   const add = () => {
     let url = ($("bmurl").value || "").trim();
-    if (!url) return $("bmurl").focus();
+    if (!url) return $("bmurl").focus({ preventScroll: true });
     if (!/^https?:\/\//i.test(url)) url = "https://" + url;
     let host;
-    try { host = new URL(url).hostname; } catch (_) { return $("bmurl").focus(); }
+    try { host = new URL(url).hostname; } catch (_) { return $("bmurl").focus({ preventScroll: true }); }
     const t = ($("bmname").value || "").trim().slice(0, 40) || host.replace(/^www\./, "");
     set([...b, { t, url: url.slice(0, 500) }].slice(0, 24));
   };
-  setTimeout(() => $("bmurl") && $("bmurl").focus(), 30);
+  setTimeout(() => $("bmurl") && $("bmurl").focus({ preventScroll: true }), 30);
   return `<div class="panel" style="width:380px"><h2>Favoritos</h2><div class="muted">Clique para abrir no navegador.</div>
     <div class="list tasks">${b.map((x, i) => `<div class="task"><span class="tt" style="cursor:pointer" title="${esc(x.url)}" data-h="${on(() => { ipc("url:" + x.url); closePop(); })}">${esc(x.t)}</span><button title="Apagar" data-h="${on(() => set(b.filter((_, k) => k !== i)))}">×</button></div>`).join("") || `<p class="muted">Nenhum ainda.</p>`}</div>
     <input type="text" id="bmurl" placeholder="Endereço (ex.: github.com)" data-ev="keydown" data-h="${on(e => { if (e.key === "Enter") add(); })}">
@@ -2118,7 +2898,7 @@ function collectionEdit(q = "") {
   const toggle = a => { setLook({ collection: paths.has(a.path) ? have.filter(x => x.path !== a.path) : [...have, { name: a.name, path: a.path }].slice(0, 12) }); showPop(collectionEdit($("csearch") ? $("csearch").value : ""), el()); };
   const list = S.installed.filter(a => a.name.toLowerCase().includes(q.toLowerCase())).slice(0, 60);
   return `<div class="panel" style="width:380px"><h2>Escolher apps</h2><div class="muted">Até 12. Os quatro primeiros aparecem no ícone.</div>
-    <input type="text" id="csearch" placeholder="Procurar" value="${esc(q)}" data-ev="input" data-h="${on(e => { const v = e.target.value; showPop(collectionEdit(v), el()); setTimeout(() => { const i = $("csearch"); if (i) { i.focus(); i.setSelectionRange(v.length, v.length); } }, 0); })}">
+    <input type="text" id="csearch" placeholder="Procurar" value="${esc(q)}" data-ev="input" data-h="${on(e => { const v = e.target.value; showPop(collectionEdit(v), el()); setTimeout(() => { const i = $("csearch"); if (i) { i.focus({ preventScroll: true }); i.setSelectionRange(v.length, v.length); } }, 0); })}">
     <div class="list">${list.map(a => `<div class="rowpick" data-h="${on(() => toggle(a))}"><span>${paths.has(a.path) ? "✓ " : ""}${esc(a.name)}</span></div>`).join("") || `<p class="muted">${S.installed.length ? "Nada com esse nome." : "Carregando os apps…"}</p>`}</div>
     <div class="foot"><span></span><button class="solid" data-h="${on(() => showPop(collectionPanel(), el()))}">Pronto</button></div></div>`;
 }
@@ -2128,10 +2908,10 @@ function remindersPanel() {
   const set = list => { setLook({ reminders: list }); showPop(remindersPanel(), el()); };
   const add = at => {
     const t = ($("newrem").value || "").trim().slice(0, 140);
-    if (!t) { $("newrem").focus(); return; }
+    if (!t) { $("newrem").focus({ preventScroll: true }); return; }
     set([...r, { t, at }]);
   };
-  setTimeout(() => $("newrem") && $("newrem").focus(), 30);
+  setTimeout(() => $("newrem") && $("newrem").focus({ preventScroll: true }), 30);
   return `<div class="panel" style="width:420px"><h2>Lembretes</h2><div class="muted">A Faísca avisa na hora.</div>
     <div class="list tasks">${r.map((x, i) => `<div class="task"><span class="when num">${esc(whenText(x.at))}</span><span class="tt">${esc(x.t)}</span><button title="Apagar" data-h="${on(() => set(r.filter((_, k) => k !== i)))}">×</button></div>`).join("") || `<p class="muted" style="margin:10px 0">Nada marcado.</p>`}</div>
     <input type="text" id="newrem" placeholder="Lembrar de…" data-ev="keydown" data-h="${on(e => { if (e.key === "Enter") add(atTime($("remat").value)); })}">
@@ -2305,10 +3085,10 @@ function agendaPanel() {
   if (!ics || S.agendaEdit) {
     const save = () => {
       const v = ($("icsurl").value || "").trim();
-      if (!/^(https|webcal):\/\/\S+$/i.test(v)) { $("icsurl").focus(); return; }
+      if (!/^(https|webcal):\/\/\S+$/i.test(v)) { $("icsurl").focus({ preventScroll: true }); return; }
       S.agendaEdit = false; S.agenda = null; setLook({ ics: v }); loadAgenda(); showPop(agendaPanel(), el());
     };
-    setTimeout(() => $("icsurl") && $("icsurl").focus(), 30);
+    setTimeout(() => $("icsurl") && $("icsurl").focus({ preventScroll: true }), 30);
     return `<div class="panel agenda" style="width:420px"><h2>Agenda</h2>
       <div class="muted">Cole o endereço secreto iCal da sua agenda. Ele fica só neste computador.</div>
       <h3>Onde achar</h3>
@@ -2518,12 +3298,18 @@ async function loadAgents() {
   try { S.agents = await core("/v1/usage/agentes"); refreshWidgets(); } catch (_) {}
 }
 async function loadMind() {
-  if (C.mode !== "casa") return;
+  if (C.mode !== "casa" || (S.state && noMascot())) return;
   try {
     const m = await core("/v1/mind"), old = S.mind;
-    const key = x => JSON.stringify([x && x.mood, x && x.sleeping, x && !!x.initiative, x && x.thought && x.thought.at]);
+    // Acabou de deitar, acordar ou ir para a mão de alguém: a mente ainda pode
+    // não ter recebido o aviso. Vale o que está na tela, e depois confere de novo.
+    const wait = (S.settle || 0) - performance.now();
+    if (wait > 0) { clearTimeout(S.mindT); S.mindT = setTimeout(loadMind, wait + 50); if (old) return; }
+    const key = x => JSON.stringify([x && x.mood, x && x.sleeping, x && !!x.initiative, x && x.thought && x.thought.at, x && x.outfit && x.outfit.id, x && x.decor && x.decor.id]);
     // Pensamento novo ou iniciativa nova: a casinha ganha uma rajada de vida.
     const news = old && ((m.thought && (!old.thought || old.thought.at !== m.thought.at)) || (m.initiative && !old.initiative));
+    // A pergunta venceu ou foi respondida em outro lugar: o "!" sai da casinha.
+    if (S.ask && old && old.initiative && !m.initiative) { S.ask = null; hush(); render(); }
     S.mind = m;
     if (key(old) !== key(m)) render();
     if (news) wakeHome();
@@ -2956,12 +3742,33 @@ function snow(onSnow) {
 // MARK: O que o app chama
 
 window.Dock = {
+  /// Tocaram na tecla Windows: abre o menu Iniciar ou, aberto, fecha.
+  startKey() {
+    if (S.pop && $("pop").querySelector(".startm")) ipc("back");
+    const open = () => openStart(document.querySelector('[data-w="iniciar"]'));
+    // A Dock ainda vai subir: o menu sai junto com ela.
+    if (S.rising) { if (S.rising.length) S.rising.length = 0; else S.rising.push(open); } else open();
+  },
+  say(text) { sayHere(String(text).slice(0, 240)); },
   /// A Faísca saiu para passear (ou voltou): a casinha fica vazia ou cheia.
   away(on) {
+    // Ela acabou de sair: o que a casinha dizia vai com ela, não fica falando sozinha.
+    // (O app repete o aviso; só a saída conta.)
+    if (on && !S.away && !S.ask) hush();
     S.away = !!on;
-    const h = document.querySelector(".home");
-    if (h) h.classList.toggle("out", S.away);
+    if (!on) S.nest = false;
+    render();
   },
+  /// Ela está na mão da pessoa, em cima da Dock: a casinha se abre.
+  nest(on) { if (!!S.nest !== !!on) { S.nest = !!on; render(); } },
+  nap(secs) { nap(secs); },
+  nudged() { const el = S.visit; if (!el || !el.isConnected) return; el.classList.add("nudge"); setTimeout(() => el.classList.remove("nudge"), 600); },
+  visitAny() { const all = [...document.querySelectorAll('.it[data-kind="app"], .it[data-kind="open"]')]; visit(all[Math.floor(Math.random() * all.length)]); },
+  ask(q) { if (!q || !Array.isArray(q.actions)) return; S.ask = { text: String(q.text), actions: q.actions.map(a => ({ label: String(a.label), solid: !!a.solid })) }; render(); wakeHome(); showAsk(); },
+  waiting(on) { S.waiting = !!on; render(); },
+  mindSoon() { clearTimeout(S.mindT); S.mindT = setTimeout(loadMind, 120); },
+  relook() { loadHer(); },
+  room(tab) { if (C.mode === "casa") openRoom(tab); else showPop(settingsPanel()); },
   render(s) {
     S.state = { ...s, look: { ...DEFAULT_LOOK, ...(s.look || {}) } };
     S.state.envs = (s.envs || []).map(e => typeof e === "string" ? { name: e } : e);
@@ -2974,18 +3781,43 @@ window.Dock = {
     if (before !== JSON.stringify([S.live.run, S.live.open, !!S.live.battery, S.live.trash > 0, S.live.downloads])) render(); else refreshWidgets();
     if (l.cpu !== undefined || l.mem !== undefined) { petTick(true); petPace(); }
   },
-  icon(path, url) {
-    if (S.icons[path] === url) return;
-    S.icons[path] = url;
-    renderSoon();
-    for (const el of document.querySelectorAll(".approw")) if (el.dataset.path === path) el.querySelector(".ic").innerHTML = `<img src="${url}" alt="">`;
+  icon(path, url) { this.icons([[path, url]]); },
+  icons(list) {
+    const fresh = new Map(list.filter(([p, u]) => S.icons[p] !== u));
+    if (!fresh.size) return;
+    for (const [p, u] of fresh) S.icons[p] = u;
+    // Ícone de uma lista aberta (Iniciar, Adicionar app) não refaz a barra.
+    if (S.state && (!S.pop || S.state.apps.some(a => fresh.has(a.path)) || (S.live.open || []).some(a => fresh.has(a.path)))) renderSoon();
+    for (const el of document.querySelectorAll("[data-ico]")) if (fresh.has(el.dataset.path)) el.querySelector(".ic").innerHTML = `<img src="${fresh.get(el.dataset.path)}" alt="">`;
   },
   /// Amostra do papel de parede, para o vidro da barra.
-  wall(url) {
+  wall(url, info) {
     if (!/^data:image\/png;base64,[A-Za-z0-9+/=]+$/.test(url)) return;
+    const n = v => Number.isFinite(+v) ? +v : 0, i = info || {};
     const img = new Image();
-    img.onload = () => { S.wall = img; S.wallKey = ""; paintWall(); };
+    img.onload = () => {
+      S.wall = img; S.wallKey = ""; S.wallFresh = true;
+      S.wallInfo = { fit: n(i.fit), w: n(i.w) || img.naturalWidth, h: n(i.h) || img.naturalHeight, color: /^#[0-9a-f]{6}$/i.test(i.color) ? i.color : "#000000", span: Array.isArray(i.span) && i.span.length === 4 ? i.span.map(n) : [0, 0, screen.width, screen.height] };
+      paintWall();
+    };
     img.src = url;
+  },
+  /// O que o Windows está configurado para fazer com a barra de tarefas.
+  prefs(p) {
+    S.prefs = p || {};
+    if (S.pop && $("pop").querySelector(".winset")) showPop(settingsPanel("windows"));
+  },
+  start(s) {
+    const list = l => Array.isArray(l) ? l.filter(a => a && a.name && a.path).map(a => ({ name: String(a.name), path: String(a.path) })) : [];
+    S.start = { apps: list(s && s.apps), recent: list(s && s.recent), user: String((s && s.user) || "").slice(0, 60) };
+    S.installed = S.start.apps;
+    // Já digitando ou andando pela lista, não troca a tela embaixo da pessoa.
+    const body = $("sbody");
+    if (body && !(body.querySelector(".sel") && !$("sq").value) && !body.scrollTop) paintStart();
+  },
+  central(c) {
+    S.central = { volume: c && Number.isFinite(c.volume) ? clamp(Math.round(c.volume), 0, 100) : null, mute: !!(c && c.mute) };
+    refreshCentral();
   },
   picker(list) { S.installed = list; if ($("plist")) filterPicker($("search").value); if ($("csearch")) showPop(collectionEdit($("csearch").value), document.querySelector('[data-w="colecao"]')); },
   tray(list) {
@@ -2993,12 +3825,14 @@ window.Dock = {
     S.tray = Array.isArray(list) ? list.filter(i => i && typeof i.id === "string" && /^[\w-]{1,40}$/.test(i.id) && typeof i.png === "string" && /^[A-Za-z0-9+/=]+$/.test(i.png))
       .map(i => ({ id: i.id, tip: String(i.tip || "").slice(0, 128), png: i.png })) : [];
     refreshWidgets();
+    refreshCentral();
   },
   media(m) {
     // A capa só entra se for mesmo uma imagem em base64.
     const art = m && typeof m.art === "string" && /^data:image\/[\w.+-]+;base64,[A-Za-z0-9+/=]+$/.test(m.art) ? m.art : "";
     S.media = m && m.title ? { title: String(m.title), artist: String(m.artist || ""), playing: !!m.playing, art } : null;
     refreshWidgets();
+    refreshCentral();
   },
   packs(list) {
     S.packs = Array.isArray(list) ? list.map(String) : [];
@@ -3018,7 +3852,8 @@ window.Dock = {
   },
   github(g) { S.github = g; refreshWidgets(); if ($("pop").querySelector(".panel h2") && $("pop").querySelector(".panel h2").textContent === "GitHub") showPop(githubPanel(), document.querySelector('[data-w="github"]')); },
   stack(list) { if (S.pop) showPop(stackPanel(list), document.querySelector('[data-w="downloads"]')); },
-  appear() { const d = $("dock"); d.style.animation = "none"; void d.offsetWidth; d.style.animation = (side() === "left" ? "rise-l" : side() === "right" ? "rise-r" : onTop() ? "rise-t" : "rise") + " .26s cubic-bezier(.2,.9,.3,1)"; },
+appear() { slide(true); },
+  leave() { slide(false); },
   tint(c) { document.documentElement.style.setProperty("--tint", c); },
   mind(m) { S.mind = m; render(); },
   open() { openPicker(); },
@@ -3027,12 +3862,15 @@ window.Dock = {
 };
 
 const st = document.createElement("style");
-st.textContent = "@keyframes rise { from { transform: translateY(46px); opacity: 0; } } @keyframes rise-t { from { transform: translateY(-46px); opacity: 0; } } @keyframes rise-l { from { transform: translateX(-46px); opacity: 0; } } @keyframes rise-r { from { transform: translateX(46px); opacity: 0; } } @keyframes sec { to { transform: rotate(360deg); } }";
+st.textContent = "@keyframes sec { to { transform: rotate(360deg); } }";
 document.head.appendChild(st);
 
 const dockEl = $("dock");
 dockEl.addEventListener("mousemove", e => {
   if (S.rowAt == null) placeRow();
+  S.moved = true;
+  // Sobre os nomes dos ambientes nada amplia: o botão não foge de baixo do mouse.
+  S.calm = !!e.target.closest(".envs");
   magnify((side() ? e.clientY : e.clientX) - S.rowAt);
 });
 /// Onde a barra começa na janela. Ela não anda com a ampliação: mede uma vez só.
@@ -3057,11 +3895,15 @@ dockEl.addEventListener("mouseleave", () => {
   rest(); S.hover = null; $("tip").classList.remove("on"); peekSoon(null);
   // Saiu da barra: depois de um instante (a ampliação volta ao lugar), a folga deixa o clique passar.
   clearTimeout(S.coolT);
-  S.coolT = setTimeout(() => { if (!dockEl.matches(":hover")) { S.hot = false; syncHit(); } }, 380);
+  S.coolT = setTimeout(() => { if (!dockEl.matches(":hover")) { S.hot = false; letGo(); syncHit(); } }, 380);
 });
 dockEl.addEventListener("mouseenter", () => { clearTimeout(S.coolT); placeRow(); document.documentElement.classList.add("hot"); if (!S.hot) { S.hot = true; syncHit(); } });
 dockEl.addEventListener("mouseover", e => {
   const it = e.target.closest(".it");
+  // Na lateral os ambientes são só pontos: a dica diz qual está sob o mouse.
+  const dot = side() && e.target.closest(".env"), fresh = dot && it.dataset.tip !== dot.textContent;
+  if (fresh) it.dataset.tip = dot.textContent;
+  if (fresh && it === S.hover) showTip(it);
   if (it !== S.hover) { S.hover = it; showTip(it); peekSoon(it); }
   // Na bandeja, a dica é a do ícone sob o mouse.
   else if (it && it.classList.contains("trayi")) {
@@ -3108,7 +3950,7 @@ $("row").addEventListener("wheel", e => {
   const n = S.state.envs.length;
   ipc("switch:" + ((S.state.active + (e.deltaY > 0 ? 1 : -1) + n) % n));
 }, { passive: false });
-document.addEventListener("keydown", e => { if (e.key === "Escape") closePop(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape") { if (S.pop) ipc("back"); closePop(); } });
 document.addEventListener("mousedown", e => { if (S.pop && !e.target.closest(".panel") && !e.target.closest(".it")) closePop(); });
 window.addEventListener("blur", () => { closePop(); rest(); });
 new ResizeObserver(() => measure()).observe($("stage"));
@@ -3123,12 +3965,13 @@ setInterval(loadAgenda, 15 * 60000);
 setInterval(loadWeather, 20 * 60000);
 setInterval(loadUsage, 60000);
 setInterval(loadAgents, 60000);
-setInterval(loadMind, 15000);
+// O app avisa quando algo muda nela (ver mindSoon); isto é só garantia.
+setInterval(loadMind, 60000);
 setInterval(loadGithub, 5 * 60000);
 render();
 ipc("ready");
 loadAgenda();
-setTimeout(() => { loadWeather(); loadUsage(); loadAgents(); loadMind(); loadGithub(); }, 400);
+setTimeout(() => { loadWeather(); loadUsage(); loadAgents(); loadMind(); loadHer(); loadGithub(); }, 400);
 }
 </script>
 </body></html>

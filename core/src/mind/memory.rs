@@ -84,6 +84,16 @@ pub fn is_work(bundle: &str, name: &str) -> bool {
 }
 
 impl Memory {
+    /// Uma roupinha criada ou uma das prontas.
+    pub fn find_outfit(&self, id: &str) -> Option<Outfit> {
+        self.outfits.iter().find(|o| o.id == id).cloned().or_else(|| super::outfit::ready().into_iter().find(|o| o.id == id))
+    }
+
+    /// Uma caminha criada ou uma das prontas.
+    pub fn find_decor(&self, id: &str) -> Option<Decor> {
+        self.decors.iter().find(|d| d.id == id).cloned().or_else(|| super::decor::ready().into_iter().find(|d| d.id == id))
+    }
+
     pub fn add_app_time(&mut self, bundle: &str, name: &str, secs: f64, hour: usize, now: u64) {
         if secs <= 0.0 || bundle.is_empty() {
             return;
@@ -195,7 +205,7 @@ impl Memory {
         if !facts.is_empty() {
             parts.push(format!("O usuário pediu para você lembrar: {}.", facts.join("; ")));
         }
-        if let Some(o) = self.outfit.as_ref().and_then(|id| self.outfits.iter().find(|o| &o.id == id)) {
+        if let Some(o) = self.outfit.as_ref().and_then(|id| self.find_outfit(id)) {
             parts.push(format!("Você está vestindo a roupinha \"{}\".", o.name));
         }
         parts.join(" ")

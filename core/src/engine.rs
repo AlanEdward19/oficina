@@ -422,9 +422,7 @@ impl Engine {
         let initiative = self.mind.accept(id)?;
         match &initiative.action {
             Action::Outfit { theme } => {
-                let task = self.store.create(format!("Criar roupinha: {theme}"), Target::Chat, None, self.convs.current());
-                let (me, theme) = (self.clone(), theme.clone());
-                tokio::spawn(async move { me.run_outfit(&task.id, &theme).await });
+                self.create_outfit(theme);
             }
             Action::Decor { theme } => {
                 self.create_decor(theme, None);
@@ -438,6 +436,15 @@ impl Engine {
             _ => {}
         }
         Some(initiative)
+    }
+
+    /// Cria uma roupinha nova. Aparece no chat, porque gasta tokens.
+    pub fn create_outfit(self: &Arc<Self>, theme: &str) -> Task {
+        let theme: String = theme.chars().filter(|c| !c.is_control() && *c != '"').take(200).collect();
+        let task = self.store.create(format!("Criar roupinha: {theme}"), Target::Chat, None, self.convs.current());
+        let (me, id) = (self.clone(), task.id.clone());
+        tokio::spawn(async move { me.run_outfit(&id, &theme).await });
+        task
     }
 
     /// Cria uma casinha nova. Aparece no chat, porque gasta tokens.
@@ -483,7 +490,14 @@ impl Engine {
                     Err(e) => Err(e),
                 }
             }
-            Err(e) => Err(e),
+            // Sem o Claude à mão, a que ela costuma pedir já vem pronta.
+            Err(e) => match outfit::ready().into_iter().find(|o| o.theme == theme) {
+                Some(o) => {
+                    self.mind.wear(Some(&o.id));
+                    Ok(Some(format!("Vesti a roupinha \"{}\", que eu já tinha guardada. Ficou bom?", o.name)))
+                }
+                None => Err(e),
+            },
         };
         self.finish(id, result);
     }

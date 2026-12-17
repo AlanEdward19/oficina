@@ -28,6 +28,36 @@ pub const FACES: &[&str] = &["none", "glasses_round", "glasses_square", "visor",
 pub const NECKS: &[&str] = &["none", "bowtie", "scarf", "lanyard", "tie"];
 pub const PROPS: &[&str] = &["none", "laptop", "wrench", "coffee", "flask"];
 
+/// Roupinhas prontas, sem gastar tokens nem precisar do Claude.
+pub fn ready() -> Vec<Outfit> {
+    let p = |shape: &str, color: &str| Piece { shape: shape.into(), color: color.into() };
+    let none = || p("none", "#333333");
+    let make = |id: &str, name: &str, body: &str, head, face, neck, badge: Option<Piece>, prop: &str| Outfit {
+        id: format!("pronta:{id}"),
+        name: name.into(),
+        theme: name.into(),
+        body: body.into(),
+        head,
+        face,
+        neck,
+        badge,
+        prop: prop.into(),
+        created_at: 0,
+    };
+    vec![
+        make("ia", "AI Engineer", "#FF9E29", p("headset", "#5B6B8C"), none(), p("lanyard", "#3A7BFF"), Some(p("AI", "#3A7BFF")), "laptop"),
+        make("mago", "Mago", "#FF9E29", p("wizard", "#5B3FD6"), none(), p("scarf", "#8E6BFF"), None, "flask"),
+        make("rei", "Realeza", "#FFB02E", p("crown", "#FFD60A"), none(), p("scarf", "#C2263A"), None, "none"),
+        make("obra", "Pé na obra", "#FF9E29", p("hardhat", "#FFCC00"), none(), p("lanyard", "#555A66"), None, "wrench"),
+        make("inverno", "Inverno", "#FF9E29", p("beanie", "#C2263A"), none(), p("scarf", "#C2263A"), None, "coffee"),
+        make("escritorio", "Dia de reunião", "#FF9E29", none(), p("glasses_square", "#222226"), p("tie", "#1F4E9E"), None, "coffee"),
+        make("festa", "Gala", "#FF9E29", none(), p("monocle", "#C9A227"), p("bowtie", "#16161A"), None, "none"),
+        make("futuro", "Do futuro", "#FFA63D", none(), p("visor", "#19C8FF"), none(), Some(p("X1", "#16161A")), "none"),
+        make("leitura", "Leitora", "#FF9E29", p("beanie", "#2F6B4F"), p("glasses_round", "#3A2A1C"), p("scarf", "#D9A441"), None, "coffee"),
+        make("rua", "Passeio", "#FF9E29", p("cap", "#2563EB"), none(), none(), None, "none"),
+    ]
+}
+
 pub fn prompt(theme: &str) -> String {
     format!(
         "Você desenha roupinhas para a Faísca, uma mascote em forma de gota laranja com antena. \
@@ -111,6 +141,17 @@ mod tests {
     fn recusa_resposta_sem_json_ou_vazia() {
         assert!(parse("não sei", "x", "o".into(), 0).is_err());
         assert!(parse(r#"{"name":"nada"}"#, "x", "o".into(), 0).is_err());
+    }
+
+    #[test]
+    fn prontas_usam_so_o_vocabulario() {
+        let all = ready();
+        for o in &all {
+            assert!(HEADS.contains(&o.head.shape.as_str()) && FACES.contains(&o.face.shape.as_str()), "{}", o.name);
+            assert!(NECKS.contains(&o.neck.shape.as_str()) && PROPS.contains(&o.prop.as_str()), "{}", o.name);
+        }
+        let ids: std::collections::HashSet<_> = all.iter().map(|o| &o.id).collect();
+        assert_eq!(ids.len(), all.len());
     }
 
     #[test]

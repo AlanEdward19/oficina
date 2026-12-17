@@ -340,6 +340,13 @@ async fn mind_decor(State(app): State<App>, Json(w): Json<DecorWish>) -> Respons
     (StatusCode::CREATED, Json(app.engine.create_decor(&theme, wish))).into_response()
 }
 
+async fn mind_outfit_create(State(app): State<App>, Json(w): Json<DecorWish>) -> Response {
+    match w.suggestion.map(|s| s.trim().to_string()).filter(|s| !s.is_empty()) {
+        Some(theme) => (StatusCode::CREATED, Json(app.engine.create_outfit(&theme))).into_response(),
+        None => StatusCode::BAD_REQUEST.into_response(),
+    }
+}
+
 async fn mind_decor_use(State(app): State<App>, Json(w): Json<Wear>) -> StatusCode {
     if app.engine.mind.use_decor(w.id.as_deref()) { StatusCode::NO_CONTENT } else { StatusCode::NOT_FOUND }
 }
@@ -547,6 +554,7 @@ const UI: &[(&str, &str, &str)] = &[
     ("chat.html", "text/html; charset=utf-8", include_str!("../ui/chat.html")),
     ("dock.html", "text/html; charset=utf-8", include_str!("../ui/dock.html")),
     ("app.js", "text/javascript; charset=utf-8", include_str!("../ui/app.js")),
+    ("faisca.js", "text/javascript; charset=utf-8", include_str!("../ui/faisca.js")),
     ("style.css", "text/css; charset=utf-8", include_str!("../ui/style.css")),
 ];
 
@@ -970,6 +978,7 @@ async fn main() {
         .route("/v1/mind/suggest", post(mind_suggest))
         .route("/v1/mind/forget", post(mind_forget))
         .route("/v1/mind/outfit", post(mind_wear))
+        .route("/v1/mind/outfit/create", post(mind_outfit_create))
         .route("/v1/mind/decor", post(mind_decor))
         .route("/v1/mind/decor/use", post(mind_decor_use))
         .route("/v1/mind/initiatives/{id}/accept", post(initiative_accept))

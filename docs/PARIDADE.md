@@ -169,7 +169,7 @@ o Linux num Xvfb, sem placa de vídeo), tira prints e mede CPU e memória parada
 | Tamanho da barra | ✅ automático pela altura do monitor, ou de 36 a 80 px |
 | Auto-ocultar | ✅ não some com um painel aberto; atraso rápido, normal ou devagar |
 | Uma Dock por monitor | ✅ |
-| Botão Iniciar | ✅ widget Iniciar |
+| Botão Iniciar | ✅ widget Iniciar, com menu próprio (busca, fixados, recentes, todos os apps, energia) ou o do Windows |
 | Bandeja (rede, som, bateria) | ✅ widget Bandeja traz os ícones da bandeja do Windows para dentro da Dock: clique, botão direito (o menu do próprio programa) e clique duplo; a bandeja do Windows continua igual. Testado num Windows 11 de verdade |
 | Prévia das janelas ao passar o mouse | ✅ miniaturas vivas do próprio Windows (DWM) num cartão escuro, clique traz a janela e o botão do meio fecha; sem ler títulos. Conferida num Windows de verdade (runner do GitHub, `.github/workflows/telas.yml`) |
 | Dock à esquerda, à direita ou em cima | ✅ embaixo, em cima, à esquerda ou à direita, com auto-ocultar na borda escolhida; de lado, os ícones encolhem até a barra caber na tela |
@@ -197,7 +197,7 @@ o Linux num Xvfb, sem placa de vídeo), tira prints e mede CPU e memória parada
 | Downloads em pilha, com contagem de novos | ✅ |
 | Lixeira cheia/vazia, esvaziar com a confirmação do Windows | ✅ |
 | Mídia | ✅ tocar, pausar e pular em qualquer player; com algo tocando, mostra a capa (e ela desfocada de fundo) e o nome da música na dica. Lê a sessão de mídia do Windows por um PowerShell do próprio sistema, só com o widget na Dock |
-| Pet que reage ao computador | ✅ melhor: é a Faísca de verdade, com humor, pensamentos e iniciativas; clique para conversar |
+| Pet que reage ao computador | ✅ melhor: é a Faísca de verdade, com humor, pensamentos e iniciativas; clique para conversar, arraste para fora ou para dentro da Dock, e escolha roupa e caminha no quarto dela |
 | Pilha de widgets (rolar para trocar) | ✅ empilhe dois do mesmo tamanho em Ajustes › Widgets; pontos mostram qual está na frente |
 | Reordenar widgets | ✅ ↑ ↓ em Ajustes › Widgets |
 | Água | ✅ meta do dia em anel, um clique por copo |

@@ -13,13 +13,23 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 mod dock;
+mod icons;
 mod media;
 mod packs;
 mod peek;
 mod system;
 mod tray;
 mod walk;
+mod start;
+mod taskbar;
 mod wall;
+#[cfg(any(windows, test))]
+mod workarea;
+#[cfg(windows)]
+mod winkey;
+#[cfg(windows)]
+mod com;
+mod audio;
 
 use std::{
     fs,
@@ -193,6 +203,12 @@ fn discover() -> Option<(String, u16, String)> {
     None
 }
 
+/// Tem alguém ouvindo nesta porta daqui? O Windows leva 2 s para desistir de uma
+/// porta fechada; quem está ouvindo responde em menos de 1 ms.
+fn port_open(port: u16) -> bool {
+    TcpStream::connect_timeout(&std::net::SocketAddr::from(([127, 0, 0, 1], port)), Duration::from_millis(40)).is_ok()
+}
+
 /// HTTP mínimo (sem dependências): só o que o app precisa.
 fn http(host: &str, port: u16, method: &str, path: &str, body: Option<&str>) -> Option<(u16, String)> {
     let addr = (host, port).to_socket_addrs().ok()?.next()?;
@@ -228,7 +244,7 @@ static CORE: std::sync::Mutex<Option<std::process::Child>> = std::sync::Mutex::n
 
 /// Sem outra Oficina na rede: liga o `oficinad` deste computador.
 fn start_home() -> Option<Mode> {
-    let healthy = || http("127.0.0.1", MAIN_PORT, "GET", "/v1/health", None).is_some_and(|(c, _)| c == 200);
+    let healthy = || port_open(MAIN_PORT) && http("127.0.0.1", MAIN_PORT, "GET", "/v1/health", None).is_some_and(|(c, _)| c == 200);
     if !healthy() {
         let exe = std::env::current_exe().ok()?.with_file_name(if cfg!(windows) { "oficinad.exe" } else { "oficinad" });
         let mut cmd = Command::new(exe);
@@ -243,28 +259,54 @@ fn start_home() -> Option<Mode> {
         }
         let until = Instant::now() + Duration::from_secs(8);
         while !healthy() && Instant::now() < until {
-            std::thread::sleep(Duration::from_millis(150));
+            std::thread::sleep(Duration::from_millis(15));
         }
     }
     let token = fs::read_to_string(data_dir().join("token")).ok()?.trim().to_string();
     Some(Mode::Home { token })
 }
 
-fn find_faisca() -> Option<Mode> {
-    discover().and_then(|(host, port, name)| join(&host, port, &name)).or_else(start_home)
+/// A Faísca de outro computador, se ele responder.
+fn find_away() -> Option<Mode> {
+    discover().and_then(|(host, port, name)| join(&host, port, &name))
+}
+
+/// Marca que a Faísca deste computador mora em outro: da próxima vez vale a pena
+/// esperar a rede responder antes de mostrar a Dock.
+fn away_mark() -> PathBuf {
+    data_dir().join("corpo")
+}
+
+/// Em casa ou na rede? Esperar a rede leva 2 s, então só espera quem já morou em
+/// outra ou pediu para procurar. Os outros abrem em casa na hora, e a busca segue
+/// por trás (o `true` que volta; ver `UserEvent::Found`).
+fn find_faisca(search: bool) -> Option<(Mode, bool)> {
+    if !search && !away_mark().exists() {
+        return start_home().map(|m| (m, true));
+    }
+    match find_away() {
+        Some(m) => {
+            let _ = fs::create_dir_all(data_dir());
+            let _ = fs::write(away_mark(), "");
+            Some((m, false))
+        }
+        None => {
+            let _ = fs::remove_file(away_mark());
+            start_home().map(|m| (m, false))
+        }
+    }
 }
 
 /// "Sair da Oficina": a barra de tarefas volta e, em casa, o `oficinad` desliga
 /// guardando tudo (o pedido `/v1/quit`); se não responder, é encerrado.
 fn shutdown(mode: &Mode) {
     #[cfg(windows)]
-    set_taskbar_visible(true);
+    give_back_taskbar();
     if let Mode::Home { token } = mode {
         let _ = http_auth("127.0.0.1", MAIN_PORT, "/v1/quit", token);
         let until = Instant::now() + Duration::from_secs(3);
-        let alive = || http("127.0.0.1", MAIN_PORT, "GET", "/v1/health", None).is_some();
-        while alive() && Instant::now() < until {
-            std::thread::sleep(Duration::from_millis(100));
+        while port_open(MAIN_PORT) && Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(50));
         }
     }
     if let Some(mut c) = CORE.lock().ok().and_then(|mut c| c.take()) {
@@ -401,7 +443,10 @@ enum UserEvent {
     /// Mensagem da Dock de um monitor (índice em `docks`).
     Dock(usize, String),
     /// Ícone pronto: caminho do app e PNG em base64.
-    DockIcon(String, String),
+    /// Ícones de apps: caminho e PNG em base64.
+    DockIcons(Vec<(String, String)>),
+    /// Apareceu outra Faísca na rede com este app já em casa.
+    Found,
     /// Lista de apps instalados, em JSON, para o "+" da Dock de um monitor.
     DockApps(usize, String),
     /// Arquivos recentes de Downloads, em JSON, para a pilha da Dock de um monitor.
@@ -410,8 +455,17 @@ enum UserEvent {
     DockGithub(String),
     /// A agenda baixada (ou o motivo de não ter vindo), para todas as Docks.
     DockAgenda(String),
-    /// Amostra nova do papel de parede (PNG em base64), para o vidro das Docks.
-    DockWall(String),
+    /// Amostra nova do papel de parede (a chamada pronta), para o vidro da Dock de um monitor.
+    DockWall(usize, String),
+    /// Apps, recentes e nome da pessoa, em JSON, para o menu Iniciar da Dock de um monitor.
+    DockStart(usize, String),
+    /// Tocaram na tecla Windows, sozinha.
+    #[cfg(windows)]
+    WinKey,
+    /// Um recado (lembrete, fim do foco): a Faísca fala ou, sem ela à vista, a Dock mostra.
+    Tell(String),
+    /// A barra de tarefas ou o papel de parede mudaram nas Configurações do Windows.
+    Settings,
     /// Ícones de um pacote, em JSON, para todas as Docks.
     DockPack(String),
     /// O que está tocando (JSON já conferido), para o widget de mídia.
@@ -485,6 +539,11 @@ fn square_corners(win: &Window) {
         let color = DWMWA_COLOR_NONE;
         let _ = DwmSetWindowAttribute(hwnd as _, DWMWA_BORDER_COLOR, &color as *const _ as _, std::mem::size_of::<u32>() as u32);
         let backdrop = DWMSBT_NONE;
+        // Sem a animação de abrir e fechar do Windows: ela desenhava a janela
+        // transparente inteira, com sombra, depois de a Faísca entrar em casa.
+        const DWMWA_TRANSITIONS_FORCEDISABLED: u32 = 3;
+        let still = 1i32;
+        let _ = DwmSetWindowAttribute(hwnd as _, DWMWA_TRANSITIONS_FORCEDISABLED, &still as *const _ as _, std::mem::size_of::<i32>() as u32);
         let _ = DwmSetWindowAttribute(hwnd as _, DWMWA_SYSTEMBACKDROP_TYPE, &backdrop as *const _ as _, std::mem::size_of::<u32>() as u32);
 
         // WS_EX_NOREDIRECTIONBITMAP (p/ o WebView2 compor de verdade, ver acima)
@@ -601,6 +660,35 @@ fn set_taskbar_visible(visible: bool) {
         ShowWindow(main, if visible { SW_SHOW } else { SW_HIDE });
         let _ = EnumWindows(Some(if visible { show_secondary } else { hide_secondary }), 0);
     }
+}
+
+/// A barra do Windows volta, e com ela a faixa que as janelas deixam livre.
+#[cfg(windows)]
+fn give_back_taskbar() {
+    set_taskbar_visible(true);
+    workarea::release();
+}
+
+/// As janelas maximizadas usam o espaço da barra do Windows, que está escondida (ver
+/// `workarea`). Barato de repetir: só faz algo quando o espaço não é o que deveria.
+#[cfg(windows)]
+fn fit_windows(docks: &[DockWin], data: &dock::Dock) {
+    let edge = edge_of(&data.look);
+    // Antes de a primeira Dock aparecer, a barra do Windows ainda está lá.
+    if !data.visible || !docks.iter().any(|d| d.shown) {
+        return;
+    }
+    let want: Vec<_> = docks
+        .iter()
+        .map(|d| {
+            let (x, y, w, h) = d.area;
+            let screen = [x, y, x + w, y + h].map(|n| n.round() as i32);
+            let fixed = !data.autohide && !d.off;
+            let bar = d.geo.filter(|_| fixed).and_then(|g| on_screen(d, g.0, edge));
+            (screen, workarea::free(screen, bar.map(|b| [b.0, b.1, b.2, b.3].map(|n| n.round() as i32)), edge))
+        })
+        .collect();
+    workarea::fit(&want);
 }
 
 /// A Dock fica no centro da área do monitor, colada embaixo, como no Mac. A
@@ -750,32 +838,35 @@ fn dock_state(d: &dock::Dock) -> String {
         "active": d.active,
         "apps": apps,
         "look": d.look,
+        "mascot": d.mascot().name(),
     })
     .to_string()
 }
 
 /// O que está aberto, do jeito que a página desenha: o pontinho dos apps
 /// fixados (1 aberto, 2 na frente) e os abertos que não estão fixados.
-fn dock_live(d: &dock::Dock, sample: &system::Sample, targets: &mut std::collections::HashMap<String, Option<String>>) -> serde_json::Value {
+/// `shows` diz quais janelas aparecem nesta Dock.
+fn dock_live(d: &dock::Dock, sample: &system::Sample, targets: &mut std::collections::HashMap<String, Option<String>>, shows: &dyn Fn(&system::Win) -> bool) -> serde_json::Value {
+    let here: Vec<&system::Win> = sample.wins.iter().filter(|w| shows(w)).collect();
     let pinned = d.current().map(|e| e.apps.clone()).unwrap_or_default();
     let mut run = serde_json::Map::new();
     let mut taken = std::collections::HashSet::new();
     for a in &pinned {
         let t = targets.entry(a.path.clone()).or_insert_with(|| dock::target(&a.path)).clone();
         let Some(t) = t else { continue };
-        let wins: Vec<_> = sample.wins.iter().filter(|w| w.exe == t).collect();
+        let wins: Vec<_> = here.iter().filter(|w| start::same(&t, &w.exe)).collect();
         if !wins.is_empty() {
             run.insert(a.path.to_lowercase(), serde_json::json!(if wins.iter().any(|w| w.front) { 2 } else { 1 }));
-            taken.insert(t);
+            taken.extend(wins.iter().map(|w| w.exe.clone()));
         }
     }
     let mut open: Vec<serde_json::Value> = Vec::new();
     let mut seen = std::collections::HashSet::new();
-    for w in &sample.wins {
+    for w in &here {
         if taken.contains(&w.exe) || !seen.insert(w.exe.clone()) {
             continue;
         }
-        let front = sample.wins.iter().any(|x| x.exe == w.exe && x.front);
+        let front = here.iter().any(|x| x.exe == w.exe && x.front);
         let name = sample.names.get(&w.exe).cloned().unwrap_or_else(|| system::app_name(&w.path));
         open.push(serde_json::json!({"name": name, "path": w.path, "front": front}));
     }
@@ -803,7 +894,108 @@ fn has_widget(look: &serde_json::Value, id: &str) -> bool {
 /// próprio executável (aberto sem estar fixado).
 fn app_windows<'a>(path: &str, sample: &'a system::Sample, targets: &mut std::collections::HashMap<String, Option<String>>) -> Vec<&'a system::Win> {
     let t = targets.entry(path.to_string()).or_insert_with(|| dock::target(path)).clone().unwrap_or_else(|| path.to_lowercase());
-    sample.wins.iter().filter(|w| w.exe == t).collect()
+    sample.wins.iter().filter(|w| start::same(&t, &w.exe)).collect()
+}
+
+/// Das janelas de um app, as que esta Dock mostra; se ele só está aberto em
+/// outro monitor, todas: clicar no ícone fixado leva até lá em vez de abrir outro.
+fn windows_here<'a>(all: Vec<&'a system::Win>, place: taskbar::Place, docks: &[DockWin], i: usize) -> Vec<&'a system::Win> {
+    let Some(d) = docks.get(i) else { return all };
+    let n = docks.iter().filter(|d| !d.off).count();
+    let here: Vec<_> = all.iter().copied().filter(|w| taskbar::shows(place, n, d.main, w.monitor == d.id)).collect();
+    if here.is_empty() { all } else { here }
+}
+
+/// O número do monitor no sistema, para saber onde está cada janela.
+fn monitor_id(m: &tao::monitor::MonitorHandle) -> isize {
+    #[cfg(windows)]
+    {
+        use tao::platform::windows::MonitorHandleExtWindows;
+        m.hmonitor()
+    }
+    #[cfg(not(windows))]
+    {
+        let p = m.position();
+        ((p.x as isize) << 16) ^ p.y as isize
+    }
+}
+
+/// A janela da Dock de um monitor. Nasce escondida e aparece quando a página
+/// medir a barra, já no lugar certo.
+fn make_dock(target: &tao::event_loop::EventLoopWindowTarget<UserEvent>, i: usize, monitor: tao::monitor::MonitorHandle, main: bool, mode: &Mode, proxy: &tao::event_loop::EventLoopProxy<UserEvent>) -> DockWin {
+    let area = monitor_area(&monitor);
+    #[cfg_attr(not(windows), allow(unused_mut))]
+    let mut dock_builder = WindowBuilder::new()
+        .with_title("Dock da Faísca")
+        .with_decorations(false)
+        .with_transparent(true)
+        .with_always_on_top(true)
+        .with_resizable(false)
+        .with_inner_size(LogicalSize::new(600.0, 150.0))
+        .with_visible(false);
+    #[cfg(windows)]
+    {
+        use tao::platform::windows::WindowBuilderExtWindows;
+        dock_builder = dock_builder.with_skip_taskbar(true).with_no_redirection_bitmap(true);
+    }
+    let win = dock_builder.build(target).expect("janela da Dock");
+    let scale = monitor.scale_factor();
+    let (pw, ph) = (600.0 * scale, 150.0 * scale);
+    win.set_outer_position(PhysicalPosition::new((area.0 + (area.2 - pw) / 2.0).round() as i32, (area.1 + area.3 - ph).round() as i32));
+    #[cfg(windows)]
+    square_corners(&win);
+    let p = proxy.clone();
+    let view: WebView = WebViewBuilder::new_with_web_context(&mut web_context())
+        .with_transparent(true)
+        .with_initialization_script(mode.script())
+        .with_url(format!("{}/ui/dock.html", mode.base()))
+        .with_ipc_handler(move |req| {
+            let _ = p.send_event(UserEvent::Dock(i, req.body().clone()));
+        })
+        .attach(&win)
+        .expect("Dock");
+    let id = monitor_id(&monitor);
+    DockWin { win, view, monitor, size: (600.0, 150.0), shown: false, hidden: false, leaving: None, seen: Instant::now(), area, popped: false, geo: None, hits: Vec::new(), id, main, off: false, live: String::new(), wall: String::new(), stamp: Default::default() }
+}
+
+/// Uma Dock por monitor. A do principal vem marcada: é nela que a Faísca mora.
+fn make_docks(target: &tao::event_loop::EventLoopWindowTarget<UserEvent>, mode: &Mode, proxy: &tao::event_loop::EventLoopProxy<UserEvent>) -> Vec<DockWin> {
+    let monitors: Vec<_> = target.available_monitors().collect();
+    dock::BIG_ICONS.store(monitors.iter().any(|m| m.scale_factor() > 1.25), std::sync::atomic::Ordering::Relaxed);
+    let main = target.primary_monitor().and_then(|p| monitors.iter().position(|m| m.position() == p.position())).unwrap_or(0);
+    monitors.into_iter().enumerate().map(|(i, m)| make_dock(target, i, m, i == main, mode, proxy)).collect()
+}
+
+/// Fora do laço de eventos, confere o papel de parede de cada monitor e manda
+/// a amostra de quem mudou.
+fn refresh_walls(docks: &[DockWin], proxy: &tao::event_loop::EventLoopProxy<UserEvent>) {
+    let areas: Vec<wall::Area> = docks.iter().map(|d| d.area).collect();
+    let known: Vec<_> = docks.iter().map(|d| (d.stamp.clone(), d.monitor.scale_factor())).collect();
+    let p = proxy.clone();
+    std::thread::spawn(move || {
+        // Ao trocar a foto o Windows grava o arquivo em partes: se a leitura
+        // falhar, tenta mais um pouco.
+        for wait in [0, 500, 1500] {
+            std::thread::sleep(Duration::from_millis(wait));
+            let mut failed = false;
+            for ((i, now), (slot, scale)) in wall::stamps(&areas).into_iter().enumerate().zip(&known) {
+                let Ok(mut last) = slot.lock() else { continue };
+                if last.as_ref() == Some(&now) {
+                    continue;
+                }
+                match wall::script(&now, areas[i], &areas, *scale) {
+                    Some(js) => {
+                        *last = Some(now);
+                        let _ = p.send_event(UserEvent::DockWall(i, js));
+                    }
+                    None => failed = true,
+                }
+            }
+            if !failed {
+                break;
+            }
+        }
+    });
 }
 
 /// Uma Dock por monitor: cada uma substitui a barra de tarefas do seu monitor,
@@ -815,6 +1007,8 @@ struct DockWin {
     size: (f64, f64),
     shown: bool,
     hidden: bool,
+    /// Descendo: quando a janela pode sumir de vez.
+    leaving: Option<Instant>,
     seen: Instant,
     area: (f64, f64, f64, f64),
     /// Um painel da Dock está aberto (ajustes, menu…): não some sozinha.
@@ -823,6 +1017,17 @@ struct DockWin {
     geo: Option<([f64; 4], [f64; 4], [f64; 4])>,
     /// Onde a janela recebe o mouse (vazio: ela toda).
     hits: Vec<[f64; 4]>,
+    /// O número do monitor no sistema, o mesmo que cada janela aberta traz.
+    id: isize,
+    /// É a do monitor principal.
+    main: bool,
+    /// Escondida porque a barra foi pedida só no monitor principal.
+    off: bool,
+    /// O último estado mandado à página, para não repetir.
+    live: String,
+    /// A última amostra do papel de parede (a chamada pronta) e de que foto ela veio.
+    wall: String,
+    stamp: std::sync::Arc<std::sync::Mutex<Option<wall::Stamp>>>,
 }
 
 /// Retângulos que a página manda, em CSS px: "x,y,w,h;x,y,w,h".
@@ -873,6 +1078,20 @@ fn set_hit(win: &Window, rects: &[[f64; 4]]) {
     let _ = (win, rects);
 }
 
+/// Mostra ou esconde sem passar pelo tao: a cada troca ele devolve a barra de
+/// título que `square_corners` tirou, e com ela a moldura, a sombra e a
+/// animação do Windows. Aparecer também não rouba o foco de quem digita.
+fn set_shown(win: &Window, on: bool) {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{SW_HIDE, SW_SHOWNA, ShowWindow};
+        // SAFETY: a janela é nossa e está viva.
+        unsafe { ShowWindow(hwnd_of(win) as _, if on { SW_SHOWNA } else { SW_HIDE }) };
+    }
+    #[cfg(not(windows))]
+    win.set_visible(on);
+}
+
 /// Mostra ou esconde uma janela recortada. O recorte só vale com a janela à
 /// vista e já pintada: aplicado com ela escondida, ou antes do primeiro quadro
 /// depois de aparecer, o WebView2 para de pintar. Por isso, ao aparecer, ela
@@ -883,17 +1102,67 @@ fn show_win(win: &Window, view: &WebView, on: bool, hits: &[[f64; 4]]) {
         if !win.is_visible() {
             set_hit(win, &[]);
             let _ = view.set_visible(true);
-            win.set_visible(true);
+            set_shown(win, true);
             let _ = view.evaluate_script("window.hitsAgain && hitsAgain()");
         } else {
             set_hit(win, hits);
         }
     } else {
+        // Primeiro some, depois perde o recorte: ao contrário, a janela inteira
+        // (transparente) aparecia por um instante.
+        set_shown(win, false);
         set_hit(win, &[]);
-        win.set_visible(false);
         // Escondida, a página também para: sem quadros nem relógios à toa.
         let _ = view.set_visible(false);
     }
+}
+
+/// Quanto a página leva para descer a barra (`Dock.leave`), com uma folga.
+const LEAVE: Duration = Duration::from_millis(460);
+
+/// A Dock sobe ao aparecer e desce antes de sumir; quem desenha é a página. No
+/// meio da descida ela pode voltar, e sobe de onde estava.
+fn set_dock(d: &mut DockWin, on: bool) {
+    let there = d.win.is_visible();
+    if on {
+        let back = d.leaving.take().is_some();
+        show_win(&d.win, &d.view, true, &d.hits);
+        rest_view(&d.view, false);
+        #[cfg(windows)]
+        square_corners(&d.win);
+        if !there || back {
+            let _ = d.view.evaluate_script("Dock.appear()");
+        }
+    } else if !there {
+        show_win(&d.win, &d.view, false, &d.hits);
+    } else if d.leaving.is_none() {
+        d.leaving = Some(Instant::now() + LEAVE);
+        let _ = d.view.evaluate_script("Dock.leave()");
+    }
+}
+
+/// A Faísca fica na frente da Dock. As duas ficam sempre à vista, e a última que a
+/// pessoa tocou passava por cima: ao puxá-la da casinha, era a Dock.
+fn keep_front(pet: &Window, dock: &Window) {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{GW_HWNDPREV, GetWindow};
+        let (pet_h, mut h) = (hwnd_of(pet), hwnd_of(dock));
+        // Sobe pelas janelas na frente da Dock (poucas); se a Faísca não está lá, vai.
+        for _ in 0..200 {
+            // SAFETY: só leitura; uma janela que fechou no meio devolve nulo.
+            h = unsafe { GetWindow(h as _, GW_HWNDPREV) } as isize;
+            if h == pet_h {
+                return;
+            }
+            if h == 0 {
+                break;
+            }
+        }
+        raise(pet);
+    }
+    #[cfg(not(windows))]
+    let _ = (pet, dock);
 }
 
 /// O chão da Faísca e a porta da casinha, pela Dock onde ela mora (física).
@@ -933,42 +1202,94 @@ fn pet_spot(pet: &Window, scale: f64) -> Option<(f64, f64)> {
     Some((o.x as f64 + ox + size.width as f64 / 2.0, o.y as f64 + oy + size.height as f64 - 3.0 * scale))
 }
 
+/// Puxada da casinha, ela fica presa ao mouse pelo meio do corpo: a distância
+/// do mouse até o pé, em pontos.
+const PET_GRIP: f64 = 44.0;
+
+/// Abre um app que a Faísca sugeriu, do jeito que ela o conheceu: o caminho do
+/// programa que esteve em uso. Nada além de um executável que existe.
+fn open_learned(path: &str) {
+    let p = std::path::Path::new(path);
+    if p.is_absolute() && p.is_file() && p.extension().is_some_and(|e| e.eq_ignore_ascii_case("exe")) {
+        system::open_path(path);
+    }
+}
+
 /// O botão esquerdo ainda está apertado (arrastando a Faísca)?
 fn mouse_down() -> bool {
     #[cfg(windows)]
     {
-        use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON};
-        // SAFETY: só lê o estado do botão.
-        (unsafe { GetAsyncKeyState(VK_LBUTTON as i32) } as u16 & 0x8000) != 0
+        use windows_sys::Win32::UI::{
+            Input::KeyboardAndMouse::{GetAsyncKeyState, VK_LBUTTON, VK_RBUTTON},
+            WindowsAndMessaging::{GetSystemMetrics, SM_SWAPBUTTON},
+        };
+        // SAFETY: só lê o estado do botão. Ele é o físico: com os botões trocados
+        // nas Configurações, o principal é o direito.
+        unsafe {
+            let key = if GetSystemMetrics(SM_SWAPBUTTON) != 0 { VK_RBUTTON } else { VK_LBUTTON };
+            GetAsyncKeyState(key as i32) as u16 & 0x8000 != 0
+        }
     }
     #[cfg(not(windows))]
     false
 }
 
-/// Ícones de verdade, tirados em segundo plano para a Dock abrir na hora.
+/// Ícones de verdade, em segundo plano para a Dock abrir na hora. Os guardados em
+/// disco vão todos juntos; os novos, conforme o Shell entrega, quatro por vez.
 fn load_icons(apps: Vec<dock::App>, proxy: tao::event_loop::EventLoopProxy<UserEvent>) {
     if apps.is_empty() {
         return;
     }
     std::thread::spawn(move || {
-        dock::com_init();
+        let mut ready = Vec::new();
+        let mut left: Vec<String> = Vec::new();
+        for a in apps {
+            match icons::cached(&a.path) {
+                Some(png) => ready.push((a.path, dock::base64(&png))),
+                None => left.push(a.path),
+            }
+        }
+        if !ready.is_empty() {
+            let _ = proxy.send_event(UserEvent::DockIcons(ready));
+        }
         // Logo depois de entrar no Windows (ou com vários pedidos juntos) o Shell
         // às vezes não devolve o ícone: tenta de novo antes de ficar com a letra.
-        let mut left = apps;
         for wait in [0, 400, 1500, 5000] {
-            std::thread::sleep(Duration::from_millis(wait));
-            left.retain(|a| match dock::icon_png(&a.path) {
-                Some(png) => {
-                    let _ = proxy.send_event(UserEvent::DockIcon(a.path.clone(), dock::base64(&png)));
-                    false
-                }
-                None => true,
-            });
             if left.is_empty() {
                 break;
             }
+            std::thread::sleep(Duration::from_millis(wait));
+            let queue = std::sync::Mutex::new(left.into_iter());
+            let failed = std::sync::Mutex::new(Vec::new());
+            std::thread::scope(|s| {
+                for _ in 0..4 {
+                    s.spawn(|| {
+                        dock::com_init();
+                        loop {
+                            let Some(path) = queue.lock().ok().and_then(|mut q| q.next()) else { break };
+                            match icons::fetch(&path) {
+                                Some(png) => {
+                                    let _ = proxy.send_event(UserEvent::DockIcons(vec![(path, dock::base64(&png))]));
+                                }
+                                None => {
+                                    if let Ok(mut f) = failed.lock() {
+                                        f.push(path);
+                                    }
+                                }
+                            }
+                        }
+                    });
+                }
+            });
+            left = failed.into_inner().unwrap_or_default();
         }
     });
+}
+
+/// O que o menu Iniciar da Faísca mostra.
+fn start_list(recent: bool) -> String {
+    let recent = if recent { start::recent(6) } else { Vec::new() };
+    serde_json::json!({"apps": start::apps(), "recent": recent, "user": start::user()}).to_string()
 }
 
 fn main() {
@@ -981,25 +1302,37 @@ fn main() {
         // Antes de qualquer thread: ninguém mais lê o ambiente ainda.
         unsafe { std::env::set_var("WEBKIT_DISABLE_COMPOSITING_MODE", "1") };
     }
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().is_some_and(|a| a == icons::WARM) {
+        return icons::warm(args.get(1).is_some_and(|a| a == "grandes"));
+    }
+    let restarting = args.iter().any(|a| a == "--reiniciar");
     #[cfg(windows)]
     {
-        let restarting = std::env::args().any(|a| a == "--reiniciar");
         if !instance::claim(if restarting { 10_000 } else { 0 }) {
             return;
         }
         // Se o app cair, a barra de tarefas não pode ficar escondida.
         let default = std::panic::take_hook();
         std::panic::set_hook(Box::new(move |info| {
-            set_taskbar_visible(true);
+            give_back_taskbar();
             default(info);
         }));
     }
-    let Some(mode) = find_faisca() else {
+    let Some((mode, search_on)) = find_faisca(restarting) else {
         eprintln!("Não achei a Faísca na rede nem consegui ligar o oficinad.");
         return;
     };
     let event_loop = EventLoopBuilder::<UserEvent>::with_user_event().build();
     let proxy = event_loop.create_proxy();
+    if search_on {
+        let p = proxy.clone();
+        std::thread::spawn(move || {
+            if find_away().is_some() && fs::write(away_mark(), "").is_ok() {
+                let _ = p.send_event(UserEvent::Found);
+            }
+        });
+    }
     #[cfg(windows)]
     {
         let p = proxy.clone();
@@ -1018,7 +1351,9 @@ fn main() {
         .with_transparent(true)
         .with_always_on_top(true)
         .with_resizable(false)
-        .with_inner_size(LogicalSize::new(200.0, 240.0));
+        // Larga para o balão caber inteiro na tela mesmo com ela na beira; o clique só
+        // pega nela e no balão (ver `Pet.hits`).
+        .with_inner_size(LogicalSize::new(560.0, 300.0));
     #[cfg(windows)]
     {
         use tao::platform::windows::WindowBuilderExtWindows;
@@ -1054,46 +1389,19 @@ fn main() {
     let mut dock_icons: std::collections::HashMap<String, String> = std::collections::HashMap::new();
     let mut icons_loose: std::collections::HashSet<String> = std::collections::HashSet::new();
     let mut dock_peek_until: Option<Instant> = None;
-    let monitors: Vec<_> = event_loop.available_monitors().collect();
-    dock::BIG_ICONS.store(monitors.iter().any(|m| m.scale_factor() > 1.25), std::sync::atomic::Ordering::Relaxed);
-    let mut docks: Vec<DockWin> = monitors
-        .into_iter()
-        .enumerate()
-        .map(|(i, monitor)| {
-            let area = monitor_area(&monitor);
-            let mut dock_builder = WindowBuilder::new()
-                .with_title("Dock da Faísca")
-                .with_decorations(false)
-                .with_transparent(true)
-                .with_always_on_top(true)
-                .with_resizable(false)
-                .with_inner_size(LogicalSize::new(600.0, 150.0))
-                // Aparece quando a página medir a barra, já no lugar certo.
-                .with_visible(false);
-            #[cfg(windows)]
-            {
-                use tao::platform::windows::WindowBuilderExtWindows;
-                dock_builder = dock_builder.with_skip_taskbar(true).with_no_redirection_bitmap(true);
-            }
-            let win = dock_builder.build(&event_loop).expect("janela da Dock");
-            let scale = monitor.scale_factor();
-            let (pw, ph) = (600.0 * scale, 150.0 * scale);
-            win.set_outer_position(PhysicalPosition::new((area.0 + (area.2 - pw) / 2.0).round() as i32, (area.1 + area.3 - ph).round() as i32));
-            #[cfg(windows)]
-            square_corners(&win);
-            let p = proxy.clone();
-            let view: WebView = WebViewBuilder::new_with_web_context(&mut web_context())
-                .with_transparent(true)
-                .with_initialization_script(mode.script())
-                .with_url(format!("{}/ui/dock.html", mode.base()))
-                .with_ipc_handler(move |req| {
-                    let _ = p.send_event(UserEvent::Dock(i, req.body().clone()));
-                })
-                .attach(&win)
-                .expect("Dock");
-            DockWin { win, view, monitor, size: (600.0, 150.0), shown: false, hidden: false, seen: Instant::now(), area, popped: false, geo: None, hits: Vec::new() }
-        })
-        .collect();
+    let mut docks: Vec<DockWin> = make_docks(&event_loop, &mode, &proxy);
+    let mut prefs = taskbar::read();
+    let apply_screens = |docks: &mut [DockWin], prefs: taskbar::Prefs| {
+        for d in docks {
+            d.off = !prefs.all_screens && !d.main;
+        }
+    };
+    apply_screens(&mut docks, prefs.with_look(&dock_data.look));
+    refresh_walls(&docks, &proxy);
+    {
+        let p = proxy.clone();
+        taskbar::watch(move || p.send_event(UserEvent::Settings).is_ok());
+    }
 
     // A prévia das janelas, uma só para todas as Docks (só o Windows desenha
     // as miniaturas; nos outros sistemas ela nunca aparece).
@@ -1128,7 +1436,11 @@ fn main() {
     sync_media(&mut media_proc, &dock_data.look, &proxy);
     let mut tray_svc: Option<tray::Tray> = None;
     let mut tray_last = String::new();
-    let (mut wall_last, mut wall_at, mut wall_stamp) = (String::new(), None::<Instant>, wall::Stamp::default());
+    #[cfg(windows)]
+    let (mut win_key, mut win_key_on) = (None::<winkey::WinKey>, false);
+    // Quem estava na frente quando a tecla Windows abriu o menu: Esc devolve o foco.
+    #[cfg(windows)]
+    let mut start_from: Option<isize> = None;
     sync_tray(&mut tray_svc, &dock_data.look, &proxy);
 
     // O sistema medido fora do laço de eventos (a cada segundo e meio no
@@ -1176,9 +1488,22 @@ fn main() {
             sampler_thread.unpark();
         }
     };
+    // Passada a correria da abertura: a lista do Iniciar já vai para a página e os
+    // ícones que faltarem vão para o disco, antes do primeiro clique.
+    #[cfg(windows)]
+    {
+        let (p, recent, n) = (proxy.clone(), prefs.recent, docks.len());
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(2500));
+            let list = start_list(recent);
+            for i in 0..n {
+                let _ = p.send_event(UserEvent::DockStart(i, list.clone()));
+            }
+            icons::warm_apart();
+        });
+    }
     let mut sample = system::Sample::default();
     let mut targets: std::collections::HashMap<String, Option<String>> = std::collections::HashMap::new();
-    let mut last_live = String::new();
     // Processador e memória vão à Dock a cada 5 s, não a cada medida: cada
     // número novo redesenha a barra (no Linux sem placa de vídeo, isso pesa).
     let mut cpu_shown = serde_json::Value::Null;
@@ -1214,7 +1539,10 @@ fn main() {
     let talk = MenuItem::new("Conversar	Ctrl+Alt+Espaço", true, None);
     let suggest = MenuItem::new("Me sugere algo", matches!(mode, Mode::Home { .. }), None);
     let call = MenuItem::new("Chamar a Faísca para cá", matches!(mode, Mode::Body { .. }), None);
-    let show_pet = CheckMenuItem::new("Mostrar a Faísca na tela", true, dock_data.pet_visible, None);
+    let pet_on = CheckMenuItem::new("Mascote ligada", true, !dock_data.pet_off, None);
+    let pet_bed = MenuItem::new("Colocar para dormir", true, None);
+    let pet_room = MenuItem::new("Quarto da Faísca (roupas e caminhas)…", true, None);
+    let show_pet = CheckMenuItem::new("Deixar a Faísca passear pela tela", !dock_data.pet_off, dock_data.pet_visible, None);
     let start_up = CheckMenuItem::new(if cfg!(windows) { "Iniciar com o Windows" } else { "Iniciar com o sistema" }, true, autostart::enabled(), None);
     let search = MenuItem::new("Procurar a Faísca na rede de novo", true, None);
     let quit = MenuItem::new("Sair da Oficina", true, None);
@@ -1228,7 +1556,7 @@ fn main() {
     } else {
         items.push(&call);
     }
-    items.extend_from_slice(&[&sep[0], &show_pet, &show_dock, &autohide, &start_up, &sep[1], &search, &update_item, &sep[2], &quit]);
+    items.extend_from_slice(&[&pet_room, &pet_bed, &sep[0], &pet_on, &show_pet, &show_dock, &autohide, &start_up, &sep[1], &search, &update_item, &sep[2], &quit]);
     let _ = menu.append_items(&items);
     // O mesmo menu abre no botão direito da Faísca.
     #[cfg_attr(not(windows), allow(unused_variables))]
@@ -1279,13 +1607,13 @@ fn main() {
     };
     let home_mode = matches!(mode, Mode::Home { .. });
 
-    // Reaplica a borda/cantos ao mostrar (o Windows reseta isso quando uma
-    // janela escondida fica visível) e reposiciona no centro do monitor dela.
-    let show_dock_win = |d: &mut DockWin| {
-        show_win(&d.win, &d.view, true, &d.hits);
-        rest_view(&d.view, false);
-        #[cfg(windows)]
-        square_corners(&d.win);
+    // Traz de volta uma Dock que o auto-ocultar escondeu.
+    let bring_back = move |d: &mut DockWin, edge: Edge| {
+        d.hidden = false;
+        if d.leaving.is_none() {
+            place_dock(&d.win, &d.view, d.area, d.monitor.scale_factor(), d.size.0, d.size.1, edge);
+        }
+        set_dock(d, true);
     };
     let render_all = |docks: &[DockWin], data: &dock::Dock, icons: &std::collections::HashMap<String, String>| {
         let state = dock_state(data);
@@ -1307,15 +1635,12 @@ fn main() {
     let mut pet_here = true;
     // Mora na casinha da Dock e só aparece quando sai. (Escondida só depois de
     // montada: o WebView2 recusa uma janela que nasceu escondida.)
-    pet.set_visible(false);
+    set_shown(&pet, false);
     let _ = pet_view.set_visible(false);
     rest_view(&pet_view, true);
     let mut pet_hits: Vec<[f64; 4]> = Vec::new();
     // Ela mora na casinha da Dock do monitor principal e sai para passear.
-    let home_dock = event_loop
-        .primary_monitor()
-        .and_then(|p| docks.iter().position(|d| d.monitor.position() == p.position()))
-        .unwrap_or(0);
+    let mut home_dock = docks.iter().position(|d| d.main).unwrap_or(0);
     let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos() as u64).unwrap_or(7);
     let mut walker = walk::Walker::new(Instant::now(), pet.scale_factor(), seed);
     let mut walk_last = Instant::now();
@@ -1327,8 +1652,32 @@ fn main() {
     let mut pet_sleeping = false;
     // Um balão com botões aberto: ela não sai andando no meio da conversa.
     let mut pet_talking = false;
+    // Pediram para ligar, desligar ou prender a mascote na Dock.
+    let mut mascot_changed = false;
+    // Na mão da pessoa: quem leva a janela dela até o mouse é o laço. (Puxada da
+    // casinha, o arraste nasceu na janela da Dock, que não pode passá-lo a outra.)
+    let mut pulled = false;
+    let mut pull_done = false;
+    // Do mouse até o pé dela, enquanto está na mão.
+    let mut grip = (0.0, 0.0);
+    // Com ela na mão, em cima da Dock: a casinha se abre para recebê-la.
+    let mut over_dock = false;
+    // O que a mente dela sabe do computador: app em foco e presença, a cada minuto.
+    let mut mind_focus = String::new();
+    let mut mind_presence: Option<Instant> = None;
+    // Abre a caminha na casinha e conta à mente que ela foi descansar (10 a 15 min).
+    let bed_mode = mode.clone();
+    let go_to_bed = move |docks: &[DockWin]| {
+        let odd = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.subsec_millis()).unwrap_or(0);
+        let secs = 600 + odd as u64 * 300 / 1000;
+        tell_mind(&bed_mode, serde_json::json!([{ "kind": "pet_rest", "secs": secs }]));
+        for d in docks {
+            let _ = d.view.evaluate_script(&format!("Dock.nap({secs})"));
+        }
+    };
     // O que a janela e a página fazem a cada fase do passeio.
-    let pet_act = |act: walk::Act, w: &walk::Walker, pet: &Window, view: &WebView, docks: &[DockWin], show: bool, hits: &[[f64; 4]]| match act {
+    let put_to_bed = go_to_bed.clone();
+    let pet_act = move |act: walk::Act, w: &walk::Walker, pet: &Window, view: &WebView, docks: &[DockWin], show: bool, hits: &[[f64; 4]]| match act {
         walk::Act::Rise => {
             put_pet(pet, w);
             if show {
@@ -1349,27 +1698,37 @@ fn main() {
         walk::Act::Dive => {
             let _ = view.evaluate_script("Oficina.dive()");
         }
-        walk::Act::Hidden => {
+        walk::Act::Nudge => {
+            let _ = view.evaluate_script("Oficina.nudge()");
+            for d in docks {
+                let _ = d.view.evaluate_script("Dock.nudged()");
+            }
+        }
+        walk::Act::Hidden { bed } => {
             show_win(pet, view, false, hits);
             rest_view(view, true);
             let _ = view.evaluate_script("Oficina.home(true)");
             for d in docks {
                 let _ = d.view.evaluate_script("Dock.away(false)");
             }
+            if bed {
+                put_to_bed(docks);
+            }
         }
     };
     event_loop.run(move |event, target, flow| {
-        // Com auto-ocultar, olha o mouse a cada 120 ms quando ele está perto da borda
-        // e a cada 400 ms longe dela; sem auto-ocultar, só confere a área dos
+        // Com auto-ocultar, olha o mouse a cada 60 ms quando ele está perto da borda
+        // e a cada 250 ms longe dela; sem auto-ocultar, só confere a área dos
         // monitores a cada 3 s (resolução ou barra de tarefas mudaram).
         let watching = dock_data.visible && dock_data.autohide && docks.iter().any(|d| d.shown);
         let next = Instant::now()
             + match (watching, pointer_near) {
-                (true, true) => Duration::from_millis(120),
-                (true, false) => Duration::from_millis(400),
+                (true, true) => Duration::from_millis(60),
+                (true, false) => Duration::from_millis(250),
                 _ => Duration::from_secs(3),
             };
         let next = peek_hide.map_or(next, |t| t.min(next));
+        let next = docks.iter().filter_map(|d| d.leaving).fold(next, |a, t| a.min(t));
         let chat_gone = chat_closed.map(|t| t + Duration::from_secs(60));
         let next = chat_gone.map_or(next, |t| t.min(next));
         *flow = ControlFlow::WaitUntil(tray_until.map_or(next, |t| t.min(next)));
@@ -1392,9 +1751,25 @@ fn main() {
                         chat = None;
                     }
                 }
+                for d in docks.iter_mut().filter(|d| d.leaving.is_some_and(|t| Instant::now() >= t)) {
+                    d.leaving = None;
+                    show_win(&d.win, &d.view, false, &d.hits);
+                    rest_view(&d.view, true);
+                }
                 if peek_hide.is_some_and(|t| Instant::now() >= t) {
                     peek_hide = None;
                     peek.hide(peek_hwnd);
+                }
+                // Ligaram ou desligaram um monitor: as Docks nascem de novo, uma em cada.
+                let mut ids: Vec<isize> = target.available_monitors().map(|m| monitor_id(&m)).collect();
+                let mut have: Vec<isize> = docks.iter().map(|d| d.id).collect();
+                ids.sort_unstable();
+                have.sort_unstable();
+                if !ids.is_empty() && ids != have {
+                    docks = make_docks(target, &mode, &proxy);
+                    apply_screens(&mut docks, prefs.with_look(&dock_data.look));
+                    home_dock = docks.iter().position(|d| d.main).unwrap_or(0);
+                    refresh_walls(&docks, &proxy);
                 }
                 for d in &mut docks {
                     let area = monitor_area(&d.monitor);
@@ -1403,13 +1778,18 @@ fn main() {
                         place_dock(&d.win, &d.view, d.area, d.monitor.scale_factor(), d.size.0, d.size.1, edge_of(&dock_data.look));
                     }
                 }
+                #[cfg(windows)]
+                fit_windows(&docks, &dock_data);
                 if watching {
                     let now = Instant::now();
                     // Quanto tempo a Dock espera, sem o mouse, para sumir (Ajustes › Aparência).
                     let hide_after = Duration::from_millis(dock_data.look.get("hide_delay").and_then(|v| v.as_u64()).unwrap_or(800).clamp(200, 5000));
                     let peeking = dock_peek_until.is_some_and(|t| now < t);
                     pointer_near = false;
-                    for d in &mut docks {
+                    // Indo pegar a Faísca, de pé no chão onde a Dock se esconde: a Dock não
+                    // aparece, senão ela pularia para cima e fugiria do mouse.
+                    let on_pet = pet.is_visible() && pet.cursor_position().is_ok_and(|c| walker.covers(c.x, c.y));
+                    for d in docks.iter_mut().filter(|d| !d.off) {
                         let picker = d.popped;
                         if let Some((at_edge, over, near)) = dock_pointer(d, edge_of(&dock_data.look)) {
                             pointer_near |= near || over;
@@ -1419,18 +1799,14 @@ fn main() {
                             // Escondida e o mouse ou encostou embaixo ou já está sobre a área
                             // dela (sua margem é generosa e chega perto do fundo da tela):
                             // os dois casos devem reaparecer, não só o primeiro que bater.
-                            if d.hidden && (at_edge || over) {
-                                d.hidden = false;
+                            if d.hidden && (at_edge || over) && !on_pet {
                                 d.seen = now;
-                                place_dock(&d.win, &d.view, d.area, d.monitor.scale_factor(), d.size.0, d.size.1, edge_of(&dock_data.look));
-                                show_dock_win(d);
-                                let _ = d.view.evaluate_script("Dock.appear()");
+                                bring_back(d, edge_of(&dock_data.look));
                             }
                         }
                         if !d.hidden && !peeking && !picker && now.duration_since(d.seen) > hide_after {
                             d.hidden = true;
-                            show_win(&d.win, &d.view, false, &d.hits);
-                            rest_view(&d.view, true);
+                            set_dock(d, false);
                         }
                     }
                 }
@@ -1442,20 +1818,20 @@ fn main() {
                             w.set_visible(false);
                             chat_closed = Some(Instant::now());
                         }
-                        _ => open_chat(&mut chat, target, true),
+                        _ => {
+                            open_chat(&mut chat, target, true);
+                            tell_mind(&mode, serde_json::json!([{ "kind": "chat_open" }]));
+                        }
                     }
                 } else if let Some(i) = hotkey_env.get(&id).copied() {
                     let _ = proxy.send_event(UserEvent::Dock(0, format!("switch:{i}")));
                     // Mostra a Dock por um instante, para ver em que ambiente ficou.
                     if dock_data.visible {
                         dock_peek_until = Some(Instant::now() + Duration::from_millis(1500));
-                        for d in &mut docks {
+                        for d in docks.iter_mut().filter(|d| !d.off) {
                             d.seen = Instant::now();
                             if d.hidden {
-                                d.hidden = false;
-                                place_dock(&d.win, &d.view, d.area, d.monitor.scale_factor(), d.size.0, d.size.1, edge_of(&dock_data.look));
-                                show_dock_win(d);
-                                let _ = d.view.evaluate_script("Dock.appear()");
+                                bring_back(d, edge_of(&dock_data.look));
                             }
                         }
                     }
@@ -1507,6 +1883,12 @@ fn main() {
                     place_dock(&d.win, &d.view, d.area, d.monitor.scale_factor(), d.size.0, d.size.1, edge_of(&dock_data.look));
                 }
             }
+            // Um clique na Dock a traz para a frente de tudo: a Faísca volta para cima dela.
+            Event::WindowEvent { window_id, event: WindowEvent::Focused(true), .. } if pet.is_visible() && docks.iter().any(|d| d.win.id() == window_id && !d.popped) => {
+                if let Some(d) = docks.iter().find(|d| d.win.id() == window_id) {
+                    keep_front(&pet, &d.win);
+                }
+            }
             Event::WindowEvent { window_id, event: WindowEvent::CloseRequested, .. } => {
                 // Fechar a conversa só esconde; a Faísca continua aqui.
                 if let Some((w, _)) = chat.as_ref().filter(|(w, _)| w.id() == window_id) {
@@ -1518,16 +1900,26 @@ fn main() {
                 "chat" | "listen" => open_chat(&mut chat, target, true),
                 "drag" => {
                     if !walker.home {
-                        walker.dragging = true;
                         drag_since = Instant::now();
                         pet_due = Instant::now();
-                        let _ = pet_view.evaluate_script("Oficina.walk(0)");
-                        let _ = pet.drag_window();
+                        let _ = pet_view.evaluate_script("Oficina.held(true)");
+                        // Onde a pessoa a segurou, ou o mais perto disso se o puxão foi rápido.
+                        let hand = pet.cursor_position().ok().filter(|_| cfg!(windows));
+                        pulled = hand.is_some();
+                        if let Some(c) = hand {
+                            let s = walker.scale;
+                            grip = ((walker.x - c.x).clamp(-30.0 * s, 30.0 * s), (walker.y - c.y).clamp(12.0 * s, 92.0 * s));
+                            walker.pull(c.x + grip.0, c.y + grip.1);
+                        } else {
+                            walker.dragging = true;
+                            let _ = pet.drag_window();
+                        }
                     }
                 }
                 "show" => {
                     pet_here = true;
-                    let on = dock_data.pet_visible && !walker.home;
+                    let _ = pet_view.evaluate_script(&format!("Oficina.docked = {}", dock_data.mascot() != dock::Mascot::Roams));
+                    let on = dock_data.mascot() == dock::Mascot::Roams && !walker.home;
                     show_win(&pet, &pet_view, on, &pet_hits);
                     rest_view(&pet_view, !on);
                     pet_due = Instant::now();
@@ -1540,7 +1932,7 @@ fn main() {
                 "out" => {
                     // Algo para dizer com botões: sai de casa e espera a resposta.
                     pet_talking = true;
-                    if pet_here && dock_data.pet_visible {
+                    if pet_here && dock_data.mascot() == dock::Mascot::Roams {
                         let (floor, door) = pet_floor(&docks[home_dock], edge_of(&dock_data.look), dock_data.visible);
                         if let Some(a) = walker.call_out(door, &floor, Instant::now()) {
                             pet_act(a, &walker, &pet, &pet_view, &docks, true, &pet_hits);
@@ -1549,10 +1941,38 @@ fn main() {
                     }
                 }
                 "quiet" => pet_talking = false,
+                // Humor, sono, roupa ou caminha mudaram: a casinha acompanha já.
+                "mind" => {
+                    for d in &docks {
+                        let _ = d.view.evaluate_script("Dock.mindSoon()");
+                    }
+                }
+                // Presa na Dock, quem pergunta por ela é a casinha.
+                m if m.starts_with("ask:") => {
+                    if dock_data.mascot() == dock::Mascot::Docked {
+                        if let (Ok(q), Some(d)) = (serde_json::from_str::<serde_json::Value>(&m[4..]), docks.get(home_dock)) {
+                            let _ = d.view.evaluate_script(&format!("Dock.ask({q})"));
+                        }
+                    }
+                }
+                m if m.starts_with("waiting:") => {
+                    for d in &docks {
+                        let _ = d.view.evaluate_script(&format!("Dock.waiting({})", &m[8..] == "1"));
+                    }
+                }
+                m if m.starts_with("open-app:") => open_learned(&m[9..]),
+                m if m.starts_with("tell:") => {
+                    let _ = proxy.send_event(UserEvent::Tell(m[5..].to_string()));
+                }
                 m if m.starts_with("mood:") => {
                     let (mood, sleeping) = m[5..].split_once(',').unwrap_or((&m[5..], "0"));
                     pet_restless = matches!(mood, "carente" | "entediada" | "curiosa");
+                    let woke = pet_sleeping && sleeping != "1";
                     pet_sleeping = sleeping == "1";
+                    if woke {
+                        walker.woke(Instant::now());
+                        pet_due = Instant::now();
+                    }
                 }
                 m if m.starts_with("hit:") => {
                     pet_hits = parse_rects(&m[4..]);
@@ -1626,8 +2046,17 @@ fn main() {
                         if let (false, Some(d)) = (tray_last.is_empty(), docks.get(i)) {
                             let _ = d.view.evaluate_script(&format!("Dock.tray({tray_last})"));
                         }
-                        if let (false, Some(d)) = (wall_last.is_empty(), docks.get(i)) {
-                            let _ = d.view.evaluate_script(&format!("Dock.wall(\"{wall_last}\")"));
+                        if let Some(d) = docks.get(i) {
+                            if !d.wall.is_empty() {
+                                let _ = d.view.evaluate_script(&d.wall);
+                            }
+                            let _ = d.view.evaluate_script(&format!("Dock.prefs({})", prefs.json(docks.len())));
+                            // Os abertos que não estão fixados têm o ícone pedido uma vez só:
+                            // uma Dock que nasceu depois (monitor novo) recebe os já tirados.
+                            let open: std::collections::HashSet<&String> = sample.wins.iter().map(|w| &w.path).collect();
+                            for (path, url) in open.into_iter().filter_map(|p| dock_icons.get_key_value(p)) {
+                                let _ = d.view.evaluate_script(&format!("Dock.icon({}, {})", serde_json::json!(path), serde_json::json!(url)));
+                            }
                         }
                         if let (Mode::Home { token }, Some(d)) = (&mode, docks.get(i)) {
                             if let Some(c) = settings_tint(token) {
@@ -1679,7 +2108,8 @@ fn main() {
                         let at = req.as_ref().and_then(|v| Some((v.get("path")?.as_str()?.to_string(), v["x"].as_f64()?, v["y"].as_f64()?, v["w"].as_f64()?, v["h"].as_f64()?)));
                         match (at, docks.get(i)) {
                             (Some((path, x, y, w, h)), Some(d)) if !d.popped => {
-                                let hwnds: Vec<isize> = app_windows(&path, &sample, &mut targets).iter().filter(|w| !system::minimized(w.hwnd)).map(|w| w.hwnd).collect();
+                                let place = prefs.with_look(&dock_data.look).windows;
+                                let hwnds: Vec<isize> = windows_here(app_windows(&path, &sample, &mut targets), place, &docks, i).iter().filter(|w| !system::minimized(w.hwnd)).map(|w| w.hwnd).collect();
                                 match d.win.inner_position() {
                                     Ok(pos) if !hwnds.is_empty() => {
                                         let s = d.monitor.scale_factor();
@@ -1703,7 +2133,7 @@ fn main() {
                     }
                     "open" => {
                         peek.hide(peek_hwnd);
-                        let wins = app_windows(arg, &sample, &mut targets);
+                        let wins = windows_here(app_windows(arg, &sample, &mut targets), prefs.with_look(&dock_data.look).windows, &docks, i);
                         if wins.is_empty() {
                             dock::launch(arg)
                         } else {
@@ -1759,6 +2189,15 @@ fn main() {
                             want_kbd.store(has_widget(&dock_data.look, "layout"), std::sync::atomic::Ordering::Relaxed);
                             sync_media(&mut media_proc, &dock_data.look, &proxy);
                             sync_tray(&mut tray_svc, &dock_data.look, &proxy);
+                            apply_screens(&mut docks, prefs.with_look(&dock_data.look));
+                            for d in docks.iter_mut().filter(|d| d.shown) {
+                                let on = dock_data.visible && !d.off;
+                                if on != d.win.is_visible() && !d.hidden {
+                                    set_dock(d, on);
+                                }
+                            }
+                            // Pode ter mudado o que cada Dock mostra.
+                            let _ = proxy.send_event(UserEvent::Live(Box::new(sample.clone())));
                             if moved {
                                 for d in &docks {
                                     place_dock(&d.win, &d.view, d.area, d.monitor.scale_factor(), d.size.0, d.size.1, edge_of(&dock_data.look));
@@ -1793,7 +2232,13 @@ fn main() {
                     "calendar" => system::press("calendar"),
                     "power" if cfg!(windows) => system::open_path("ms-settings:batterysaver"),
                     "say" => {
-                        let _ = pet_view.evaluate_script(&format!("Oficina.say({})", serde_json::json!(arg)));
+                        let _ = proxy.send_event(UserEvent::Tell(arg.to_string()));
+                    }
+                    "mascot" => {
+                        if let Some(m) = dock::Mascot::parse(arg) {
+                            dock_data.set_mascot(m);
+                            mascot_changed = true;
+                        }
                     }
                     "pop" => {
                         if arg == "1" {
@@ -1801,11 +2246,24 @@ fn main() {
                         }
                         if let Some(d) = docks.get_mut(i) {
                             d.popped = arg == "1";
+                            #[cfg(windows)]
+                            if !d.popped {
+                                start_from = None;
+                            }
                             if d.popped {
                                 // O painel passa na frente da Faísca, não atrás dela.
                                 raise(&d.win);
+                            } else if pet.is_visible() {
+                                keep_front(&pet, &d.win);
                             }
                             d.seen = Instant::now();
+                        }
+                    }
+                    // Fecharam o menu sem escolher nada: o foco volta para onde estava.
+                    "back" => {
+                        #[cfg(windows)]
+                        if let (Some(h), true) = (start_from.take(), system::foreground_is_mine()) {
+                            system::bring_front(h);
                         }
                     }
                     "autohide" => {
@@ -1822,7 +2280,10 @@ fn main() {
                         if dock_data.look.get("follow").and_then(|v| v.as_bool()).unwrap_or(false) {
                             let mut exes = |e: usize| -> Vec<String> {
                                 let apps = dock_data.envs.get(e).map(|e| e.apps.clone()).unwrap_or_default();
-                                apps.iter().filter_map(|a| targets.entry(a.path.clone()).or_insert_with(|| dock::target(&a.path)).clone()).collect()
+                                let wanted: Vec<String> = apps.iter().filter_map(|a| targets.entry(a.path.clone()).or_insert_with(|| dock::target(&a.path)).clone()).collect();
+                                // O executável aberto de um app da Loja não é o caminho dele.
+                                let open = sample.wins.iter().filter(|w| wanted.iter().any(|t| t.starts_with("pkg:") && start::same(t, &w.exe))).map(|w| w.exe.clone()).collect::<Vec<_>>();
+                                wanted.into_iter().chain(open).collect()
                             };
                             let (leaving, entering) = (exes(from), exes(dock_data.active));
                             follow.switch(from, dock_data.active, &leaving, &entering, &sample.wins);
@@ -1830,6 +2291,9 @@ fn main() {
                         // Trocou de ambiente: um giro de alegria, onde ela estiver.
                         if from != dock_data.active && !walker.home {
                             let _ = pet_view.evaluate_script("Oficina.spin()");
+                        }
+                        if let Some(e) = dock_data.current().filter(|_| from != dock_data.active) {
+                            tell_mind(&mode, serde_json::json!([{ "kind": "env_switch", "name": e.name }]));
                         }
                         changed = true;
                     }
@@ -1873,28 +2337,118 @@ fn main() {
                                 if !d.shown {
                                     d.shown = true;
                                     d.seen = Instant::now();
-                                    show_win(&d.win, &d.view, dock_data.visible, &d.hits);
-                                    #[cfg(windows)]
-                                    if dock_data.visible {
-                                        square_corners(&d.win);
-                                    }
+                                    set_dock(d, dock_data.visible && !d.off);
                                 }
                             }
                             // Primeira Dock a aparecer: some com a barra de tarefas (de todo monitor).
                             #[cfg(windows)]
                             if dock_data.visible && docks.iter().filter(|d| d.shown).count() == 1 {
                                 set_taskbar_visible(false);
+                                fit_windows(&docks, &dock_data);
                             }
                         }
                     }
+                    // O menu Iniciar da Faísca: a lista sai de outra thread e chega em `DockStart`.
+                    "start" => {
+                        let p = proxy.clone();
+                        let recent = prefs.recent;
+                        std::thread::spawn(move || {
+                            let _ = p.send_event(UserEvent::DockStart(i, start_list(recent)));
+                        });
+                    }
+                    "power" => start::power(arg),
+                    "admin" => system::open_admin(arg),
+                    "winset" if start::settings_uri(arg) => system::open_path(arg),
+                    "central" => {
+                        if let Some(d) = docks.get(i) {
+                            let (volume, mute) = audio::get().map_or((None, false), |(v, m)| (Some((v * 100.0).round()), m));
+                            let _ = d.view.evaluate_script(&format!("Dock.central({})", serde_json::json!({"volume": volume, "mute": mute})));
+                        }
+                    }
+                    "volume" => {
+                        if let Ok(v) = arg.parse::<f32>() {
+                            audio::set(v / 100.0);
+                        }
+                    }
+                    "mute" => audio::mute(arg == "1"),
                     "picker" => {
                         let p = proxy.clone();
                         std::thread::spawn(move || {
-                            let list = serde_json::to_string(&dock::installed()).unwrap_or_default();
+                            let list = serde_json::to_string(&start::apps()).unwrap_or_default();
                             let _ = p.send_event(UserEvent::DockApps(i, list));
                         });
                     }
                     "faisca" => open_chat(&mut chat, target, true),
+                    // Puxaram a Faísca para fora da casinha: ela vai para o mouse.
+                    "pull" => {
+                        if pet_here && walker.home && dock_data.mascot() != dock::Mascot::Off {
+                            if let Ok(c) = pet.cursor_position() {
+                                peek.hide(peek_hwnd);
+                                home_dock = i;
+                                pulled = true;
+                                over_dock = true;
+                                pet_talking = false;
+                                pet_sleeping = false;
+                                grip = (0.0, PET_GRIP * walker.scale);
+                                walker.pull(c.x, c.y + grip.1);
+                                put_pet(&pet, &walker);
+                                let _ = pet_view.evaluate_script("Oficina.held(true)");
+                                show_win(&pet, &pet_view, true, &pet_hits);
+                                rest_view(&pet_view, false);
+                                for d in &docks {
+                                    let _ = d.view.evaluate_script("Dock.away(true);Dock.nest(true)");
+                                }
+                                drag_since = Instant::now();
+                                pet_due = Instant::now();
+                                tell_mind(&mode, serde_json::json!([{ "kind": "pet_drag" }]));
+                            }
+                        }
+                    }
+                    // O mouse andou (ou soltou) com ela na mão.
+                    "pulling" if pulled => pet_due = Instant::now(),
+                    "pulled" if pulled => {
+                        pull_done = true;
+                        pet_due = Instant::now();
+                    }
+                    "bed" => {
+                        let (floor, door) = pet_floor(&docks[home_dock], edge_of(&dock_data.look), dock_data.visible);
+                        match door.filter(|_| !walker.home) {
+                            Some(d) => {
+                                if let Some(a) = walker.put_to_bed(d, &floor, Instant::now()) {
+                                    pet_act(a, &walker, &pet, &pet_view, &docks, true, &pet_hits);
+                                }
+                                pet_due = Instant::now();
+                            }
+                            None => {
+                                walker.nap(Instant::now());
+                                go_to_bed(&docks);
+                            }
+                        }
+                    }
+                    // Um ícone da Dock para ela ir ver de perto.
+                    "visit" => {
+                        let quiet = pet_talking || chat.as_ref().is_some_and(|(w, _)| w.is_visible());
+                        if let (true, Ok(x)) = (pet_here && i == home_dock && !quiet && !pet_sleeping && dock_data.mascot() == dock::Mascot::Roams, arg.parse::<f64>()) {
+                            let edge = edge_of(&dock_data.look);
+                            let (floor, door) = pet_floor(&docks[home_dock], edge, dock_data.visible);
+                            if let Some(at) = on_screen(&docks[home_dock], [x, 0.0, 1.0, 1.0], edge).filter(|_| x.is_finite()) {
+                                if let Some(a) = walker.visit(at.0, door, &floor, Instant::now()) {
+                                    pet_act(a, &walker, &pet, &pet_view, &docks, true, &pet_hits);
+                                }
+                                pet_due = Instant::now();
+                            }
+                        }
+                    }
+                    // Mudaram o jeito dela no quarto: o pet e as outras Docks acompanham.
+                    "relook" => {
+                        let _ = pet_view.evaluate_script("Oficina.relook()");
+                        for d in &docks {
+                            let _ = d.view.evaluate_script("Dock.relook()");
+                        }
+                    }
+                    "answer" => {
+                        let _ = pet_view.evaluate_script(&format!("Oficina.answer({})", arg.parse::<u8>().unwrap_or(99)));
+                    }
                     // Ícones dos apps à vista no "Adicionar app": vão só para quem
                     // pediu, sem ficar guardados aqui.
                     "icons" => {
@@ -1911,58 +2465,92 @@ fn main() {
                 }
                 if changed {
                     dock_data.save(&data_dir());
-                    last_live.clear();
+                    for d in &mut docks {
+                        d.live.clear();
+                    }
                     let _ = proxy.send_event(UserEvent::Live(Box::new(sample.clone())));
                     let apps = render_all(&docks, &dock_data, &dock_icons);
                     // Ícones já tirados vão do cache; só os novos passam pelo Shell.
                     load_icons(apps.into_iter().filter(|a| !dock_icons.contains_key(&a.path)).collect(), proxy.clone());
                 }
             }
-            Event::UserEvent(UserEvent::DockIcon(path, b64)) => {
-                let url = format!("data:image/png;base64,{b64}");
+            Event::UserEvent(UserEvent::DockIcons(list)) => {
+                let list: Vec<(String, String)> = list.into_iter().map(|(path, b64)| (path, format!("data:image/png;base64,{b64}"))).collect();
+                let js = format!("Dock.icons({})", serde_json::json!(list));
                 for d in &docks {
-                    let _ = d.view.evaluate_script(&format!("Dock.icon({}, {})", serde_json::json!(path), serde_json::json!(url)));
+                    let _ = d.view.evaluate_script(&js);
                 }
-                if !icons_loose.remove(&path) {
-                    dock_icons.insert(path, url);
+                for (path, url) in list {
+                    if !icons_loose.remove(&path) {
+                        dock_icons.insert(path, url);
+                    }
                 }
             }
-            Event::UserEvent(UserEvent::DockWall(b64)) => {
-                wall_last = format!("data:image/png;base64,{b64}");
-                for d in &docks {
-                    let _ = d.view.evaluate_script(&format!("Dock.wall(\"{wall_last}\")"));
+            Event::UserEvent(UserEvent::DockWall(i, js)) => {
+                if let Some(d) = docks.get_mut(i) {
+                    let _ = d.view.evaluate_script(&js);
+                    d.wall = js;
+                }
+            }
+            Event::UserEvent(UserEvent::Settings) => {
+                refresh_walls(&docks, &proxy);
+                // Trocar o papel de parede faz o Explorer guardar de novo a faixa da barra.
+                #[cfg(windows)]
+                fit_windows(&docks, &dock_data);
+                let now = taskbar::read();
+                if now != prefs {
+                    prefs = now;
+                    apply_screens(&mut docks, prefs.with_look(&dock_data.look));
+                    let json = prefs.json(docks.len());
+                    for d in &mut docks {
+                        let on = dock_data.visible && !d.off;
+                        if d.shown && !d.hidden && on != d.win.is_visible() {
+                            set_dock(d, on);
+                        }
+                        let _ = d.view.evaluate_script(&format!("Dock.prefs({json})"));
+                    }
+                    let _ = proxy.send_event(UserEvent::Live(Box::new(sample.clone())));
                 }
             }
             Event::UserEvent(UserEvent::Live(s)) => {
                 sample = *s;
-                // De carona na medida do sistema: o papel de parede mudou?
-                if wall_at.is_none_or(|t| t.elapsed() >= Duration::from_secs(10)) {
-                    wall_at = Some(Instant::now());
-                    let now = wall::stamp();
-                    if now != wall_stamp {
-                        wall_stamp = now.clone();
-                        let p = proxy.clone();
-                        std::thread::spawn(move || {
-                            if let Some(png) = wall::sample(&now) {
-                                let _ = p.send_event(UserEvent::DockWall(dock::base64(&png)));
-                            }
-                        });
+                let place = prefs.with_look(&dock_data.look).windows;
+                let on = docks.iter().filter(|d| !d.off).count();
+                let fresh = cpu_at.elapsed() >= Duration::from_secs(5);
+                for d in &mut docks {
+                    let (main, id) = (d.main, d.id);
+                    let mut live = dock_live(&dock_data, &sample, &mut targets, &|w| taskbar::shows(place, on, main, w.monitor == id));
+                    if fresh {
+                        cpu_shown = serde_json::json!([live["cpu"], live["mem"], live["net"]]);
+                        cpu_at = Instant::now();
                     }
-                }
-                let mut live = dock_live(&dock_data, &sample, &mut targets);
-                if cpu_at.elapsed() >= Duration::from_secs(5) {
-                    cpu_shown = serde_json::json!([live["cpu"], live["mem"], live["net"]]);
-                    cpu_at = Instant::now();
-                }
-                live["cpu"] = cpu_shown[0].clone();
-                live["mem"] = cpu_shown[1].clone();
-                live["net"] = cpu_shown[2].clone();
-                let live = live.to_string();
-                if live != last_live {
-                    for d in &docks {
+                    live["cpu"] = cpu_shown[0].clone();
+                    live["mem"] = cpu_shown[1].clone();
+                    live["net"] = cpu_shown[2].clone();
+                    let live = live.to_string();
+                    if live != d.live {
                         let _ = d.view.evaluate_script(&format!("Dock.live({live})"));
+                        d.live = live;
                     }
-                    last_live = live;
+                }
+                // A mente dela aprende os seus hábitos: qual app está em uso e, a cada
+                // minuto, se tem alguém aqui. Sem isso ela nunca pede roupa nem sugere nada.
+                #[cfg(windows)]
+                if home_mode && !dock_data.pet_off {
+                    let mut news = Vec::new();
+                    if let Some(w) = sample.wins.iter().find(|w| w.front && w.path != mind_focus) {
+                        mind_focus = w.path.clone();
+                        let name = sample.names.get(&w.exe).cloned().unwrap_or_else(|| system::app_name(&w.path));
+                        news.push(serde_json::json!({ "kind": "app_focus", "bundle": w.path, "name": name }));
+                    }
+                    if mind_presence.is_none_or(|t| t.elapsed() >= Duration::from_secs(60)) {
+                        mind_presence = Some(Instant::now());
+                        let running: std::collections::BTreeSet<&str> = sample.wins.iter().map(|w| w.path.as_str()).collect();
+                        news.push(serde_json::json!({ "kind": "presence", "idle": system::idle_secs(), "running": running }));
+                    }
+                    if !news.is_empty() {
+                        tell_mind(&mode, serde_json::Value::Array(news));
+                    }
                 }
                 // Ícone dos abertos que não estão fixados, uma vez cada.
                 let new: Vec<dock::App> = sample
@@ -1983,6 +2571,49 @@ fn main() {
                     let _ = d.view.evaluate_script(&format!("Dock.stack({list})"));
                 }
             }
+            #[cfg(windows)]
+            Event::UserEvent(UserEvent::WinKey) => {
+                // No monitor do mouse, como a Dock; sem Dock nele, na principal.
+                let at = target.cursor_position().ok().and_then(|p| {
+                    docks.iter().position(|d| {
+                        let (o, s) = (d.monitor.position(), d.monitor.size());
+                        !d.off && p.x >= o.x as f64 && p.y >= o.y as f64 && p.x < o.x as f64 + s.width as f64 && p.y < o.y as f64 + s.height as f64
+                    })
+                });
+                if let (true, Some(d)) = (dock_data.visible, docks.get_mut(at.unwrap_or(home_dock))) {
+                    d.seen = Instant::now();
+                    dock_peek_until = Some(Instant::now() + Duration::from_millis(1500));
+                    if d.hidden {
+                        bring_back(d, edge_of(&dock_data.look));
+                    }
+                    if let Some(before) = system::bring_front(hwnd_of(&d.win)) {
+                        start_from = Some(before);
+                    }
+                    // Com um painel aberto o foco já é da página; pedir de novo o fecharia.
+                    if !d.popped {
+                        let _ = d.view.focus();
+                    }
+                    let _ = d.view.evaluate_script("Dock.startKey()");
+                }
+            }
+            Event::UserEvent(UserEvent::Tell(text)) => {
+                let text = serde_json::json!(text);
+                if pet.is_visible() {
+                    let _ = pet_view.evaluate_script(&format!("Oficina.say({text})"));
+                } else if let (true, Some(d)) = (dock_data.visible, docks.get_mut(home_dock)) {
+                    dock_peek_until = Some(Instant::now() + Duration::from_secs(8));
+                    d.seen = Instant::now();
+                    if d.hidden {
+                        bring_back(d, edge_of(&dock_data.look));
+                    }
+                    let _ = d.view.evaluate_script(&format!("Dock.say({text})"));
+                }
+            }
+            Event::UserEvent(UserEvent::DockStart(i, json)) => {
+                if let Some(d) = docks.get(i) {
+                    let _ = d.view.evaluate_script(&format!("Dock.start({json})"));
+                }
+            }
             Event::UserEvent(UserEvent::DockApps(i, list)) => {
                 if let Some(d) = docks.get(i) {
                     let _ = d.view.evaluate_script(&format!("Dock.picker({list})"));
@@ -1990,6 +2621,14 @@ fn main() {
             }
             Event::UserEvent(UserEvent::CheckUpdate) => check_update(&pet_view, false),
             Event::UserEvent(UserEvent::TrayClick | UserEvent::Again) => open_chat(&mut chat, target, true),
+            // A mente dela está em outro computador: recomeça como corpo de lá.
+            Event::UserEvent(UserEvent::Found) => {
+                shutdown(&mode);
+                if let Ok(exe) = std::env::current_exe() {
+                    let _ = Command::new(exe).arg("--reiniciar").spawn();
+                }
+                *flow = ControlFlow::Exit;
+            }
             Event::UserEvent(UserEvent::Quit) => {
                 shutdown(&mode);
                 *flow = ControlFlow::Exit;
@@ -2002,29 +2641,30 @@ fn main() {
                     }
                 } else if id == *autohide.id() {
                     dock_data.autohide = autohide.is_checked();
+                    #[cfg(windows)]
+                    fit_windows(&docks, &dock_data);
                     for d in &mut docks {
                         d.hidden = false;
                         d.seen = Instant::now();
-                        show_win(&d.win, &d.view, dock_data.visible, &d.hits);
-                        #[cfg(windows)]
-                        if dock_data.visible {
-                            square_corners(&d.win);
-                        }
+                        set_dock(d, dock_data.visible && !d.off);
                     }
                     dock_data.save(&data_dir());
                 } else if id == *show_dock.id() {
                     dock_data.visible = show_dock.is_checked();
                     for d in &mut docks {
                         d.hidden = false;
-                        show_win(&d.win, &d.view, dock_data.visible, &d.hits);
                         if dock_data.visible {
                             place_dock(&d.win, &d.view, d.area, d.monitor.scale_factor(), d.size.0, d.size.1, edge_of(&dock_data.look));
-                            #[cfg(windows)]
-                            square_corners(&d.win);
                         }
+                        set_dock(d, dock_data.visible && !d.off);
                     }
                     #[cfg(windows)]
-                    set_taskbar_visible(!dock_data.visible);
+                    if dock_data.visible {
+                        set_taskbar_visible(false);
+                        fit_windows(&docks, &dock_data);
+                    } else {
+                        give_back_taskbar();
+                    }
                     dock_data.save(&data_dir());
                 } else if id == *talk.id() {
                     open_chat(&mut chat, target, true);
@@ -2035,16 +2675,25 @@ fn main() {
                             let _ = http_auth("127.0.0.1", MAIN_PORT, "/v1/mind/suggest", &token);
                         });
                     }
-                } else if id == *show_pet.id() {
-                    dock_data.pet_visible = show_pet.is_checked();
-                    // Desligada, ela fica só na casinha da Dock; ligada, sai quando quiser.
-                    if !dock_data.pet_visible && !walker.home {
-                        walker.home = true;
-                        walker.dragging = false;
-                        pet_act(walk::Act::Hidden, &walker, &pet, &pet_view, &docks, false, &pet_hits);
+                } else if id == *pet_bed.id() {
+                    let _ = proxy.send_event(UserEvent::Dock(home_dock, "bed".into()));
+                } else if id == *pet_room.id() {
+                    if let Some(d) = docks.get_mut(home_dock).filter(|_| dock_data.visible) {
+                        d.seen = Instant::now();
+                        if d.hidden {
+                            bring_back(d, edge_of(&dock_data.look));
+                        }
+                        #[cfg(windows)]
+                        system::bring_front(hwnd_of(&d.win));
+                        let _ = d.view.evaluate_script("Dock.room()");
                     }
-                    pet_due = Instant::now();
-                    dock_data.save(&data_dir());
+                } else if id == *show_pet.id() {
+                    // Desligada, ela fica só na casinha da Dock; ligada, sai quando quiser.
+                    dock_data.pet_visible = show_pet.is_checked();
+                    mascot_changed = true;
+                } else if id == *pet_on.id() {
+                    dock_data.pet_off = !pet_on.is_checked();
+                    mascot_changed = true;
                 } else if id == *start_up.id() {
                     autostart::set(start_up.is_checked());
                     start_up.set_checked(autostart::enabled());
@@ -2058,7 +2707,7 @@ fn main() {
                 } else if id == *search.id() {
                     // Recomeça: procura de novo e decide entre casa e corpo.
                     #[cfg(windows)]
-                    set_taskbar_visible(true);
+                    give_back_taskbar();
                     if let Ok(exe) = std::env::current_exe() {
                         let _ = Command::new(exe).arg("--reiniciar").spawn();
                     }
@@ -2073,11 +2722,50 @@ fn main() {
             _ => {}
         }
         set_pace(&docks, dock_data.visible);
+        #[cfg(windows)]
+        if win_key_on != winkey::wanted(dock_data.visible, &dock_data.look) {
+            win_key_on = !win_key_on;
+            drop(win_key.take());
+            if win_key_on {
+                let p = proxy.clone();
+                win_key = winkey::WinKey::start(move || {
+                    let _ = p.send_event(UserEvent::WinKey);
+                });
+            }
+        }
+
+        if std::mem::take(&mut mascot_changed) {
+            let mode = dock_data.mascot();
+            dock_data.save(&data_dir());
+            pet_on.set_checked(!dock_data.pet_off);
+            show_pet.set_checked(dock_data.pet_visible);
+            show_pet.set_enabled(!dock_data.pet_off);
+            render_all(&docks, &dock_data, &dock_icons);
+            let _ = pet_view.evaluate_script(&format!("Oficina.docked = {}", mode != dock::Mascot::Roams));
+            pet_talking = false;
+            pet_due = Instant::now();
+            if mode != dock::Mascot::Roams {
+                if !walker.home {
+                    walker.home = true;
+                    walker.dragging = false;
+                    pulled = false;
+                    pet_act(walk::Act::Hidden { bed: false }, &walker, &pet, &pet_view, &docks, false, &pet_hits);
+                }
+            } else if walker.home && pet_here {
+                // Sai já, para mostrar que está ligada.
+                let (floor, door) = pet_floor(&docks[home_dock], edge_of(&dock_data.look), dock_data.visible);
+                if let Some(a) = door.and_then(|d| walker.come_out(d, &floor, Instant::now())) {
+                    pet_act(a, &walker, &pet, &pet_view, &docks, true, &pet_hits);
+                }
+            }
+        }
 
         // A Faísca: passeia, anda e volta para casa. Só acorda o laço quando há
         // o que fazer (um quadro a cada 30 ms andando; senão, no próximo passeio).
         let now = Instant::now();
-        let active = pet_here && dock_data.pet_visible;
+        let roams = dock_data.mascot() == dock::Mascot::Roams;
+        // Presa na Dock ela também pode ser puxada: fica fora só até voltar.
+        let active = pet_here && (roams || !walker.home);
         let (floor, door) = pet_floor(&docks[home_dock], edge_of(&dock_data.look), dock_data.visible);
         // A Dock sumiu de baixo dela (ou apareceu): cai ou sobe já.
         if active && !walker.home && !walker.busy() && (floor.at(walker.x, walker.half) - walker.y).abs() > 0.5 {
@@ -2088,10 +2776,51 @@ fn main() {
             walk_last = now;
             if walker.dragging {
                 // Arrastada: espera soltar (no Linux o gerenciador de janelas move depois).
-                let done = if cfg!(windows) { !mouse_down() } else { now.duration_since(drag_since) > Duration::from_millis(1500) };
-                if done {
-                    if let Some((x, y)) = pet_spot(&pet, walker.scale) {
-                        if let Some(a) = walker.dropped(x, y, door, &floor, now) {
+                let done = if pulled {
+                    // Já soltou: vale onde ela estava, não para onde o mouse foi depois.
+                    let done = pull_done || (cfg!(windows) && !mouse_down());
+                    if let Some(c) = pet.cursor_position().ok().filter(|_| !done) {
+                        (walker.x, walker.y) = (c.x + grip.0, c.y + grip.1);
+                        put_pet(&pet, &walker);
+                        keep_front(&pet, &docks[home_dock].win);
+                    }
+                    done
+                } else if cfg!(windows) {
+                    !mouse_down()
+                } else {
+                    now.duration_since(drag_since) > Duration::from_millis(1500)
+                };
+                let spot = if pulled { Some((walker.x, walker.y)) } else { pet_spot(&pet, walker.scale) };
+                if let Some((x, y)) = spot {
+                    // Levada a outro monitor, a casa dela passa a ser a Dock de lá.
+                    let there = |d: &DockWin| !d.off && d.shown && x >= d.area.0 && x < d.area.0 + d.area.2 && y >= d.area.1 && y < d.area.1 + d.area.3 + 120.0 * walker.scale;
+                    if !there(&docks[home_dock]) {
+                        home_dock = docks.iter().position(there).unwrap_or(home_dock);
+                    }
+                    // Perto da borda com a Dock escondida: ela aparece para receber.
+                    let near = dock_data.visible && x > floor.left && x < floor.right && y > floor.ground - 60.0 * walker.scale;
+                    if let Some(d) = docks.get_mut(home_dock).filter(|d| near && d.shown && !d.off) {
+                        d.seen = now;
+                        if d.hidden {
+                            bring_back(d, edge_of(&dock_data.look));
+                        }
+                    }
+                    let over = !done && walker.over_dock(x, y, door, &floor);
+                    if over != over_dock {
+                        over_dock = over;
+                        for d in &docks {
+                            let _ = d.view.evaluate_script(&format!("Dock.nest({over})"));
+                        }
+                    }
+                    if done {
+                        (pulled, pull_done) = (false, false);
+                        let _ = pet_view.evaluate_script("Oficina.held(false)");
+                        let act = walker.dropped(x, y, door, &floor, roams, now);
+                        if act.is_none() && !roams && door.is_none() {
+                            // Presa a uma Dock de lado, sem chão para voltar andando.
+                            walker.home = true;
+                            pet_act(walk::Act::Hidden { bed: false }, &walker, &pet, &pet_view, &docks, true, &pet_hits);
+                        } else if let Some(a) = act {
                             pet_act(a, &walker, &pet, &pet_view, &docks, true, &pet_hits);
                         }
                     }
@@ -2107,19 +2836,34 @@ fn main() {
                 }
                 let was = (walker.x, walker.y);
                 let quiet = pet_talking || chat.as_ref().is_some_and(|(w, _)| w.is_visible());
-                if let Some(a) = walker.wander(now, door, &floor, pet_restless, pet_sleeping, quiet) {
+                if let Some(a) = walker.wander(now, door, &floor, pet_restless, pet_sleeping, quiet || !roams) {
                     pet_act(a, &walker, &pet, &pet_view, &docks, true, &pet_hits);
+                    // De vez em quando o passeio tem destino: um ícone da Dock.
+                    if matches!(a, walk::Act::Walk { .. }) && walker.curious() {
+                        let _ = docks[home_dock].view.evaluate_script("Dock.visitAny()");
+                    }
                 }
                 if let Some(a) = walker.step(dt, &floor, now) {
                     pet_act(a, &walker, &pet, &pet_view, &docks, true, &pet_hits);
                 }
-                if !walker.home && (walker.x, walker.y) != was {
-                    put_pet(&pet, &walker);
+                if !walker.home {
+                    if (walker.x, walker.y) != was {
+                        put_pet(&pet, &walker);
+                    }
+                    if !docks[home_dock].popped {
+                        keep_front(&pet, &docks[home_dock].win);
+                    }
                 }
             }
             // Caindo ou subindo para o chão: mais um quadro.
             let settling = !walker.home && (floor.at(walker.x, walker.half) - walker.y).abs() > 0.5;
-            pet_due = if settling { now + Duration::from_millis(30) } else { walker.wake_at(now) };
+            pet_due = if pulled {
+                now + Duration::from_millis(12)
+            } else if settling {
+                now + Duration::from_millis(30)
+            } else {
+                walker.wake_at(now)
+            };
         } else if !active || now.duration_since(walk_last) > Duration::from_millis(200) {
             walk_last = now;
         }
@@ -2130,10 +2874,26 @@ fn main() {
 }
 
 fn http_auth(host: &str, port: u16, path: &str, token: &str) -> Option<u16> {
+    http_post(host, port, path, token, "{}")
+}
+
+/// Conta à mente da Faísca o que aconteceu (só quando ela mora neste computador).
+/// Vai só para o core local: nomes de apps e tempo parado, nunca título de janela.
+fn tell_mind(mode: &Mode, events: serde_json::Value) {
+    if let Mode::Home { token } = mode {
+        let token = token.clone();
+        std::thread::spawn(move || {
+            let _ = http_post("127.0.0.1", MAIN_PORT, "/v1/mind/events", &token, &events.to_string());
+        });
+    }
+}
+
+fn http_post(host: &str, port: u16, path: &str, token: &str, body: &str) -> Option<u16> {
     let addr = (host, port).to_socket_addrs().ok()?.next()?;
     let mut s = TcpStream::connect_timeout(&addr, Duration::from_secs(3)).ok()?;
     let req = format!(
-        "POST {path} HTTP/1.1\r\nHost: {host}\r\nAuthorization: Bearer {token}\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{{}}"
+        "POST {path} HTTP/1.1\r\nHost: {host}\r\nAuthorization: Bearer {token}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        body.len()
     );
     s.write_all(req.as_bytes()).ok()?;
     let mut out = String::new();
@@ -2176,13 +2936,13 @@ mod tests {
         let sample = system::Sample { cpu: Some(23.4), mem: Some(61.0), ..Default::default() };
         let mut targets = std::collections::HashMap::new();
         let mut d = dock::Dock { look: serde_json::json!({ "widgets": ["relogio", "bandeja"] }), ..Default::default() };
-        let live = dock_live(&d, &sample, &mut targets);
+        let live = dock_live(&d, &sample, &mut targets, &|_| true);
         assert!(live["cpu"].is_null() && live["mem"].is_null());
         d.look = serde_json::json!({ "widgets": [["relogio", "sistema"]] });
-        assert_eq!(dock_live(&d, &sample, &mut targets)["cpu"], 23.0);
+        assert_eq!(dock_live(&d, &sample, &mut targets, &|_| true)["cpu"], 23.0);
         // Sem lista salva, a página usa a padrão, que tem o Sistema.
         d.look = serde_json::Value::Null;
-        assert_eq!(dock_live(&d, &sample, &mut targets)["mem"], 61.0);
+        assert_eq!(dock_live(&d, &sample, &mut targets, &|_| true)["mem"], 61.0);
     }
 
     #[test]
@@ -2190,9 +2950,9 @@ mod tests {
         let sample = system::Sample { net: Some((1500.4, 220.6)), ..Default::default() };
         let mut targets = std::collections::HashMap::new();
         let mut d = dock::Dock { look: serde_json::json!({ "widgets": ["relogio"] }), ..Default::default() };
-        assert!(dock_live(&d, &sample, &mut targets)["net"].is_null());
+        assert!(dock_live(&d, &sample, &mut targets, &|_| true)["net"].is_null());
         d.look = serde_json::json!({ "widgets": ["relogio", ["rede", "agua"]] });
-        assert_eq!(dock_live(&d, &sample, &mut targets)["net"], serde_json::json!({"down": 1500.0, "up": 221.0}));
+        assert_eq!(dock_live(&d, &sample, &mut targets, &|_| true)["net"], serde_json::json!({"down": 1500.0, "up": 221.0}));
         assert!(!has_widget(&serde_json::Value::Null, "rede"));
     }
 

@@ -20,6 +20,8 @@ pub struct Win {
     pub path: String,
     pub hwnd: isize,
     pub front: bool,
+    /// O monitor onde ela está (minimizada, onde estava).
+    pub monitor: isize,
 }
 
 #[derive(Clone, Debug, Serialize, PartialEq)]
@@ -249,7 +251,10 @@ mod win {
     use std::mem::{size_of, zeroed};
     use windows_sys::Win32::{
         Foundation::{CloseHandle, FILETIME, HWND, LPARAM},
-        Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute},
+        Graphics::{
+            Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute},
+            Gdi::{MONITOR_DEFAULTTONEAREST, MonitorFromWindow},
+        },
         System::{
             Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS},
             SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX},
@@ -420,7 +425,9 @@ mod win {
                     path = real;
                 }
             }
-            out.push(Win { exe: path.to_lowercase(), path, hwnd: hwnd as isize, front: hwnd == front });
+            // SAFETY: hwnd vem do EnumWindows; se já fechou, vale o monitor mais próximo.
+            let monitor = unsafe { MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST) } as isize;
+            out.push(Win { exe: path.to_lowercase(), path, hwnd: hwnd as isize, front: hwnd == front, monitor });
         }
         // Processo que fechou sai da lista: o número dele pode voltar com outro programa.
         exes.retain(|p, _| alive.contains(p));
@@ -504,6 +511,20 @@ mod win {
         }
     }
 
+    /// Traz uma janela para a frente e devolve a que estava lá (nada, se já era ela).
+    pub fn bring_front(hwnd: isize) -> Option<isize> {
+        use windows_sys::Win32::UI::WindowsAndMessaging::SetForegroundWindow;
+        // SAFETY: se a janela já fechou, a chamada só falha.
+        unsafe {
+            let front = GetForegroundWindow() as isize;
+            if front == hwnd {
+                return None;
+            }
+            SetForegroundWindow(hwnd as HWND);
+            (front != 0).then_some(front)
+        }
+    }
+
     /// Idioma do layout do teclado da janela da frente.
     pub fn keyboard_layout() -> Option<String> {
         use windows_sys::Win32::UI::Input::KeyboardAndMouse::GetKeyboardLayout;
@@ -520,6 +541,17 @@ mod win {
         // SAFETY: só leitura.
         let front = unsafe { GetForegroundWindow() };
         !front.is_null() && pid(front) == std::process::id()
+    }
+
+    /// Há quantos segundos ninguém mexe no mouse nem no teclado.
+    pub fn idle_secs() -> Option<f64> {
+        use windows_sys::Win32::{
+            System::SystemInformation::GetTickCount,
+            UI::Input::KeyboardAndMouse::{GetLastInputInfo, LASTINPUTINFO},
+        };
+        let mut i = LASTINPUTINFO { cbSize: size_of::<LASTINPUTINFO>() as u32, dwTime: 0 };
+        // SAFETY: estrutura com cbSize preenchido; a conta dá a volta junto com o contador.
+        unsafe { (GetLastInputInfo(&mut i) != 0).then(|| GetTickCount().wrapping_sub(i.dwTime) as f64 / 1000.0) }
     }
 
     pub fn minimized(h: isize) -> bool {
@@ -555,9 +587,14 @@ mod win {
     }
 
     pub fn open(path: &str, args: Option<&str>) {
+        run("open", path, args);
+    }
+
+    /// `verb`: "open" ou "runas" (o Windows pede a confirmação de administrador).
+    pub fn run(verb: &str, path: &str, args: Option<&str>) {
         use windows_sys::Win32::UI::{Shell::ShellExecuteW, WindowsAndMessaging::SW_SHOWNORMAL};
         let w = |s: &str| s.encode_utf16().chain(Some(0)).collect::<Vec<u16>>();
-        let (op, file) = (w("open"), w(path));
+        let (op, file) = (w(verb), w(path));
         let params = args.map(w);
         // SAFETY: strings terminadas em zero que vivem durante a chamada.
         unsafe {
@@ -574,7 +611,7 @@ mod win {
 }
 
 #[cfg(windows)]
-use win::{battery, cpu_times, file_description, foreground_is_mine, keyboard_layout, memory, net_bytes, windows};
+use win::{battery, cpu_times, file_description, keyboard_layout, memory, net_bytes, windows};
 
 /// No Linux: o primeiro layout do X (setxkbmap) ou do GNOME (gsettings).
 #[cfg(not(windows))]
@@ -655,6 +692,8 @@ pub fn press(what: &str) {
             "shot" => &[WIN, 0x10, 0x53],
             // Troca o layout do teclado (Win+Espaço).
             "kbd" => &[WIN, 0x20],
+            // Projetar em outra tela (Win+P).
+            "project" => &[WIN, 0x50],
             "play" => &[0xB3],
             "next" => &[0xB0],
             "prev" => &[0xB1],
@@ -724,7 +763,7 @@ impl Follow {
 }
 
 #[cfg(windows)]
-pub use win::minimized;
+pub use win::{bring_front, foreground_is_mine, idle_secs, minimized};
 #[cfg(windows)]
 use win::show;
 /// A janela está minimizada (fora do Windows, nunca).
@@ -861,6 +900,14 @@ pub fn open_path(path: &str) {
     {
         let _ = std::process::Command::new("xdg-open").arg(path).spawn();
     }
+}
+
+/// Abre como administrador; quem autoriza é a pessoa, na tela do próprio Windows.
+pub fn open_admin(path: &str) {
+    #[cfg(windows)]
+    win::run("runas", &path.replace('/', "\\"), None);
+    #[cfg(not(windows))]
+    let _ = path;
 }
 
 /// Mostra o arquivo selecionado na pasta dele.

@@ -13,11 +13,14 @@
 
 use serde_json::Value;
 
-/// O widget Bandeja está na Dock (solto ou numa pilha)?
+/// O widget Bandeja está na Dock (solto ou numa pilha), ou a central da Faísca,
+/// que também mostra os ícones?
 pub fn wanted(look: &Value) -> bool {
-    look.get("widgets").and_then(|w| w.as_array()).is_some_and(|ws| {
-        ws.iter().any(|w| w.as_str() == Some("bandeja") || w.as_array().is_some_and(|s| s.iter().any(|x| x.as_str() == Some("bandeja"))))
-    })
+    let central = look.get("menus").and_then(|m| m.as_str()) != Some("windows");
+    // Sem nada salvo, valem os widgets de fábrica, e a central está entre eles.
+    let Some(ws) = look.get("widgets").and_then(|w| w.as_array()) else { return central };
+    let has = |id: &str| ws.iter().any(|w| w.as_str() == Some(id) || w.as_array().is_some_and(|s| s.iter().any(|x| x.as_str() == Some(id))));
+    has("bandeja") || (central && has("ajustes"))
 }
 
 /// Um aviso de `Shell_NotifyIcon`, como chega na `WM_COPYDATA` (sempre com

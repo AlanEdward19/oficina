@@ -71,6 +71,8 @@ async function applyLook() {
     const s = await get("/v1/settings");
     document.documentElement.style.setProperty("--tint", s.body_color);
     document.documentElement.style.setProperty("--spark", s.spark_color);
+    document.documentElement.style.setProperty("--size", s.size || 1);
+    if ($("faisca")) { Pet.draw({ eyes: s.eyes, antenna: s.antenna }); requestAnimationFrame(() => Pet.hits()); }
     if ($("name")) $("name").textContent = s.name;
     document.title = s.name;
   } catch (_) {}
@@ -79,6 +81,15 @@ async function applyLook() {
 // MARK: Pet
 
 const Pet = {
+  look: { outfit: null, eyes: "tall", antenna: true, mood: "" },
+
+  /// Redesenha a Faísca quando muda o humor, a roupa ou o jeito dela.
+  draw(patch) {
+    Object.assign(this.look, patch);
+    const html = Faisca.inner(this.look) + '<g class="bang"><circle cx="84" cy="26" r="11" fill="#e5484d"/><path d="M84 19.5 V27.5 M84 32 V32.2" stroke="#fff" stroke-width="3.6" stroke-linecap="round"/></g>';
+    if (html !== this.html) { this.html = html; $("faisca").innerHTML = html; }
+  },
+
   hideTimer: null,
   /// Em casa (na casinha da Dock): a janela está escondida e os pensamentos
   /// aparecem na própria casinha.
@@ -104,7 +115,7 @@ const Pet = {
     const f = $("faisca"), w = f.clientWidth, h = f.clientHeight;
     const parts = [[(innerWidth - w) / 2 - 6, innerHeight - h - 18, w + 12, h + 18]];
     const b = $("balloon");
-    if (b.classList.contains("on")) parts.push([b.offsetLeft - 2, b.offsetTop - 2, b.offsetWidth + 4, b.offsetHeight + 4]);
+    if (b.classList.contains("on")) { const r = b.getBoundingClientRect(); parts.push([r.left - 2, r.top - 2, r.width + 4, r.height + 10]); }
     const msg = "hit:" + parts.map(p => p.map(n => Math.round(n)).join(",")).join(";");
     if (msg !== this.lastHits) { this.lastHits = msg; ipc(msg); }
   },
@@ -118,8 +129,15 @@ const Pet = {
     const asks = !!(actions && actions.length);
     // Em casa, um pensamento solto fica na casinha da Dock; com botões, ela sai para perguntar.
     if (this.atHome && !asks) return;
-    if (asks) ipc("out");
+    // Presa na Dock, é a casinha que pergunta; a resposta volta por `answer`.
+    if (asks && window.Oficina.docked) {
+      this.asked = actions.map(x => x[1]);
+      return ipc("ask:" + JSON.stringify({ text, actions: actions.map(([label, , solid]) => ({ label, solid: !!solid })) }));
+    }
     const b = $("balloon");
+    // Uma pergunta esperando resposta não some por causa de um pensamento solto.
+    if (!asks && b.classList.contains("on") && $("actions").children.length) return;
+    if (asks) ipc("out");
     $("say").textContent = text;
     const a = $("actions");
     a.innerHTML = "";
@@ -131,16 +149,38 @@ const Pet = {
       a.appendChild(btn);
     }
     b.classList.add("on");
-    this.hits();
-    this.wake();
+    this.fit();
+    this.wake(asks);
     clearTimeout(this.hideTimer);
     if (!asks) this.hideTimer = setTimeout(() => { b.classList.remove("on"); this.hits(); }, 7000);
   },
 
-  /// Uma rajada curta de vida: balança e a faísca brilha, depois para.
-  wake() {
-    const f = $("faisca");
+  /// Perto da beira da tela o balão sairia dela: desliza para dentro. A janela anda com
+  /// ela sem avisar a página, então confere de vez em quando enquanto o balão está aberto.
+  fit() {
+    const b = $("balloon");
+    clearTimeout(this.fitTimer);
+    if (!b.classList.contains("on")) return this.hits();
+    const half = b.offsetWidth / 2, mid = screenX + innerWidth / 2 - (screen.availLeft || 0);
+    const room = Math.max(0, Math.min(innerWidth / 2 - half - 8, half - 22));
+    const want = Math.min(0, screen.availWidth - 8 - (mid + half)) + Math.max(0, 8 - (mid - half));
+    const shift = Math.round(Math.max(-room, Math.min(room, want)));
+    if (shift !== this.shift) { this.shift = shift; b.style.setProperty("--shift", shift + "px"); }
+    this.hits();
+    this.fitTimer = setTimeout(() => this.fit(), 300);
+  },
+
+  /// Um recado que não pode se perder: com ela em casa, quem mostra é a Dock.
+  tell(text) { if (this.atHome) ipc("tell:" + text); else this.say(text); },
+
+  /// Uma rajada curta de vida: um balanço e para. Com uma pergunta, balança mais e a
+  /// faísca brilha. Pensamento solto vem a cada poucos segundos: aí, só de vez em quando.
+  wake(asks) {
+    const f = $("faisca"), now = performance.now();
+    if (!asks && now < (this.restUntil || 0)) return;
+    this.restUntil = now + 25000;
     f.classList.remove("alive");
+    f.classList.toggle("asks", !!asks);
     void f.getBoundingClientRect();
     f.classList.add("alive");
     clearTimeout(this.aliveTimer);
@@ -163,35 +203,85 @@ const Pet = {
     if (key !== this.lastMood) { this.lastMood = key; ipc("mood:" + key); }
     const f = $("faisca");
     f.classList.toggle("sleeping", !!sleeping);
-    const mouth = $("mouth");
-    const shapes = { feliz: "M40 86 Q48 95 56 86", cansada: "M42 90 L54 90", carente: "M41 91 Q48 86 55 91", entediada: "M42 90 L54 89" };
-    mouth.setAttribute("d", shapes[m] || "M41 88 Q48 93 55 88");
+    this.draw({ mood: m || "" });
+  },
+
+  /// Uma cara por uns segundos (a tarefa deu certo, ou não) e volta ao humor dela.
+  face(mood, ms) {
+    this.draw({ mood });
+    clearTimeout(this.faceTimer);
+    this.faceTimer = setTimeout(() => this.draw({ mood: this.lastMood.split(",")[0] }), ms);
+  },
+
+  /// Carinho: fecha os olhos, sorri e conta para a mente.
+  petted() {
+    const f = $("faisca");
+    f.classList.add("bliss");
+    setTimeout(() => f.classList.remove("bliss"), 1400);
+    this.face("feliz", 2600);
+    this.play("hop", 650);
+    mindEvent("pet_petted");
   },
 
   wire() {
     const f = $("faisca");
     let down = null;
-    f.addEventListener("mousedown", e => { if (e.button === 0) down = { x: e.screenX, y: e.screenY }; });
-    f.addEventListener("mousemove", e => {
-      if (down && (Math.abs(e.screenX - down.x) > 3 || Math.abs(e.screenY - down.y) > 3)) { down = null; ipc("drag"); }
+    // Com a captura, um puxão rápido continua chegando aqui mesmo fora dela.
+    f.addEventListener("pointerdown", e => { if (e.button === 0) { down = { x: e.screenX, y: e.screenY }; f.setPointerCapture(e.pointerId); } });
+    f.addEventListener("pointermove", e => {
+      if (down && (Math.abs(e.screenX - down.x) > 3 || Math.abs(e.screenY - down.y) > 3)) { down = null; ipc("drag"); mindEvent("pet_drag"); }
     });
-    f.addEventListener("mouseup", e => { if (down && e.button === 0) { this.play("hop", 650); ipc("chat"); } down = null; });
+    f.addEventListener("pointerup", e => { if (down && e.button === 0) { this.play("hop", 650); ipc("chat"); mindEvent("pet_click"); } down = null; });
+    Faisca.petting(f, () => this.petted());
     // Botão direito: o menu da Oficina (conversar, esconder, Sair da Oficina…).
     document.addEventListener("contextmenu", e => { e.preventDefault(); down = null; ipc("menu"); });
   },
 };
 
+/// Conta à mente dela o que fizeram com ela (só em casa: longe, quem sabe é o outro computador).
+function mindEvent(kind) { if (C.mode === "casa") api("/v1/mind/events", [{ kind }]).catch(() => {}); }
+
+/// O que ela responde quando dizem sim.
+function accepted(action) {
+  const t = action && action.type;
+  if (t === "chat") ipc("chat");
+  else if (t === "outfit") Pet.tell("Já volto com a roupa nova!");
+  else if (t === "decor") Pet.tell("Vou arrumar a casinha. Te aviso quando ficar pronta.");
+  else if (t === "open_app") ipc("open-app:" + action.bundle);
+  else if (t === "task") Pet.tell("Mandei um agente pesquisar. Te aviso.");
+}
+
+/// Reage às tarefas: comemora quando termina, murcha quando falha e levanta a
+/// mão quando alguma espera a sua aprovação.
+const work = new Map(), waiting = new Set();
+function taskChanged(t) {
+  if (!t) return;
+  const was = work.get(t.id), end = ["done", "failed", "cancelled"].includes(t.status);
+  if (end) work.delete(t.id); else work.set(t.id, t.status);
+  if (t.status === "awaiting_approval") waiting.add(t.id); else waiting.delete(t.id);
+  if ($("faisca").classList.toggle("waiting", waiting.size > 0) !== !!Pet.bang) { Pet.bang = waiting.size > 0; ipc("waiting:" + (Pet.bang ? 1 : 0)); }
+  if (!was || !end || t.status === "cancelled") return;
+  const ok = t.status === "done";
+  if (!Pet.atHome) { if (ok) Pet.play("spin", 650); Pet.face(ok ? "feliz" : "triste", 4000); }
+  // Roupa e casinha ela mesma pediu ou prometeu: conta como foi.
+  if (/^(Criar roupinha|Decorar casinha)/.test(t.text || "")) Pet.tell(ok ? t.output : /executar o claude/i.test(t.error) ? "Para criar coisas novas eu preciso do Claude Code instalado neste computador. As do meu quarto já vêm prontas!" : "Não consegui criar agora. " + (t.error || ""));
+}
+
 async function petCasa() {
-  let last = null;
+  let last = null, seen = "";
   const brief = b => {
     if (!b) return;
     Pet.mood(b.mood, b.sleeping);
+    const was = Pet.look.outfit && Pet.look.outfit.id, now = b.outfit && b.outfit.id;
+    if (was !== now) { Pet.draw({ outfit: b.outfit || null }); if (last && !Pet.atHome) Pet.play("spin", 650); }
+    const key = JSON.stringify([b.mood, b.sleeping, now, b.decor && b.decor.id, b.initiative && b.initiative.id, b.thought && b.thought.at]);
+    if (key !== seen) { seen = key; ipc("mind"); }
     if (b.thought && (!last || !last.thought || b.thought.at !== last.thought.at) && last) Pet.say(b.thought.text);
     const i = b.initiative;
     if (i && (!last || !last.initiative || last.initiative.id !== i.id)) {
       const answer = async ok => {
         const r = await api(`/v1/mind/initiatives/${i.id}/${ok ? "accept" : "decline"}`, {});
-        if (ok && r.ok && i.action.type === "chat") ipc("chat");
+        if (ok && r.ok) accepted(i.action);
       };
       const acts = [[i.accept, () => answer(true), true], [i.decline, () => answer(false)]];
       if (i.never) acts.push([i.never, () => api(`/v1/mind/initiatives/${i.id}/never`, {})]);
@@ -203,6 +293,7 @@ async function petCasa() {
   try { const p = await get("/v1/presence"); Pet.show(p.holder === "casa"); } catch (_) { Pet.show(true); }
   events(ev => {
     if (ev.kind === "mind") brief(ev.mind);
+    if (ev.kind === "task") taskChanged(ev.task);
     if (ev.kind === "presence") Pet.show(ev.presence.holder === "casa");
   });
 }
@@ -299,6 +390,7 @@ window.Oficina = {
   async pet() {
     if (this.__petStarted) return;
     this.__petStarted = true;
+    Pet.draw();
     Pet.wire();
     Pet.blink();
     requestAnimationFrame(() => Pet.hits());
@@ -346,10 +438,27 @@ window.Oficina = {
   },
   /// Chegou na porta: mergulha na casinha (o app esconde a janela logo depois).
   dive() { $("balloon").classList.remove("on"); Pet.play("dive"); },
+  /// Cutuca o ícone que foi visitar.
+  nudge() { Pet.play("hop", 650); },
+  /// Na mão da pessoa (arrastada) ou solta.
+  held(on) {
+    const f = $("faisca");
+    clearTimeout(Pet.walkTimer);
+    // Uma pergunta vai junto na mão (o balão anda com ela); um pensamento solto, não.
+    if (on && !$("actions").children.length) $("balloon").classList.remove("on");
+    if (on) { Pet.atHome = false; f.classList.remove("walk", "fast", "rise", "dive", "spin", "hop", "alive", "sleeping", "look-l", "look-r"); Pet.hits(); }
+    f.classList.toggle("held", !!on);
+  },
+  /// Responderam na casinha da Dock ao que ela perguntou.
+  answer(i) { const fn = (Pet.asked || [])[i]; Pet.asked = null; if (fn) fn(); },
+  /// Mudaram as cores, os olhos ou o tamanho dela.
+  relook() { applyLook(); },
   /// Trocou de ambiente na Dock: um giro de alegria.
   spin() { Pet.play("spin", 650); },
   /// Em casa ou fora (sem Dock, ela mora no canto da tela).
   home(on) { Pet.atHome = !!on; if (on) { $("balloon").classList.remove("on"); $("faisca").classList.remove("dive"); } },
+  /// Ela não passeia (só na Dock ou desligada).
+  docked: false,
   /// A Dock pede para ela falar (o foco acabou, por exemplo).
   say(text) { if ($("faisca")) Pet.say(text); },
   focus() { $("input") && $("input").focus(); },
@@ -365,14 +474,14 @@ window.Oficina = {
       if (!r.ok) throw 0;
       rel = await r.json();
     } catch {
-      if (manual) Pet.say("Não consegui ver se há build nova agora. Tente daqui a pouco.");
+      if (manual) Pet.tell("Não consegui ver se há build nova agora. Tente daqui a pouco.");
       // Sem internet ou limite da API: tenta de novo daqui a 20 min.
       else setTimeout(() => this.update(build, platform, false), 20 * 60e3);
       return;
     }
     const n = Number((/^b(\d+)$/.exec(rel.tag_name || "") || [])[1]);
     if (!(n > build)) {
-      if (manual) Pet.say(`Você já está na build mais nova (${build}).`);
+      if (manual) Pet.tell(`Você já está na build mais nova (${build}).`);
       return;
     }
     const file = assets.map(n => (rel.assets || []).find(a => a.name === n)).find(Boolean);
@@ -381,7 +490,9 @@ window.Oficina = {
     // Avisa uma vez por build; depois fica só o item na bandeja.
     if (!manual && localStorage.getItem("build-avisada") === String(n)) return;
     localStorage.setItem("build-avisada", String(n));
-    if ($("faisca")) Pet.say(`Saiu uma Oficina nova (build ${n}).`, [
+    // Só na Dock ou desligada, ela não sai para perguntar: o recado diz onde atualizar.
+    if ($("faisca") && this.docked) Pet.tell(`Saiu uma Oficina nova (build ${n}). Atualize pelo ícone da bandeja.`);
+    else if ($("faisca")) Pet.say(`Saiu uma Oficina nova (build ${n}).`, [
       ["Atualizar", () => ipc(`update-open:${url}`), true],
       ["Depois", () => {}],
     ]);
