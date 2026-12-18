@@ -66,7 +66,7 @@ test("linha da ilha fechada", () => {
 test("custo discreto", () => {
   assert.strictEqual(L.use(ag("a", "trabalhando")), null);
   assert.strictEqual(L.use(ag("a", "trabalhando", { uso: 0 })), null);
-  assert.deepStrictEqual(L.use(ag("a", "trabalhando", { uso: 12.4 })), { text: "12%", label: "Gastou 12% do limite de 5 horas" });
+  assert.deepStrictEqual(L.use(ag("a", "trabalhando", { uso: 12.4 })), { text: "12%", long: "12% do limite", label: "Custo: gastou 12% do seu limite de 5 horas" });
   assert.strictEqual(L.use(ag("a", "trabalhando", { uso: .3 })).text, "<1%");
 });
 

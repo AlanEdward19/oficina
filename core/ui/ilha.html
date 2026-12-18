@@ -105,10 +105,12 @@ const Logica = (() => {
     return due.length ? Math.min(...due) - now + 50 : null;
   }
 
-  /// O custo, discreto: quanto do limite da sessão ele gastou.
+  /// O custo, discreto: quanto do seu limite de 5 horas as tarefas dele gastaram.
+  /// Fechada, só "12%"; aberta, "12% do limite"; para o mouse e o leitor de tela, a frase inteira.
   function use(a) {
     if (a.uso == null || !(a.uso > 0)) return null;
-    return { text: a.uso < 1 ? "<1%" : `${Math.round(a.uso)}%`, label: t("Gastou {0}% do limite de 5 horas", a.uso < 1 ? "<1" : Math.round(a.uso)) };
+    const n = a.uso < 1 ? "<1" : String(Math.round(a.uso));
+    return { text: `${n}%`, long: t("{0}% do limite", n), label: t("Custo: gastou {0}% do seu limite de 5 horas", n) };
   }
 
   /// A linha da ilha fechada: quem pede atenção primeiro.
@@ -236,7 +238,7 @@ function row(a, first) {
   const label = [a.nome, w, a.tarefa, u && u.label].filter(Boolean).join(", ");
   const isNew = S.loaded && !S.seen.has(a.id + ":" + a.estado);
   return `<div class="row${isNew ? " new" : ""}" role="listitem" aria-label="${esc(label)}">${mark(a)}<div>`
-    + `<div class="head"><b>${esc(a.nome)}</b><span class="word ${L.kind(a)}">${esc(w)}</span>${u ? `<span class="use" title="${esc(u.label)}">${esc(u.text)}</span>` : ""}</div>`
+    + `<div class="head"><b>${esc(a.nome)}</b><span class="word ${L.kind(a)}">${esc(w)}</span>${u ? `<span class="use" title="${esc(u.label)}">${esc(u.long)}</span>` : ""}</div>`
     + (a.tarefa ? `<div class="task">${esc(a.tarefa)}</div>` : "")
     + (ask ? `<div class="ask">${esc(ask.lead)}${ask.code ? ` <code>${esc(ask.code)}</code>` : ""}</div>` : "")
     + `<div class="acts">${acts.join("")}</div>${more}</div></div>`;
