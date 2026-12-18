@@ -578,6 +578,7 @@ const UI: &[(&str, &str, &str)] = &[
     ("ilha.html", "text/html; charset=utf-8", include_str!("../ui/ilha.html")),
     ("app.js", "text/javascript; charset=utf-8", include_str!("../ui/app.js")),
     ("faisca.js", "text/javascript; charset=utf-8", include_str!("../ui/faisca.js")),
+    ("t.js", "text/javascript; charset=utf-8", include_str!("../ui/t.js")),
     ("style.css", "text/css; charset=utf-8", include_str!("../ui/style.css")),
 ];
 

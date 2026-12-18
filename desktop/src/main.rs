@@ -14,6 +14,8 @@
 
 mod dock;
 mod jump;
+#[allow(dead_code)]
+mod lang;
 mod icons;
 mod media;
 mod packs;
