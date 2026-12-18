@@ -221,7 +221,7 @@ check 'lembra do fato' 'painel da cozinha usa ESP32' "$(mind | py 'd["memory"]["
 check 'cérebro recebe a memória' 'painel da cozinha usa ESP32' "$(grep -- '--system-prompt' "$tmp/args.log" | tail -1)"
 for t in 'quero um agente de IA' 'como treinar um modelo de IA com LLM'; do id=$(send "{\"text\":\"/chat $t\"}"); wait_for "$id" done >/dev/null; done
 sug=$(api -X POST http://127.0.0.1:7901/v1/mind/suggest)
-check 'propõe roupinha de IA' '"kind":"outfit"' "$sug"
+check 'propõe roupinha de IA' '"kind":"outfit:' "$sug"
 check 'avisa que gasta tokens' 'tokens' "$sug"
 iid=$(echo "$sug" | py 'd["id"]')
 check 'aceitar devolve a ação' '"type":"outfit"' "$(api -X POST http://127.0.0.1:7901/v1/mind/initiatives/$iid/accept)"
