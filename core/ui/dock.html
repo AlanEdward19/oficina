@@ -1520,9 +1520,9 @@ function wireItem(el) {
     e.preventDefault();
     // O menu de um ícone da bandeja é o do próprio programa.
     const ti = e.target.closest("[data-tray]");
-    if (ti) { $("tip").classList.remove("on"); ipc(`trayclick:${ti.dataset.tray},r`); } else context(el);
+    if (ti) trayClick(ti, "r"); else context(el);
   };
-  el.ondblclick = e => { const ti = e.target.closest("[data-tray]"); if (ti) ipc(`trayclick:${ti.dataset.tray},d`); };
+  el.ondblclick = e => { const ti = e.target.closest("[data-tray]"); if (ti) trayClick(ti, "d"); };
   el.onauxclick = e => { if (e.button === 1 && (el.dataset.kind === "app" || el.dataset.kind === "open")) ipc("new:" + el.dataset.path); };
   for (const b of el.querySelectorAll(".env")) b.onclick = e => { e.stopPropagation(); ipc("switch:" + b.dataset.env); };
   if (el.dataset.kind !== "app") return;
@@ -1915,7 +1915,7 @@ function click(el, e) {
   // O clique que sobra de tirar a Faísca da casinha não é um clique nela.
   if (k === "home" && performance.now() - (S.pulledAt || -1e9) < 400) return;
   const ti = e.target.closest("[data-tray]");
-  if (ti) { $("tip").classList.remove("on"); return ipc(`trayclick:${ti.dataset.tray},l`); }
+  if (ti) return trayClick(ti, "l");
   if (e.target.closest("[data-tray-more]")) return ipc("tray");
   if (k !== "home" && guarded()) return;
   const mk = e.target.closest("[data-k]");
@@ -2780,9 +2780,18 @@ function refreshCentral() {
   p.replaceWith(fresh);
   wirePanel(fresh);
 }
-document.addEventListener("click", e => { const i = e.target.closest(".ctray [data-tray]"); if (i) ipc(`trayclick:${i.dataset.tray},l`); });
-document.addEventListener("dblclick", e => { const i = e.target.closest(".ctray [data-tray]"); if (i) ipc(`trayclick:${i.dataset.tray},d`); });
-document.addEventListener("contextmenu", e => { const i = e.target.closest(".ctray [data-tray]"); if (i) { e.preventDefault(); ipc(`trayclick:${i.dataset.tray},r`); } });
+/// Repassa o clique ao app dono do ícone, com o lugar do ícone na janela: o menu
+/// dele abre ali. Enquanto ele responde (menu aberto), a central não fecha ao
+/// perder o foco; o app avisa quando terminou (`Dock.trayDone`).
+function trayClick(i, kind) {
+  const r = i.getBoundingClientRect();
+  $("tip").classList.remove("on");
+  S.trayHold = true;
+  ipc(`trayclick:${i.dataset.tray},${kind},${[r.left, r.top, r.width, r.height].map(n => n.toFixed(1)).join(",")}`);
+}
+document.addEventListener("click", e => { const i = e.target.closest(".ctray [data-tray]"); if (i) trayClick(i, "l"); });
+document.addEventListener("dblclick", e => { const i = e.target.closest(".ctray [data-tray]"); if (i) trayClick(i, "d"); });
+document.addEventListener("contextmenu", e => { const i = e.target.closest(".ctray [data-tray]"); if (i) { e.preventDefault(); trayClick(i, "r"); } });
 
 /// O mês, com o que houver na agenda conectada ao widget Agenda.
 function calendarPanel(off = 0) {
@@ -4040,6 +4049,9 @@ window.Dock = {
     refreshCentral();
   },
   picker(list) { S.installed = list; if ($("plist")) filterPicker($("search").value); if ($("csearch")) showPop(collectionEdit($("csearch").value), document.querySelector('[data-w="colecao"]')); },
+  /// O app da bandeja terminou de responder ao clique (menu fechado, janela
+  /// dele aberta): a central fecha. `false`: não havia o que esperar.
+  trayDone(close) { S.trayHold = false; if (close) closePop(); },
   tray(list) {
     // Só entra o que tem cara de ícone: nome curto e PNG em base64.
     S.tray = Array.isArray(list) ? list.filter(i => i && typeof i.id === "string" && /^[\w-]{1,40}$/.test(i.id) && typeof i.png === "string" && /^[A-Za-z0-9+/=]+$/.test(i.png))
@@ -4172,7 +4184,9 @@ $("row").addEventListener("wheel", e => {
 }, { passive: false });
 document.addEventListener("keydown", e => { if (e.key === "Escape") { if (S.pop) ipc("back"); closePop(); } });
 document.addEventListener("mousedown", e => { if (S.pop && !e.target.closest(".panel") && !e.target.closest(".it")) closePop(); });
-window.addEventListener("blur", () => { closePop(); rest(); });
+// O menu de um app da bandeja pega o foco: a central espera por ele (`trayDone`).
+window.addEventListener("blur", () => { if (!S.trayHold) closePop(); rest(); });
+window.addEventListener("focus", () => { if (S.trayHold) { S.trayHold = false; ipc("trayhold:0"); } });
 new ResizeObserver(() => measure()).observe($("stage"));
 
 // Relógio no minuto certo; anéis e foco a cada segundo só se mudarem.
