@@ -687,6 +687,31 @@
   .cev { display: flex; gap: 10px; padding: 4px 0; }
   .cev .num { color: var(--tint); font-size: 12px; flex-shrink: 0; }
   .cev span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  /* Rotinas no calendário: um traço sob o dia, a lista do dia escolhido e os detalhes. */
+  .cgrid > span { cursor: pointer; }
+  .cgrid .rt:not(.today) { text-decoration: underline 2px var(--tint); text-underline-offset: 5px; }
+  .cgrid .sel:not(.today) { color: var(--tint); font-weight: 600; }
+  .rrow { cursor: pointer; border-bottom: 1px solid var(--line); }
+  .rrow:hover b, .rrow:focus-visible b { color: var(--tint); }
+  .rrow.off { color: var(--faint); }
+  .rrow .rwhat { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rrow .rst { flex-shrink: 0; font-size: 12px; }
+  .rins { margin: 10px 0 6px; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .rdet .setrow > span:last-child, .rform .setrow > *:last-child { min-width: 0; overflow-wrap: anywhere; }
+  .rdet .setrow small { display: block; margin-top: 2px; }
+  .rform .setrow, .rdet .setrow { grid-template-columns: 96px 1fr; }
+  .rform [hidden] { display: none !important; }
+  .rform select, .rform input[type=time], .rform input[type=date] { font: inherit; font-size: 13px; color: var(--ink); background: transparent; border: 0; border-bottom: 1px solid var(--line); padding: 4px 0; outline: none; color-scheme: inherit; max-width: 100%; }
+  .rform select:focus, .rform input:focus { border-bottom-color: var(--tint); }
+  .rform textarea { resize: none; font-size: 13px; }
+  .rwhen { display: flex; gap: 14px; align-items: center; }
+  .rdays { grid-template-columns: repeat(7, 1fr); margin: 4px 0 2px; }
+  .rdays .chip { flex-direction: column; gap: 4px; border: 0; font-size: 11px; }
+  #rwrite { border: 0; margin-top: 8px; }
+  .rnote { margin-top: 10px; line-height: 1.4; }
+  .rwarn, .panel .bad { color: #e5484d; }
+  #rerr:empty { display: none; }
+  .racts { display: flex; gap: 14px; }
   .list { max-height: 260px; overflow: auto; margin-top: 6px; }
   .rowpick { padding: 7px 8px; border-radius: 8px; cursor: pointer; display: flex; justify-content: space-between; align-items: center; }
   .rowpick:hover, .rowpick.sel { background: var(--line); }
@@ -2769,21 +2794,144 @@ document.addEventListener("click", e => { const i = e.target.closest(".ctray [da
 document.addEventListener("dblclick", e => { const i = e.target.closest(".ctray [data-tray]"); if (i) ipc(`trayclick:${i.dataset.tray},d`); });
 document.addEventListener("contextmenu", e => { const i = e.target.closest(".ctray [data-tray]"); if (i) { e.preventDefault(); ipc(`trayclick:${i.dataset.tray},r`); } });
 
-/// O mês, com o que houver na agenda conectada ao widget Agenda.
-function calendarPanel(off = 0) {
+/// O mês, com o que houver na agenda conectada ao widget Agenda e as rotinas dos agentes
+/// (`/v1/routines`). Clicar num dia mostra as rotinas dele; clicar numa rotina abre os detalhes.
+const calEl = () => document.querySelector('[data-w="relogio"], [data-w="analogico"], [data-w="data"]');
+const LOC = () => window.OFICINA_LOCALE || navigator.language || "pt-BR";
+const hm = (h, m) => new Date(2000, 0, 1, h, m).toLocaleTimeString(LOC(), { hour: "2-digit", minute: "2-digit" });
+const dayKey = d => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+function calendarPanel(off = 0, sel) {
   const now = new Date(), first = new Date(now.getFullYear(), now.getMonth() + off, 1), y = first.getFullYear(), m = first.getMonth();
-  const again = n => on(() => showPop(calendarPanel(n), document.querySelector('[data-w="relogio"], [data-w="analogico"], [data-w="data"]')));
+  const again = (n, d) => on(() => showPop(calendarPanel(n, d), calEl()));
   const days = new Date(y, m + 1, 0).getDate(), ev = S.agenda && S.agenda.ok ? S.agenda.events : [];
+  const R = S.rot && S.rot.off === off ? S.rot : null, byDay = {};
+  // As próximas vezes de cada rotina e, no dia em que aconteceu, a última (com o resultado).
+  if (R) for (const r of R.rotinas) {
+    for (const v of r.vezes) (byDay[dayKey(new Date(v))] ||= []).push({ r, at: v });
+    if (r.ultima) (byDay[dayKey(new Date(r.ultima.ts))] ||= []).push({ r, at: r.ultima.ts, done: r.ultima });
+  }
+  if (!R || Date.now() - R.at > 30000) loadRoutines(off, sel);
+  sel = sel || (off ? null : now.getDate());
   const cells = [...Array(first.getDay()).fill(""), ...Array.from({ length: days }, (_, i) => i + 1)].map(d => {
     if (!d) return "<span></span>";
-    const a = +new Date(y, m, d), z = +new Date(y, m, d + 1), busyDay = ev.some(e => e.start < z && e.end > a);
-    return `<span class="${!off && d === now.getDate() ? "today" : ""}${busyDay ? " ev" : ""}">${d}</span>`;
+    const a = +new Date(y, m, d), z = +new Date(y, m, d + 1), busyDay = ev.some(e => e.start < z && e.end > a), rt = byDay[dayKey(new Date(y, m, d))];
+    return `<span class="${!off && d === now.getDate() ? "today" : ""}${busyDay ? " ev" : ""}${rt ? " rt" : ""}${d === sel ? " sel" : ""}" data-h="${again(off, d)}">${d}</span>`;
   }).join("");
   const next = ev.filter(e => e.end > Date.now()).slice(0, 3);
-  return `<div class="panel calm" style="width:300px"><div class="shead"><h2 style="text-transform:capitalize">${first.toLocaleDateString("pt-BR", { month: "long" })} <small>${y}</small></h2><span><button title="Mês anterior" data-h="${again(off - 1)}">‹</button><button title="Hoje" data-h="${again(0)}">•</button><button title="Próximo mês" data-h="${again(off + 1)}">›</button></span></div>
-    <div class="cgrid num">${["D", "S", "T", "Q", "Q", "S", "S"].map(d => `<i>${d}</i>`).join("")}${cells}</div>
-    ${next.length ? `<h3>A seguir</h3>${next.map(e => `<div class="cev"><span class="num">${esc(evWhen(e))}</span><span>${esc(e.t)}</span></div>`).join("")}` : ""}
-    <div class="sfoot"><span class="grow"></span><button data-h="${on(() => { closePop(); ipc("calendar"); })}">Notificações do Windows</button></div></div>`;
+  const wk = Array.from({ length: 7 }, (_, i) => new Date(2024, 0, 7 + i).toLocaleDateString(LOC(), { weekday: "narrow" }));
+  const picked = sel && byDay[dayKey(new Date(y, m, sel))] || [];
+  const dayName = sel && new Date(y, m, sel).toLocaleDateString(LOC(), { weekday: "long", day: "numeric", month: "long" });
+  const home = C.mode === "casa";
+  return `<div class="panel calm calp" data-off="${off}" style="width:320px"><div class="shead"><h2 style="text-transform:capitalize">${esc(first.toLocaleDateString(LOC(), { month: "long" }))} <small>${y}</small></h2><span><button title="${esc(t("Mês anterior"))}" data-h="${again(off - 1)}">‹</button><button title="${esc(t("Hoje"))}" data-h="${again(0)}">•</button><button title="${esc(t("Próximo mês"))}" data-h="${again(off + 1)}">›</button></span></div>
+    <div class="cgrid num">${wk.map(d => `<i>${esc(d)}</i>`).join("")}${cells}</div>
+    ${next.length ? `<h3>${esc(t("A seguir"))}</h3>${next.map(e => `<div class="cev"><span class="num">${esc(evWhen(e))}</span><span>${esc(e.t)}</span></div>`).join("")}` : ""}
+    ${home && sel ? `<h3>${esc(t("Rotinas · {0}", dayName))}</h3>${picked.length ? picked.sort((a, b) => a.at - b.at).map(({ r, at, done }) => `<div class="cev rrow${r.pausada || done ? " off" : ""}" role="button" tabindex="0" data-h="${on(() => showPop(routinePanel(r.id, off, sel), calEl()))}"><span class="num">${esc(new Date(at).toLocaleTimeString(LOC(), { hour: "2-digit", minute: "2-digit" }))}</span><span class="rwhat"><b>${esc(r.nome || t("agente"))}</b> ${esc(r.instrucao)}</span>${done || r.pausada ? `<span class="rst${done && done.resultado === "falhou" ? " bad" : ""}">${esc(done ? t(RESULT[done.resultado] || done.resultado) : t("pausada"))}</span>` : ""}</div>`).join("") : `<p class="muted">${esc(R ? t("Nenhuma rotina neste dia.") : t("Carregando…"))}</p>`}` : ""}
+    <div class="sfoot">${home ? `<button data-h="${on(() => showPop(routineForm(null, off, sel), calEl()))}">${esc(t("Nova rotina…"))}</button>` : ""}<span class="grow"></span><button data-h="${on(() => { closePop(); ipc("calendar"); })}">${esc(t("Notificações do Windows"))}</button></div></div>`;
+}
+// Teclado: Enter abre a rotina da lista; Enter ou espaço marcam as caixas do formulário.
+document.addEventListener("keydown", e => {
+  const el = e.target.closest && e.target.closest(".rrow, .rform .chip");
+  if (el && (e.key === "Enter" || (e.key === " " && el.classList.contains("chip")))) { e.preventDefault(); el.click(); }
+});
+/// Rotinas do mês `off`, agentes e equipes. Ao chegar, refaz o calendário se ele ainda está aberto.
+async function loadRoutines(off = 0, sel) {
+  if (C.mode !== "casa" || S.rotBusy === off) return;
+  S.rotBusy = off;
+  try {
+    const now = new Date(), de = +new Date(now.getFullYear(), now.getMonth() + off, 1), ate = +new Date(now.getFullYear(), now.getMonth() + off + 1, 1);
+    const [v, f] = await Promise.all([core(`/v1/routines?de=${de}&ate=${ate}`), core("/v1/factory").catch(() => ({ agents: [], teams: [] }))]);
+    S.rot = { ...v, off, at: Date.now(), agents: f.agents || [], teams: f.teams || [] };
+    const open = S.pop && $("pop").querySelector(".calp");
+    if (open && +open.dataset.off === off) showPop(calendarPanel(off, sel), calEl());
+  } catch (_) {} finally { S.rotBusy = null; }
+}
+function routineWhen(q) {
+  const s = routineWhenRaw(q);
+  return s.charAt(0).toLocaleUpperCase(LOC()) + s.slice(1);
+}
+function routineWhenRaw(q) {
+  const time = hm(q.hora, q.minuto);
+  if (q.tipo === "diaria") return t("Todo dia às {0}", time);
+  if (q.tipo === "uteis") return t("Dias úteis às {0}", time);
+  if (q.tipo === "semanal") {
+    const names = q.dias.slice().sort().map(d => new Date(2024, 0, 7 + d).toLocaleDateString(LOC(), { weekday: "long" }));
+    return t("{0} às {1}", new Intl.ListFormat(LOC(), { type: "conjunction" }).format(names), time);
+  }
+  const [yy, mm, dd] = (q.data || "").split("-").map(Number);
+  return t("{0} às {1}", new Date(yy, mm - 1, dd).toLocaleDateString(LOC(), { day: "numeric", month: "long", year: "numeric" }), time);
+}
+const RESULT = { rodando: "rodando", concluida: "concluída", falhou: "falhou", cancelada: "cancelada", pulada: "pulada" };
+function routinePanel(id, off, sel) {
+  const r = S.rot && S.rot.rotinas.find(x => x.id === id);
+  if (!r) return calendarPanel(off, sel);
+  const back = on(() => showPop(calendarPanel(off, sel), calEl()));
+  const act = (path, fail) => on(async () => {
+    const res = await fetch(`/v1/routines/${id}/${path}`, { method: "POST", headers: { Authorization: "Bearer " + C.token } }).catch(() => null);
+    if (res && !res.ok) { const e = $("rerr"); if (e) e.textContent = (await res.text()) || fail; return; }
+    S.rot.at = 0;
+    await loadRoutines(off, sel);
+    if (S.pop && $("pop").querySelector(".rdet")) showPop(routinePanel(id, off, sel), calEl());
+  });
+  const proj = r.projeto ? (S.rot.projetos.find(p => p.caminho === r.projeto) || {}).nome || r.projeto : t("Pasta do agente");
+  const when = ts => new Date(ts).toLocaleString(LOC(), { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  const u = r.ultima, del = on(async (e, b) => {
+    if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = t("Apagar mesmo?"); b.style.color = "#e5484d"; return; }
+    await fetch(`/v1/routines/${id}`, { method: "DELETE", headers: { Authorization: "Bearer " + C.token } }).catch(() => {});
+    S.rot.at = 0;
+    showPop(calendarPanel(off, sel), calEl());
+  });
+  const row = (k, v) => `<div class="setrow"><span>${esc(k)}</span><span>${v}</span></div>`;
+  return `<div class="panel rdet" style="width:360px"><div class="shead"><h2>${esc(r.nome || t("agente"))}</h2><button title="${esc(t("Voltar ao calendário"))}" data-h="${back}">‹</button></div>
+    <div class="muted">${esc(r.equipe ? t("Equipe") : t("Agente"))} · ${esc(routineWhen(r.quando))}${r.pausada ? ` · ${esc(t("pausada"))}` : ""}</div>
+    <p class="rins">${esc(r.instrucao)}</p>
+    ${r.motivo ? `<p class="muted rwarn">${esc(t(r.motivo))}</p>` : ""}
+    ${row(t("Projeto"), esc(proj))}
+    ${row(t("Arquivos"), esc(r.pode_alterar ? t("Pode alterar") : t("Só lê")))}
+    ${row(t("Próxima"), esc(r.proxima ? when(r.proxima) : r.pausada ? t("Pausada") : t("Nenhuma")))}
+    ${row(t("Última"), u ? `${esc(when(u.ts))} · <span class="${u.resultado === "falhou" ? "bad" : ""}">${esc(t(RESULT[u.resultado] || u.resultado))}</span>${u.atrasada ? ` · ${esc(t("atrasada"))}` : ""}${u.motivo ? `<small class="muted">${esc(t(u.motivo))}</small>` : ""}` : esc(t("Ainda não rodou")))}
+    <p class="muted rnote">${esc(t("Se o computador estiver desligado ou dormindo na hora, ela roda ao voltar, se ainda for o mesmo dia. Senão, pula."))}</p>
+    <p class="muted bad" id="rerr" role="alert"></p>
+    <div class="foot"><span class="racts"><button data-h="${del}">${esc(t("Apagar"))}</button><button data-h="${on(() => showPop(routineForm(r, off, sel), calEl()))}">${esc(t("Editar"))}</button><button data-h="${act(r.pausada ? "resume" : "pause", t("Não deu certo."))}">${esc(r.pausada ? t("Retomar") : t("Pausar"))}</button></span><button class="solid" data-h="${act("run", t("Não deu para rodar agora."))}">${esc(t("Rodar agora"))}</button></div></div>`;
+}
+function routineForm(r, off, sel) {
+  const R = S.rot || { agents: [], teams: [], projetos: [] };
+  const q = r ? r.quando : { tipo: "uteis", hora: 9, minuto: 0, dias: [1], data: null };
+  const back = on(() => showPop(r ? routinePanel(r.id, off, sel) : calendarPanel(off, sel), calEl()));
+  const pad = n => String(n).padStart(2, "0"), today = new Date(), iso = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  if (!R.agents.length && !R.teams.length) return `<div class="panel" style="width:360px"><h2>${esc(t("Nova rotina"))}</h2><p class="muted">${esc(t("Ainda não há agentes. Peça um à Faísca na conversa e volte aqui."))}</p><div class="foot"><button data-h="${back}">${esc(t("Voltar"))}</button><span></span></div></div>`;
+  const who = r ? (r.agente ? "a:" + r.agente : "e:" + r.equipe) : "a:" + (R.agents[0] || {}).id;
+  const opt = (v, n, cur) => `<option value="${esc(v)}"${v === cur ? " selected" : ""}>${esc(n)}</option>`;
+  const days = Array.from({ length: 7 }, (_, i) => `<span class="chip${(q.dias || []).includes(i) ? " on" : ""}" data-day="${i}" role="checkbox" aria-checked="${(q.dias || []).includes(i)}" tabindex="0" data-h="${on((e, b) => { b.classList.toggle("on"); b.setAttribute("aria-checked", b.classList.contains("on")); })}"><span class="box"></span>${esc(new Date(2024, 0, 7 + i).toLocaleDateString(LOC(), { weekday: "short" }))}</span>`).join("");
+  const kind = on(e => { const k = e.target.value; $("rdays").hidden = k !== "semanal"; $("rdate").hidden = k !== "uma_vez"; });
+  const save = on(async (e, b) => {
+    const [kindv, [h, mi]] = [$("rkind").value, ($("rtime").value || "09:00").split(":").map(Number)];
+    const [w, id] = $("rwho").value.split(/:(.*)/s);
+    const body = {
+      agente: w === "a" ? id : null, equipe: w === "e" ? id : null, instrucao: $("rins").value, projeto: $("rproj").value || null,
+      pode_alterar: $("rwrite").classList.contains("on"),
+      quando: { tipo: kindv, hora: h, minuto: mi, dias: [...document.querySelectorAll("#rdays .chip.on")].map(c => +c.dataset.day), data: kindv === "uma_vez" ? $("rdatev").value : null },
+    };
+    b.disabled = true;
+    const res = await fetch(r ? `/v1/routines/${r.id}` : "/v1/routines", { method: r ? "PUT" : "POST", headers: { Authorization: "Bearer " + C.token, "Content-Type": "application/json" }, body: JSON.stringify(body) }).catch(() => null);
+    b.disabled = false;
+    if (!res || !res.ok) { $("rerr").textContent = res ? t(await res.text()) : t("Não consegui falar com a Faísca."); return; }
+    const saved = await res.json();
+    S.rot.at = 0;
+    await loadRoutines(off, sel);
+    showPop(routinePanel(saved.id, off, sel), calEl());
+  });
+  setTimeout(() => $("rins") && !r && $("rins").focus({ preventScroll: true }), 30);
+  return `<div class="panel rform" style="width:400px"><h2>${esc(r ? t("Editar rotina") : t("Nova rotina"))}</h2><div class="muted">${esc(t("Um agente com hora marcada. Gasta tokens cada vez que roda."))}</div>
+    <div class="setrow"><label for="rwho">${esc(t("Agente"))}</label><select id="rwho" class="envtheme">${R.agents.length ? `<optgroup label="${esc(t("Agentes"))}">${R.agents.map(a => opt("a:" + a.id, a.name, who)).join("")}</optgroup>` : ""}${R.teams.length ? `<optgroup label="${esc(t("Equipes"))}">${R.teams.map(x => opt("e:" + x.id, x.name, who)).join("")}</optgroup>` : ""}</select></div>
+    <div class="setrow"><label for="rins">${esc(t("O que fazer"))}</label><textarea id="rins" rows="3" maxlength="2000" placeholder="${esc(t("Ex.: revisar os PRs abertos e resumir o que falta"))}">${esc(r ? r.instrucao : "")}</textarea></div>
+    <div class="setrow"><label for="rproj">${esc(t("Projeto"))}</label><select id="rproj" class="envtheme">${opt("", t("Pasta do agente"), r ? r.projeto || "" : "")}${R.projetos.map(p => opt(p.caminho, p.nome, r ? r.projeto : "")).join("")}${r && r.projeto && !R.projetos.some(p => p.caminho === r.projeto) ? opt(r.projeto, r.projeto, r.projeto) : ""}</select></div>
+    <div class="setrow"><label for="rkind">${esc(t("Quando"))}</label><span class="rwhen"><select id="rkind" class="envtheme" data-ev="change" data-h="${kind}">${[["diaria", t("Todo dia")], ["uteis", t("Dias úteis")], ["semanal", t("Toda semana")], ["uma_vez", t("Uma vez")]].map(([v, n]) => opt(v, n, q.tipo)).join("")}</select><input type="time" id="rtime" aria-label="${esc(t("Hora"))}" value="${pad(q.hora)}:${pad(q.minuto)}"></span></div>
+    <div class="chips rdays" id="rdays"${q.tipo === "semanal" ? "" : " hidden"}>${days}</div>
+    <div class="setrow" id="rdate"${q.tipo === "uma_vez" ? "" : " hidden"}><label for="rdatev">${esc(t("Dia"))}</label><input type="date" id="rdatev" min="${iso(today)}" value="${esc(q.data || iso(today))}"></div>
+    <div class="chip${r && r.pode_alterar ? " on" : ""}" id="rwrite" role="checkbox" tabindex="0" aria-checked="${!!(r && r.pode_alterar)}" data-h="${on((e, b) => { b.classList.toggle("on"); b.setAttribute("aria-checked", b.classList.contains("on")); })}"><span class="box"></span>${esc(t("Pode alterar arquivos"))}<small>${esc(t("Sem isso, só lê"))}</small></div>
+    <p class="muted rnote">${esc(t("Se o computador estiver desligado ou dormindo na hora, ela roda ao voltar, se ainda for o mesmo dia. Senão, pula."))}</p>
+    <p class="muted bad" id="rerr" role="alert"></p>
+    <div class="foot"><button data-h="${back}">${esc(t("Cancelar"))}</button><button class="solid" data-h="${save}">${esc(t("Salvar"))}</button></div></div>`;
 }
 
 // MARK: Ícones próprios (letras com degradê, ou uma imagem)

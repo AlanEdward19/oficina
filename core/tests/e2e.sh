@@ -160,6 +160,27 @@ for _ in $(seq 1 60); do [ "$(mission Caio status)" = aguardando ] && break; sle
 equal 'etapa refeita um degrau acima' 'concluido' "$(api http://127.0.0.1:7901/v1/factory | py '[a for a in d["agents"] if a["name"]=="Caio"][0]["mission"]["log"][0]["verdict"]')"
 check 'falha no Haiku sobe para o Sonnet' 'sonnet' "$(grep -- 'sess-agente\|--append-system-prompt' "$tmp/args.log" | tail -2 | head -1)"
 equal 'subida anotada' 1 "$(api http://127.0.0.1:7901/v1/factory | py 'd["router"]["escalations"]')"
+echo 'rotinas'
+rot() { api http://127.0.0.1:7901/v1/routines | py "[r for r in d['rotinas'] if r['id']=='$1'][0]['$2']"; }
+made=$(post routines "{\"agente\":\"$bia\",\"instrucao\":\"revisar PRs\",\"quando\":{\"tipo\":\"uteis\",\"hora\":9,\"minuto\":0}}")
+rid=$(echo "$made" | py 'd["id"]')
+check 'rotina criada' '"tipo":"uteis"' "$made"
+check 'próximo disparo calculado' 000 "$(rot "$rid" proxima)"
+check 'semanal sem dia recusada' 400 "$(api -o /dev/null -w '%{http_code}' -X POST -H 'content-type: application/json' -d "{\"agente\":\"$bia\",\"instrucao\":\"x\",\"quando\":{\"tipo\":\"semanal\",\"hora\":9,\"minuto\":0}}" http://127.0.0.1:7901/v1/routines)"
+run=$(post "routines/$rid/run" '{}' | py 'd["tarefa"]')
+check 'rodar agora termina' done "$(wait_for "$run" done\ failed)"
+check 'rotina só lê' 'dontAsk' "$(grep -- '--append-system-prompt' "$tmp/args.log" | tail -1)"
+check 'rotina na conversa do agente' 'Rotina · revisar PRs' "$(get "$run" text)"
+sleep 0.2
+equal 'última execução anotada' concluida "$(api http://127.0.0.1:7901/v1/routines | py "[r for r in d['rotinas'] if r['id']=='$rid'][0]['ultima']['resultado']")"
+check 'rotina na atividade' "'rotina'" "$(api 'http://127.0.0.1:7901/v1/activity?quem=rotina' | py '[e["quem"] for e in d][:1]')"
+check 'pausar' '"pausada":true' "$(post "routines/$rid/pause" '{}')"
+equal 'pausada não tem próximo disparo' None "$(rot "$rid" proxima)"
+check 'retomar' '"pausada":false' "$(post "routines/$rid/resume" '{}')"
+busy=$(post routines "{\"agente\":\"$caio\",\"instrucao\":\"testar\",\"quando\":{\"tipo\":\"diaria\",\"hora\":7,\"minuto\":0}}" | py 'd["id"]')
+check 'agente ocupado: recusa às claras' 409 "$(api -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:7901/v1/routines/$busy/run)"
+equal 'pulada fica anotada' pulada "$(api http://127.0.0.1:7901/v1/routines | py "[r for r in d['rotinas'] if r['id']=='$busy'][0]['ultima']['resultado']")"
+check 'apagar rotina' 204 "$(api -o /dev/null -w '%{http_code}' -X DELETE http://127.0.0.1:7901/v1/routines/$busy)"
 check 'apagar agente' 204 "$(api -o /dev/null -w '%{http_code}' -X DELETE "http://127.0.0.1:7901/v1/agents/$ana")"
 post settings '{"name":"Faísca"}' >/dev/null
 

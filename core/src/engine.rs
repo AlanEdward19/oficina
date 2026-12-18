@@ -57,7 +57,7 @@ pub struct Engine {
     pub clean: Cleaner,
     local: Semaphore,
     running: Mutex<HashMap<String, i32>>,
-    usage: Mutex<Usage>,
+    pub(crate) usage: Mutex<Usage>,
     scanner: Arc<Mutex<Scanner>>,
     refreshing: AtomicBool,
     pub mind: Arc<Mind>,
@@ -67,6 +67,8 @@ pub struct Engine {
     pub voice: Voice,
     /// Registro de atividade: ferramentas que os agentes usam (`audit.rs`).
     pub audit: crate::audit::Audit,
+    /// Agentes com hora marcada (`routines.rs`).
+    pub routines: crate::routines::Routines,
     /// Última vez que o PR do branch atual foi consultado no GitHub.
     pr_checked: Mutex<(String, u64, Option<context::FailingPr>)>,
 }
@@ -150,6 +152,7 @@ pub(crate) const STREAM_ARGS: [&str; 6] = [
 impl Engine {
     pub fn new(store: Arc<Store>, cfg: Config, paths: Paths) -> Arc<Self> {
         let audit = crate::audit::Audit::new(&paths.home);
+        let routines = crate::routines::Routines::open(paths.home.join("rotinas.json"));
         let local = Semaphore::new(cfg.max_local_tasks.max(1));
         let mind = Arc::new(Mind::open(paths.home.join("mind.json"), store.tx.clone()));
         let convs = Conversations::open(paths.home.join("conversas.json"));
@@ -185,6 +188,7 @@ impl Engine {
             presence,
             voice: Voice::default(),
             audit,
+            routines,
             pr_checked: Mutex::new((String::new(), 0, None)),
         })
     }
@@ -839,6 +843,8 @@ impl Engine {
         let mission = t.agent.as_deref().and_then(|a| self.factory.agent(a)).is_some_and(|a| a.mission.as_ref().is_some_and(|m| m.status == "rodando"));
         if mission {
             "missao"
+        } else if self.routines.owns(&t.id, t.conversation.as_deref()) {
+            "rotina"
         } else if t.target == Target::Agent && t.text.is_empty() {
             "repasse"
         } else if t.prompt.is_some() {
