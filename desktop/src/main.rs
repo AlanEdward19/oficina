@@ -297,6 +297,13 @@ fn away_mark() -> PathBuf {
 /// Em casa ou na rede? Esperar a rede leva 2 s, então só espera quem já morou em
 /// outra ou pediu para procurar. Os outros abrem em casa na hora, e a busca segue
 /// por trás (o `true` que volta; ver `UserEvent::Found`).
+/// A ilha pede de novo o lugar dela (mudou o monitor ou a beira da Dock).
+fn ilha_again(ilha: &Option<(Window, WebView)>) {
+    if let Some((_, view)) = ilha {
+        let _ = view.evaluate_script("window.Ilha && Ilha.again()");
+    }
+}
+
 fn find_faisca(search: bool) -> Option<(Mode, bool)> {
     if !search && !away_mark().exists() {
         return start_home().map(|m| (m, true));
@@ -1831,12 +1838,17 @@ fn main() {
                     apply_screens(&mut docks, prefs.with_look(&dock_data.look));
                     home_dock = docks.iter().position(|d| d.main).unwrap_or(0);
                     refresh_walls(&docks, &proxy);
+                    // A ilha vai para o monitor principal de agora.
+                    ilha_again(&ilha);
                 }
                 for d in &mut docks {
                     let area = monitor_area(&d.monitor);
                     if area != d.area {
                         d.area = area;
                         place_dock(&d.win, &d.view, d.area, d.monitor.scale_factor(), d.size.0, d.size.1, edge_of(&dock_data.look));
+                        if d.main {
+                            ilha_again(&ilha);
+                        }
                     }
                 }
                 #[cfg(windows)]
@@ -2308,6 +2320,9 @@ fn main() {
                         if let Some(v) = look {
                             let moved = edge_of(&v) != edge_of(&dock_data.look);
                             dock_data.look = v;
+                            if moved {
+                                ilha_again(&ilha);
+                            }
                             dock_data.save(&data_dir());
                             want_net.store(has_widget(&dock_data.look, "rede"), std::sync::atomic::Ordering::Relaxed);
                             want_kbd.store(has_widget(&dock_data.look, "layout"), std::sync::atomic::Ordering::Relaxed);
