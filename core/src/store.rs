@@ -65,6 +65,9 @@ pub struct Task {
     pub kind: Option<String>,
     /// Instrução que o cérebro escreveu ao delegar; aguarda aprovação.
     pub prompt: Option<String>,
+    /// A janela da frente que a pessoa mandou junto com a pergunta (ver `janela.rs`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub window: Option<crate::janela::Janela>,
     pub status: Status,
     pub output: String,
     pub url: Option<String>,
@@ -138,6 +141,7 @@ impl Store {
             conversation,
             kind: None,
             prompt: None,
+            window: None,
             status: Status::Queued,
             output: String::new(),
             url: None,

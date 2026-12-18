@@ -4,6 +4,7 @@ use crate::{
     factory::{AgentSpec, Factory},
     body::Voice,
     hardware::Hardware,
+    janela::{self, Janela},
     meeting::Meetings,
     presence::Presences,
     clean::Cleaner,
@@ -196,6 +197,18 @@ impl Engine {
         machine: Option<String>,
         conversation: Option<String>,
     ) -> Result<Task, String> {
+        self.submit_with(text, target, machine, conversation, None)
+    }
+
+    /// Como `submit`, com a janela da frente que a pessoa mandou junto (ver `janela.rs`).
+    pub fn submit_with(
+        self: &Arc<Self>,
+        text: &str,
+        target: Target,
+        machine: Option<String>,
+        conversation: Option<String>,
+        window: Option<Janela>,
+    ) -> Result<Task, String> {
         let (target, text) = route::resolve(target, text);
         if text.is_empty() {
             return Err("mensagem vazia".into());
@@ -219,10 +232,16 @@ impl Engine {
         let owner = conversation.as_deref().and_then(|c| self.convs.get(c));
         let (agent, team) = owner.map(|c| (c.agent, c.team)).unwrap_or_default();
         let target = if agent.is_some() || team.is_some() { Target::Agent } else { target };
-        let task = self.store.create(text.clone(), target, machine, conversation);
+        let mut task = self.store.create(text.clone(), target, machine, conversation);
         if let Some(a) = &agent {
             self.store.update(&task.id, |t| t.agent = Some(a.clone()));
         }
+        if window.is_some() {
+            task.window = window.clone();
+            self.store.update(&task.id, |t| t.window = window.clone());
+        }
+        // A pergunta fica guardada sozinha; o modelo recebe também o bloco da janela.
+        let text = janela::prompt(&text, window.as_ref());
         let (me, id) = (self.clone(), task.id.clone());
         if let Some(a) = agent {
             tokio::spawn(async move { me.run_agent(&id, &a, &text, Need::plain(&text), false).await });
@@ -238,11 +257,12 @@ impl Engine {
 
     async fn run(self: Arc<Self>, id: String) {
         let Some(t) = self.store.get(&id) else { return };
+        let text = janela::prompt(&t.text, t.window.as_ref());
         match t.target {
-            Target::Auto => self.run_brain(&id, &t.text, true).await,
-            Target::Chat => self.run_brain(&id, &t.text, false).await,
-            Target::Cloud => self.run_cloud(&id, &t.text).await,
-            Target::Machine => self.run_machine(&id, &t.text).await,
+            Target::Auto => self.run_brain(&id, &text, true).await,
+            Target::Chat => self.run_brain(&id, &text, false).await,
+            Target::Cloud => self.run_cloud(&id, &text).await,
+            Target::Machine => self.run_machine(&id, &text).await,
             Target::Request | Target::Agent | Target::NewAgent => {}
         }
     }
@@ -632,7 +652,10 @@ impl Engine {
         } else {
             format!(" Agentes da sua fábrica: {roster}. Para passar uma tarefa a um deles, responda SOMENTE com `@@delegar agente: <nome>: <tarefa>`.")
         };
-        let place = self.presence_prompt(&conv);
+        let mut place = self.presence_prompt(&conv);
+        if self.store.get(id).is_some_and(|t| t.window.is_some()) {
+            place += janela::RULE;
+        }
         let system = if delegate {
             format!("{base}{memory}{BRAIN_DELEGATE}{roster}{place}")
         } else {

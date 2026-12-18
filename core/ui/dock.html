@@ -653,6 +653,10 @@
   .approw.doc .ic, .approw.doc .ic > * { width: 22px; height: 22px; font-size: 11px; }
   .approw .ic.line svg { width: 20px; height: 20px; color: var(--faint); }
   .letterh { padding: 10px 8px 4px; font-size: 12px; font-weight: 600; color: var(--tint); }
+  .sfront { display: flex; align-items: baseline; gap: 4px 12px; flex-wrap: wrap; padding: 0 8px 6px 48px; font-size: 12px; color: var(--faint); }
+  .sfront span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1 1 200px; }
+  .sfront button { padding: 0; font-size: 12px; color: var(--tint); white-space: nowrap; }
+  .sfront button:hover { text-decoration: underline; }
   .sfoot { display: flex; align-items: center; gap: 4px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
   .startm .sfoot { margin: 0; padding: 10px 16px 10px 20px; }
   .sfoot .grow { flex: 1; }
@@ -2362,6 +2366,7 @@ function settingsPanel(tab = "aparencia") {
       <div class="setrow"><span>Ilha dos agentes</span><div class="seg col">${[["on", "No topo da tela"], ["canto", "No canto"], ["dock", "Logo acima da Dock"], ["off", "Desligada"]].map(([v, n]) => `<button class="${(localStorage.getItem("oficina.ilha") || "on") === v ? "on" : ""}" data-h="${on(() => { localStorage.setItem("oficina.ilha", v); showPop(settingsPanel(tab)); })}">${n}</button>`).join("")}</div></div>
       ${(lk.hidden_apps || []).length ? `<div class="setrow"><span>Escondidos da Dock</span><div class="chips">${lk.hidden_apps.map(p => `<div class="chip" title="Mostrar de novo" data-h="${on(() => { setLook({ hidden_apps: lk.hidden_apps.filter(x => x !== p) }); showPop(settingsPanel(tab)); })}">${esc(p.split(/[\\/]/).pop().replace(/\.exe$/i, ""))} ✕</div>`).join("")}</div></div>` : ""}
       <div class="setrow"><span>Tecla Windows, relógio e som</span>${seg("menus", [[null, "Menus da Faísca"], ["windows", "Menus do Windows"]])}</div>
+      ${lk.menus !== "windows" ? `<div class="setrow"><span title="${esc(t("Abre o Iniciar já na pergunta à Faísca, com o app e o título da janela da frente. Nada vai antes de você enviar."))}">${t("Perguntar sobre esta janela")}</span>${seg("askkey", [[null, t("Desligado")], [true, "Win+Shift+F"]])}</div>` : ""}
       <div style="margin-top:12px"><button data-h="${on(() => { ipc("winset:ms-settings:taskbar"); closePop(); })}">Abrir os ajustes da barra de tarefas</button></div>`;
   } else if (tab === "atividade") {
     const f = S.actWho || "";
@@ -2595,9 +2600,12 @@ function startPins() {
   if (Array.isArray(mine)) return mine.filter(a => a && a.path);
   return COMMON.map(n => all.find(a => a.name === n)).filter(Boolean).slice(0, 18);
 }
-function openStart(el) {
+function openStart(el, ask = false) {
   if (S.pop && $("pop").querySelector(".startm")) return closePop();
   S.startAll = false;
+  // A janela da frente chega já, em `Dock.front`; a da última vez não vale mais.
+  S.front = null;
+  S.askMode = ask;
   // Mostra já o que sabe da última vez e atualiza quando a lista nova chegar.
   ipc("start");
   showPop(`<div class="panel startm"><label class="ssearch">${ICO.search}<input type="text" id="sq" autocomplete="off" spellcheck="false" placeholder="Pesquisar apps, configurações e arquivos"></label>
@@ -2627,6 +2635,12 @@ function paintStart() {
   const q = plain($("sq").value.trim());
   const who = $("pop").querySelector(".who");
   who.innerHTML = st && st.user ? `<i>${esc(st.user[0].toUpperCase())}</i>${esc(st.user)}` : "";
+  $("sq").placeholder = S.askMode ? t("Pergunte à Faísca sobre esta janela") : t("Pesquisar apps, configurações e arquivos");
+  if (S.askMode && C.mode === "casa") {
+    body.innerHTML = `<div class="shead"><h3>${t("Faísca")}</h3><button data-do="home">${t("‹ Voltar")}</button></div><div id="sask">${askBlock($("sq").value.trim())}</div>`;
+    if (q) body.querySelector("[data-go]")?.classList.add("sel");
+    return wantSel();
+  }
   if (!st) { body.innerHTML = `<p class="muted none">Procurando seus apps…</p>`; return; }
   let html = "";
   if (q) {
@@ -2636,7 +2650,7 @@ function paintStart() {
     const apps = pick(st.apps, a => rank(a.name), 7), sets = q.length > 1 ? pick(WINSET, x => rank(x[0], x[2]), 4) : [], files = q.length > 1 ? pick(st.recent, f => rank(f.name), 4) : [];
     const typed = $("sq").value.trim();
     // Perguntar à Faísca: em primeiro quando parece pergunta (várias palavras, "?" ou nenhum app achado).
-    const askRow = C.mode === "casa" ? `<h3>Faísca</h3><div class="rowpick approw" data-go data-ask="${esc(typed)}"><span class="ic line">${ICO.spark}</span><span class="nm">Perguntar à Faísca: “${esc(typed)}”</span></div>` : "";
+    const askRow = C.mode === "casa" ? `<h3>${t("Faísca")}</h3><div id="sask">${askBlock(typed)}</div>` : "";
     const question = /\?$|\s\S+\s/.test(typed) || !apps.length;
     html = (question ? askRow : "") + (apps.length ? `<h3>Apps</h3>${apps.map(a => startTile(a, "rowpick approw")).join("")}` : "")
       + (sets.length ? `<h3>Configurações do Windows</h3>${sets.map(x => `<div class="rowpick approw" data-go data-set="${x[1]}"><span class="ic line">${ICO.gear}</span><span class="nm">${x[0]}</span></div>`).join("")}` : "")
@@ -2661,6 +2675,45 @@ function paintStart() {
   body.scrollTop = 0;
   if (q) body.querySelector("[data-go]")?.classList.add("sel");
   askIcons(body);
+  wantSel();
+}
+/// A linha de pergunta e, embaixo, o que vai junto com ela: o app da frente, o
+/// título e o texto selecionado (ou copiado, se a pessoa pedir).
+function askBlock(typed) {
+  const f = S.front, on = f && !f.off;
+  const label = !typed ? t("Escreva a pergunta e aperte Enter") : on ? t("Perguntar à Faísca sobre esta janela: “{0}”", esc(typed)) : t("Perguntar à Faísca: “{0}”", esc(typed));
+  return `<div class="rowpick approw" data-go data-ask="${esc(typed)}"><span class="ic line">${ICO.spark}</span><span class="nm">${label}</span></div>${f ? `<div class="sfront">${frontMeta(f)}</div>` : ""}`;
+}
+function frontMeta(f) {
+  if (f.off) return `<span>${t("Sem a janela da frente.")}</span><button data-do="front-on">${t("Incluir {0}", esc(f.app))}</button>`;
+  const s = f.sel || {}, parts = [esc(f.app)];
+  if (f.title) parts.push(`“${esc(f.title)}”`);
+  if (f.blind) parts.push(t("só o nome (janela de administrador)"));
+  else if (s.protected) parts.push(t("campo de senha: nada lido"));
+  else if (s.text) {
+    const n = [...s.text].length, copied = s.source === "copia";
+    parts.push(n === 1 ? t(copied ? "+ 1 caractere copiado" : "+ 1 caractere selecionado") : t(copied ? "+ {0} caracteres copiados" : "+ {0} caracteres selecionados", n.toLocaleString()));
+  }
+  // Sem seleção legível (a leitura já voltou), a cópia dos últimos 30 s; só lida com o toque.
+  const clip = f.copied && !f.blind && f.sel && !s.protected && !s.text;
+  return `<span title="${esc(t("Vai junto com a pergunta, como dado. Nada sai antes de você enviar."))}">${t("Vai junto: {0}", parts.join(" · "))}</span>`
+    + (clip ? `<button data-do="front-clip">${t("Usar o que copiei")}</button>` : "")
+    + `<button data-do="front-off">${t("Tirar")}</button>`;
+}
+/// Com a linha de pergunta à vista, uma vez por abertura: o texto selecionado na janela.
+function wantSel() {
+  const f = S.front;
+  if (!f || f.off || f.blind || f.asked || !$("sask")) return;
+  f.asked = true;
+  ipc("frente-sel");
+}
+/// Só a linha de pergunta muda: a lista embaixo (e o item escolhido) fica.
+function paintAsk() {
+  const box = $("sask");
+  if (!box) return;
+  const sel = !!box.querySelector(".sel");
+  box.innerHTML = askBlock($("sq").value.trim());
+  if (sel) box.querySelector("[data-go]")?.classList.add("sel");
 }
 function startKeys(e) {
   if (e.key === "Escape" && $("sq").value) { e.stopPropagation(); $("sq").value = ""; return paintStart(); }
@@ -2678,15 +2731,20 @@ function startKeys(e) {
 }
 /// A pergunta vai para a conversa de sempre com a Faísca, e a janela dela abre.
 async function askFaisca(text) {
+  // A janela vai num campo à parte: o núcleo a marca como dado, não como pedido.
+  const f = S.front && !S.front.off ? S.front : null, s = (f && f.sel) || {};
+  const window = f ? { app: f.app, title: f.blind ? "" : f.title, selection: s.text || "", source: s.text ? s.source : undefined } : undefined;
+  S.front = null;
   try {
-    const r = await post("/v1/messages", { text, conversation: localStorage.getItem("conversa") || null });
-    const t = r.ok ? await r.json() : null;
-    if (t && t.conversation) localStorage.setItem("conversa", t.conversation);
+    const r = await post("/v1/messages", { text, conversation: localStorage.getItem("conversa") || null, window });
+    const task = r.ok ? await r.json() : null;
+    if (task && task.conversation) localStorage.setItem("conversa", task.conversation);
   } catch (_) {}
   ipc("faisca");
 }
 function startGo(it) {
   const { path, set, web, ask } = it.dataset;
+  if (ask === "") return $("sq").focus({ preventScroll: true });
   if (ask) askFaisca(ask);
   else if (set) ipc("winset:ms-settings:" + set);
   else if (web) ipc("url:https://www.google.com/search?q=" + encodeURIComponent(web));
@@ -2700,7 +2758,13 @@ function startClick(e) {
   const act = e.target.closest("[data-do]"), it = e.target.closest("[data-go]");
   if (act) {
     const d = act.dataset.do;
-    if (d === "all" || d === "home") { S.startAll = d === "all"; paintStart(); $("sq").focus({ preventScroll: true }); }
+    if (d === "all" || d === "home") { S.startAll = d === "all"; S.askMode = false; paintStart(); $("sq").focus({ preventScroll: true }); }
+    if (d.startsWith("front-") && S.front) {
+      if (d === "front-clip") { S.front.clipAsked = true; ipc("frente-clip"); }
+      else { S.front.off = d === "front-off"; wantSel(); }
+      paintAsk();
+      $("sq").focus({ preventScroll: true });
+    }
     if (d === "files") { ipc("file:explorer.exe"); closePop(); }
     if (d === "settings") { ipc("winset:ms-settings:"); closePop(); }
     if (d === "power" && !ctx) powerMenu(act);
@@ -3830,9 +3894,11 @@ function snow(onSnow) {
 
 window.Dock = {
   /// Tocaram na tecla Windows: abre o menu Iniciar ou, aberto, fecha.
-  startKey() {
+  /// `ask`: veio do atalho "Perguntar sobre esta janela".
+  startKey(ask = false) {
+    if (ask && S.pop && $("pop").querySelector(".startm")) { S.askMode = true; paintStart(); return $("sq").focus({ preventScroll: true }); }
     if (S.pop && $("pop").querySelector(".startm")) ipc("back");
-    const open = () => openStart(document.querySelector('[data-w="iniciar"]'));
+    const open = () => openStart(document.querySelector('[data-w="iniciar"]'), ask);
     // A Dock ainda vai subir: o menu sai junto com ela.
     if (S.rising) { if (S.rising.length) S.rising.length = 0; else S.rising.push(open); } else open();
   },
@@ -3911,6 +3977,23 @@ window.Dock = {
   prefs(p) {
     S.prefs = p || {};
     if (S.pop && $("pop").querySelector(".winset")) showPop(settingsPanel("windows"));
+  },
+  /// A janela que estava na frente quando o Iniciar abriu (nada, se não havia).
+  front(f) {
+    S.front = f && f.app ? { app: String(f.app).slice(0, 80), title: String(f.title || "").slice(0, 200), blind: !!f.blind, copied: !!f.copied, sel: null, asked: false, off: false } : null;
+    paintAsk();
+    wantSel();
+  },
+  /// O texto selecionado (ou copiado, depois do toque em "Usar o que copiei").
+  frontSel(s) {
+    const f = S.front;
+    if (!f || !s) return;
+    if (s.protected) f.sel = { protected: true };
+    else if (s.text) f.sel = { text: String(s.text).slice(0, 4000), source: s.source === "copia" ? "copia" : "selecao" };
+    else if (!f.sel) f.sel = {};
+    // Pediu a cópia e não veio texto (vazia ou de um gerenciador de senhas): sem o botão.
+    else if (f.clipAsked) f.copied = false;
+    paintAsk();
   },
   start(s) {
     const list = l => Array.isArray(l) ? l.filter(a => a && a.name && a.path).map(a => ({ name: String(a.name), path: String(a.path) })) : [];
