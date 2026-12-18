@@ -3,6 +3,7 @@
 //! computador nem chega à Faísca.
 
 use crate::dock::{self, App};
+#[cfg(not(target_os = "linux"))]
 use std::path::PathBuf;
 
 /// Prefixo do caminho de um app da Loja na pasta virtual de apps do Shell.
