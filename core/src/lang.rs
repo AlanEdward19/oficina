@@ -268,6 +268,50 @@ mod tests {
         }
     }
 
+    mod gerador {
+        include!("../lang/gerar.rs");
+        use std::collections::BTreeSet;
+
+        fn keys(src: &str, names: &[&str]) -> Vec<String> {
+            let mut out = BTreeSet::new();
+            gerar::scan_calls(src, names, &mut out);
+            out.into_iter().collect()
+        }
+
+        #[test]
+        fn acha_os_literais_e_ignora_o_resto() {
+            let js = r#"
+                el.title = t("Abrir {0}", nome);
+                const x = alert("não"); split("-"); data.t("nem isto");
+                // t("comentário não conta")
+                tn(lista.length, "1 afazer", "{0} afazeres");
+                t(variavel);
+                const s = `<b>${t("Com \"aspas\" e \u00e7")}</b>`;
+            "#;
+            assert_eq!(keys(js, &["t", "tn"]), vec!["1 afazer", "Abrir {0}", "Com \"aspas\" e ç", "{0} afazeres"]);
+            let rs = r#"let a = tr("Sair"); let b = trf("De {0}", &[&x]); let c = texto("Ok"); str("x");"#;
+            assert_eq!(keys(rs, &["tr", "trf", "texto"]), vec!["De {0}", "Ok", "Sair"]);
+        }
+
+        #[test]
+        fn marcacao_estatica_com_data_t() {
+            let html = r#"<span id="w" data-t>conectando…</span><div data-tip="x">não</div><textarea data-t="placeholder" placeholder="Fale &quot;oi&quot;"></textarea>"#;
+            let mut out = BTreeSet::new();
+            gerar::scan_static(html, &mut out);
+            assert_eq!(out.into_iter().collect::<Vec<_>>(), vec!["Fale \"oi\"", "conectando…"]);
+            assert_eq!(gerar::page_scripts(r#"<script src="t.js"></script><script src="app.js"></script>"#), vec!["t.js", "app.js"]);
+        }
+
+        #[test]
+        fn le_o_catalogo_json() {
+            let pairs = gerar::parse_catalog("{\n\"Sair\": \"Quit\",\n\"A\\nB\": \"\\u00e9 \\ud83d\\ude00\"\n}").unwrap();
+            assert_eq!(pairs, vec![("Sair".to_string(), "Quit".to_string()), ("A\nB".to_string(), "é 😀".to_string())]);
+            assert!(gerar::parse_catalog("{\"a\": 1}").is_err());
+            assert!(gerar::parse_catalog("[]").is_err());
+            assert_eq!(gerar::parse_catalog(" { } ").unwrap(), vec![]);
+        }
+    }
+
     #[test]
     fn pagina_em_pt_br_vai_sem_nada() {
         assert!(page_head("dock.html", &v(&["pt-BR"])).is_none());
