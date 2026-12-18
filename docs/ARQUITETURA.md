@@ -322,7 +322,7 @@ Roda no core, num ciclo de 500 ms (0,03% de CPU), e fica em `mind.json`.
   `agent` do `/v1/events`; o resto do SSE passa reto. Mostra quem trabalha (com a etapa e o progresso da missão), quem
   espera aprovação (a ilha abre sozinha 6 s) e quem terminou (15 s) ou falhou (90 s). A ordem é aprovação, erro, trabalhando, terminou; até 3 rostos na pílula e "+K" para o resto. Clicar na pílula fixa a lista aberta (Esc ou outro clique fecha); a lista tem rótulos para leitor de tela. Quando o monitor principal ou a beira da Dock mudam, a ilha pede o lugar de novo (`Ilha.again()`). Com o mouse em cima abre a lista
   com Aprovar, Recusar, Parar e Abrir conversa, que chamam `/v1/tasks/{id}/approve|cancel` direto. Some com um app em
-  tela cheia que não esteja só maximizado (vídeo, jogo). Ajustes › Windows: no topo, logo acima da Dock ou desligada
+  tela cheia que não esteja só maximizado (vídeo, jogo). Ajustes › Windows: no topo, no canto (em cima, à direita, ao lado da Dock se ela mora nessa beira), logo acima da Dock ou desligada
   (guardado no `localStorage` da página, que a ilha ouve pelo evento `storage`). Nada anima sem parar: o pontinho de
   quem trabalha troca de brilho no compasso de 1 s, que só roda com a ilha à vista.
 - **Fechar janelas** manda WM_CLOSE. App que pergunta antes ("Fechar todas as abas?") vem para a frente se estava

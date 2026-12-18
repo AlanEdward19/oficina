@@ -13,6 +13,8 @@
   html.dock #isle { top: auto; bottom: 6px; }
   html.dock .list { border-top: 0; border-bottom: .5px solid rgba(255,255,255,.1); }
   html.dock #isle { display: flex; flex-direction: column-reverse; }
+  /* No canto: presa à direita, abre para a esquerda e para baixo. */
+  html.canto #isle { left: auto; right: 6px; transform: none; }
   .bar { display: flex; align-items: center; gap: 9px; height: 36px; padding: 0 14px 0 8px; cursor: default; white-space: nowrap; }
   .stack { display: flex; flex-shrink: 0; }
   .ic { width: 24px; height: 24px; border-radius: 12px; display: grid; place-items: center; font-size: 13px; flex-shrink: 0; background: color-mix(in srgb, var(--c) 30%, #1c1c1f); box-shadow: 0 0 0 1.5px rgba(10,10,12,.94); }
@@ -119,6 +121,7 @@ function render() {
   const list = off() ? [] : visible();
   const isle = $("isle");
   document.documentElement.classList.toggle("dock", pref() === "dock");
+  document.documentElement.classList.toggle("canto", pref() === "canto");
   if (!list.length) {
     S.open = S.pinned = false;
     isle.className = "gone";
@@ -141,7 +144,7 @@ function report() {
   if (!isle.classList.contains("gone")) {
     const r = isle.getBoundingClientRect();
     // Folga só para a sombra: o resto da janela pegaria cliques de quem está embaixo.
-    msg = `ilha:size:${Math.ceil(r.width) + 24}:${Math.ceil(r.height) + 18}:${pref() === "dock" ? "dock" : "top"}`;
+    msg = `ilha:size:${Math.ceil(r.width) + 24}:${Math.ceil(r.height) + 18}:${pref() === "dock" || pref() === "canto" ? pref() : "top"}`;
   }
   if (msg !== S.size) { S.size = msg; ipc(msg); }
 }
