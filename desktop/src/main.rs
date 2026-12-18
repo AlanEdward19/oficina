@@ -2142,6 +2142,17 @@ fn main() {
                     let size = msg.strip_prefix("ilha:size:").map(|r| r.split(':').collect::<Vec<_>>());
                     if msg == "ilha:chat" {
                         open_chat(&mut chat, target, true);
+                    } else if msg == "ilha:atividade" {
+                        // A aba Atividade mora nos Ajustes da Dock principal: traz a Dock e abre.
+                        if let Some(i) = docks.iter().position(|d| d.main).or((!docks.is_empty()).then_some(0)) {
+                            dock_peek_until = Some(Instant::now() + Duration::from_secs(8));
+                            let d = &mut docks[i];
+                            d.seen = Instant::now();
+                            if d.hidden {
+                                bring_back(d, edge_of(&dock_data.look));
+                            }
+                            let _ = d.view.evaluate_script("Dock.settings('atividade')");
+                        }
                     } else if let Some([w, h, place, ..]) = size.as_deref()
                         && let (Ok(w), Ok(h)) = (w.parse::<f64>(), h.parse::<f64>())
                     {

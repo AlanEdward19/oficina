@@ -3871,6 +3871,8 @@ window.Dock = {
   mindSoon() { clearTimeout(S.mindT); S.mindT = setTimeout(loadMind, 120); },
   relook() { loadHer(); },
   room(tab) { if (C.mode === "casa") openRoom(tab); else showPop(settingsPanel()); },
+  // Abre os Ajustes numa aba (a ilha usa para "Ver atividade").
+  settings(tab) { showPop(settingsPanel(tab || "aparencia")); },
   render(s) {
     S.state = { ...s, look: { ...DEFAULT_LOOK, ...(s.look || {}) } };
     S.state.envs = (s.envs || []).map(e => typeof e === "string" ? { name: e } : e);
