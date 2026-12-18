@@ -180,6 +180,7 @@ fn device_id() -> String {
 /// Grita "oficina?" na rede; responde quem tem a mente da Faísca.
 fn discover() -> Option<(String, u16, String)> {
     let me = hostname();
+    let mine = own_ips();
     let sock = UdpSocket::bind("0.0.0.0:0").ok()?;
     sock.set_broadcast(true).ok()?;
     sock.set_read_timeout(Some(Duration::from_millis(400))).ok()?;
@@ -194,14 +195,28 @@ fn discover() -> Option<(String, u16, String)> {
             continue;
         }
         let port = parts.next().and_then(|p| p.parse().ok()).unwrap_or(DEVICE_PORT);
-        let name = parts.next().unwrap_or("Mac").to_string();
-        // A própria Oficina deste computador não conta.
-        if name.eq_ignore_ascii_case(&me) || from.ip().is_loopback() {
+        // O core não diz mais o nome do computador (só quem está pareando o
+        // ouve): a própria Oficina deste computador se reconhece pelo endereço.
+        let name = parts.next().filter(|n| !n.is_empty()).unwrap_or("outro computador").to_string();
+        if name.eq_ignore_ascii_case(&me) || from.ip().is_loopback() || mine.contains(&from.ip()) {
             continue;
         }
         return Some((from.ip().to_string(), port, name));
     }
     None
+}
+
+/// Os endereços deste computador: os que o nome dele resolve e o da rota padrão
+/// (um `connect` UDP não manda nada, só escolhe a placa de rede).
+fn own_ips() -> std::collections::HashSet<std::net::IpAddr> {
+    let mut ips: std::collections::HashSet<_> = (hostname().as_str(), 0).to_socket_addrs().map(|a| a.map(|a| a.ip()).collect()).unwrap_or_default();
+    if let Ok(s) = UdpSocket::bind("0.0.0.0:0")
+        && s.connect(("192.0.2.1", 9)).is_ok()
+        && let Ok(a) = s.local_addr()
+    {
+        ips.insert(a.ip());
+    }
+    ips
 }
 
 /// Tem alguém ouvindo nesta porta daqui? O Windows leva 2 s para desistir de uma
@@ -258,6 +273,7 @@ fn start_home() -> Option<Mode> {
         if let Ok(mut c) = CORE.lock() {
             *c = Some(child);
         }
+    
         let until = Instant::now() + Duration::from_secs(8);
         while !healthy() && Instant::now() < until {
             std::thread::sleep(Duration::from_millis(15));
@@ -1370,6 +1386,32 @@ fn main() {
     // Fora da tela até ser escondida: quem escolhe onde ela aparece é o passeio.
     pet.set_outer_position(PhysicalPosition::new(-32000, -32000));
 
+    // A conversa só existe enquanto é usada: nasce ao abrir e, em casa, some
+    // um minuto depois de fechada (o histórico volta do núcleo ao abrir de novo).
+    let mut chat: Option<(Window, WebView)> = None;
+    let mut chat_closed: Option<Instant> = None;
+
+
+    // A Dock, como no Mac: ambientes, apps fixados e a casinha da Faísca. Uma
+    // por monitor, cada uma substituindo a barra de tarefas do seu monitor.
+    let mut dock_data = dock::Dock::open(&data_dir());
+    let mut dock_icons: std::collections::HashMap<String, String> = std::collections::HashMap::new();
+    let mut icons_loose: std::collections::HashSet<String> = std::collections::HashSet::new();
+    let mut dock_peek_until: Option<Instant> = None;
+    let mut docks: Vec<DockWin> = make_docks(&event_loop, &mode, &proxy);
+    // A Faísca e a ilha depois da Dock: o primeiro WebView paga a partida do
+    // motor (perto de 1 s), e quem a pessoa espera ver primeiro é a Dock.
+    let p = proxy.clone();
+    let pet_view: WebView = WebViewBuilder::new_with_web_context(&mut web_context())
+        .with_transparent(true)
+        .with_initialization_script(&mode.script())
+        .with_url(format!("{}/ui/pet.html", mode.base()))
+        .with_ipc_handler(move |req| {
+            let _ = p.send_event(UserEvent::Pet(req.body().clone()));
+        })
+        .attach(&pet)
+        .expect("pet");
+
     // A ilha dos agentes: uma pílula no topo da tela com quem trabalha, quem
     // espera aprovação e quem acabou. Só no computador que tem o core; a janela
     // fica escondida até a página pedir um tamanho (ver `core/ui/ilha.html`).
@@ -1407,29 +1449,6 @@ fn main() {
     // A página pediu para aparecer; com um app em tela cheia ela espera.
     let mut ilha_want = false;
 
-    // A conversa só existe enquanto é usada: nasce ao abrir e, em casa, some
-    // um minuto depois de fechada (o histórico volta do núcleo ao abrir de novo).
-    let mut chat: Option<(Window, WebView)> = None;
-    let mut chat_closed: Option<Instant> = None;
-
-    let p = proxy.clone();
-    let pet_view: WebView = WebViewBuilder::new_with_web_context(&mut web_context())
-        .with_transparent(true)
-        .with_initialization_script(&mode.script())
-        .with_url(format!("{}/ui/pet.html", mode.base()))
-        .with_ipc_handler(move |req| {
-            let _ = p.send_event(UserEvent::Pet(req.body().clone()));
-        })
-        .attach(&pet)
-        .expect("pet");
-
-    // A Dock, como no Mac: ambientes, apps fixados e a casinha da Faísca. Uma
-    // por monitor, cada uma substituindo a barra de tarefas do seu monitor.
-    let mut dock_data = dock::Dock::open(&data_dir());
-    let mut dock_icons: std::collections::HashMap<String, String> = std::collections::HashMap::new();
-    let mut icons_loose: std::collections::HashSet<String> = std::collections::HashSet::new();
-    let mut dock_peek_until: Option<Instant> = None;
-    let mut docks: Vec<DockWin> = make_docks(&event_loop, &mode, &proxy);
     let mut prefs = taskbar::read();
     let apply_screens = |docks: &mut [DockWin], prefs: taskbar::Prefs| {
         for d in docks {
@@ -3029,6 +3048,16 @@ fn settings_tint(token: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_propria_oficina_se_reconhece_pelo_endereco() {
+        // Sem o nome na resposta, o app se achava na rede e reiniciava ao abrir.
+        let mine = own_ips();
+        let route = UdpSocket::bind("0.0.0.0:0").and_then(|s| s.connect(("192.0.2.1", 9)).and(s.local_addr()));
+        if let Ok(a) = route {
+            assert!(mine.contains(&a.ip()), "{mine:?} sem {a}");
+        }
+    }
 
     #[test]
     fn barra_no_lugar_mesmo_com_a_janela_de_outro_tamanho() {
