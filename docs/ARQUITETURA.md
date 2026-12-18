@@ -305,9 +305,13 @@ Roda no core, num ciclo de 500 ms (0,03% de CPU), e fica em `mind.json`.
   Campo de texto em painel recebe o foco com `preventScroll`: sem isso a página rola atrás dele.
 - **Botão direito num app** traz as ações do próprio app, como a barra de tarefas (a Jump List: "Nova janela
   InPrivate" do Edge, pastas recentes do VS Code). `desktop/src/jump.rs` lê os arquivos que os apps gravam em
-  `Recent\CustomDestinations`; vale o arquivo mais novo cujas Tarefas apontam para o executável do app. A página
-  pede ao abrir o menu (`jump:`) e devolve só o número da ação (`jumpdo:`). Os recentes do sistema (outro formato,
-  `AutomaticDestinations`) ainda não entram.
+  `Recent\CustomDestinations`, e os fixados, recentes e frequentes do próprio Windows em
+  `Recent\AutomaticDestinations` (arquivo composto do OLE com o fluxo `DestList`; Word, Excel, Explorador). Os
+  dois arquivos de um app se chamam pelo CRC-64 do AppUserModelID dele, que vem da janela aberta, do atalho do
+  Menu Iniciar ou, sem nenhum, do caminho do .exe com a pasta conhecida trocada pelo GUID; sem nome que bata,
+  vale o arquivo mais novo cujas Tarefas apontam para o executável. Um arquivo da lista abre com o próprio app;
+  programas e scripts da lista de um app da Loja não entram (abrir pelo Windows os rodaria). A página pede ao
+  abrir o menu (`jump:`) e devolve só o número da ação (`jumpdo:`).
 - **Fechar janelas** manda WM_CLOSE. App que pergunta antes ("Fechar todas as abas?") vem para a frente se estava
   minimizado; app de administrador recusa o pedido e a Dock avisa. App aberto sem estar fixado pode sair da Dock
   ("Não mostrar na Dock", em `hidden_apps`; volta em Ajustes › Windows).

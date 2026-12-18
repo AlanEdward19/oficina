@@ -558,6 +558,8 @@
   .panel input[type=text], .panel textarea { width: 100%; border: 0; border-bottom: 1px solid var(--line); background: transparent; color: var(--ink); font: inherit; font-size: 14px; padding: 6px 2px; outline: none; }
   .panel input[type=text]:focus, .panel textarea:focus { border-bottom-color: var(--tint); }
   .menu { padding: 6px; min-width: 216px; }
+  /* Apps com muitos recentes e fixados: o menu rola em vez de passar da tela. */
+  #pop > .menu { max-height: calc(100vh - var(--s) - 48px); overflow-y: auto; }
   .menu .mi { display: flex; justify-content: space-between; gap: 18px; width: 100%; text-align: left; padding: 8px 12px; border-radius: 8px; line-height: 18px; color: var(--ink) !important; }
   .menu .mi:hover { background: var(--line); }
   .menu .mi.jl span { max-width: 300px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1618,9 +1620,11 @@ function paintWall() {
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => { S.wallKey = ""; paintWall(); });
 
 function measureRest() {
-  const v = !!side();
+  const v = !!side(), flat = theme() !== "flutuante";
   S.rest = [...$("row").children].filter(el => el.offsetParent).map(el => ({ el, c: v ? el.offsetTop + el.offsetHeight / 2 : el.offsetLeft + el.offsetWidth / 2, w: v ? el.offsetHeight : el.offsetWidth,
-    k: el.classList.contains("it") && !el.classList.contains("fixed") && !el.classList.contains("dragging") ? (el.classList.contains("wide") ? .35 : 1) : 0 }));
+    // Iniciar, relógio e ajustes são da barra (só o fundo do hover aparece):
+    // se ampliassem, esse fundo passaria da beirada da Dock.
+    k: el.classList.contains("it") && !el.classList.contains("fixed") && !el.classList.contains("dragging") && !(flat && el.matches(".start, .clock, .quick")) ? (el.classList.contains("wide") ? .35 : 1) : 0 }));
   const row = $("row"), first = S.rest[0];
   S.row = { at: first ? first.c - first.w / 2 : 0, len: v ? row.offsetHeight : row.offsetWidth };
 }
