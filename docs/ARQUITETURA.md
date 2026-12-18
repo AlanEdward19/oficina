@@ -93,6 +93,7 @@ Autenticação por `Authorization: Bearer <token>`, exceto `health`. Escuta só 
 | `GET/POST /v1/conversations`, `GET/DELETE /v1/conversations/{id}`, `POST …/rename` | Conversas e histórico |
 | `GET/POST /v1/settings`, `GET /v1/factory` | Ajustes da assistente; agentes e equipes |
 | `POST /v1/agents`, `DELETE /v1/agents/{id}`, `POST …/missions`, `POST …/team` | Agentes e missões |
+| `GET /v1/agents` | Presença: a Faísca e cada agente com `estado` (ocioso, trabalhando, aguardando_aprovacao, concluido, falhou), `tarefa_id`, `etapa`, `progresso`, `cor` e `icone` (`core/src/crew.rs`) |
 | `POST /v1/teams`, `DELETE /v1/teams/{id}` | Equipes |
 | `GET /v1/meetings`, `POST /v1/meetings`, `GET/DELETE /v1/meetings/{id}` | Reuniões transcritas |
 | `POST /v1/meetings/{id}/segments`, `…/end`, `…/summarize` | Falas, fim e resumo (o resumo gasta tokens) |
@@ -102,7 +103,7 @@ Autenticação por `Authorization: Bearer <token>`, exceto `health`. Escuta só 
 | `GET /v1/presence`, `POST /v1/presence/move`, `POST /v1/presence/call` | Onde ela está, levar, chamar (`force`) |
 | `POST /v1/bodies/auto`, `POST /v1/bodies/network`, `POST/DELETE /v1/bodies/{id}` | Aceite automático, porta, renomear e esquecer dispositivos |
 | `GET/POST /v1/voice/{id}`, `POST /v1/voice/{id}/text` | O Mac sintetiza e transcreve para os dispositivos |
-| `GET /v1/events` | SSE com `{kind: task\|delta\|usage\|resync}` |
+| `GET /v1/events` | SSE com `{kind: task\|delta\|usage\|mind\|presence\|voice\|agent\|resync}`; `agent` só avisa que um agente mudou de estado, a foto inteira é o `GET /v1/agents` (reconectou, leia de novo) |
 | `POST /v1/quit` | Encerra o core guardando tudo ("Sair da Oficina" no Windows e no Linux, onde o core não tem console para Ctrl+C) |
 
 ## Conversas

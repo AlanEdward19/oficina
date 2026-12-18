@@ -3,6 +3,7 @@ mod clean;
 mod body;
 mod config;
 mod conv;
+mod crew;
 mod engine;
 mod factory;
 mod hardware;
@@ -472,6 +473,12 @@ async fn clean_map(State(app): State<App>, Json(q): Json<CleanMap>) -> Response 
     }
 }
 
+/// Quem está trabalhando, esperando aprovação, acabou ou falhou (a foto inteira;
+/// o evento `agent` só avisa que um mudou).
+async fn agents_view(State(app): State<App>) -> impl IntoResponse {
+    Json(app.engine.crew())
+}
+
 /// Tudo o que o painel da fábrica mostra.
 async fn factory_state(State(app): State<App>) -> impl IntoResponse {
     let e = &app.engine;
@@ -903,6 +910,7 @@ async fn main() {
     let store = store::Store::open(paths.state(), paths.home.join("conversas"));
     tokio::spawn(store.clone().persist_loop());
     let engine = Engine::new(store.clone(), cfg, paths);
+    tokio::spawn(engine.clone().crew_loop());
     let mind_ref = engine.mind.clone();
     let ticking = engine.mind.clone();
     tokio::spawn(async move {
@@ -963,7 +971,7 @@ async fn main() {
         .route("/v1/clean/startup", get(clean_startup))
         .route("/v1/clean/trash", get(clean_trash))
         .route("/v1/clean/map", post(clean_map))
-        .route("/v1/agents", post(agent_create))
+        .route("/v1/agents", post(agent_create).get(agents_view))
         .route("/v1/agents/{id}", delete(agent_delete))
         .route("/v1/agents/{id}/missions", post(mission_start))
         .route("/v1/agents/{id}/team", post(agent_team))

@@ -132,11 +132,16 @@ mission() { api http://127.0.0.1:7901/v1/factory | py "[a for a in d['agents'] i
 post "agents/$bia/missions" '{"goal":"melhorar testes"}' >/dev/null
 for _ in $(seq 1 40); do [ "$(mission Bia status)" = aguardando ] && break; sleep 0.1; done
 equal 'missão para antes de executar' aguardando "$(mission Bia status)"
+crew() { api http://127.0.0.1:7901/v1/agents | py "[a for a in d if a['nome']=='$1'][0]['$2']"; }
+equal 'presença: espera aprovação' aguardando_aprovacao "$(crew Bia estado)"
+equal 'presença: diz a etapa' Executar "$(crew Bia etapa)"
+check 'presença: a Faísca vem primeiro' "'faisca'" "$(api http://127.0.0.1:7901/v1/agents | py '[a["id"] for a in d][:1]')"
 check 'etapas de leitura sem editar' 'dontAsk' "$(grep -- '--append-system-prompt' "$tmp/args.log" | tail -1)"
 wait=$(api "http://127.0.0.1:7901/v1/conversations/$(api http://127.0.0.1:7901/v1/factory | py '[a for a in d["agents"] if a["name"]=="Bia"][0]["conversation"]')" | py '[t["id"] for t in d["tasks"] if t["status"]=="awaiting_approval"][0]')
 api -o /dev/null -X POST "http://127.0.0.1:7901/v1/tasks/$wait/approve"
 for _ in $(seq 1 40); do [ "$(mission Bia status)" = concluida ] && break; sleep 0.1; done
 equal 'missão concluída' concluida "$(mission Bia status)"
+equal 'presença: concluído' concluido "$(crew Bia estado)"
 equal 'quatro etapas com veredito' 4 "$(api http://127.0.0.1:7901/v1/factory | py 'len([a for a in d["agents"] if a["name"]=="Bia"][0]["mission"]["log"])')"
 post "agents/$ana/missions" '{"goal":"sem-prova"}' >/dev/null
 for _ in $(seq 1 40); do [ "$(mission Ana status)" = falhou ] && break; sleep 0.1; done
