@@ -12,7 +12,11 @@
 
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
+mod attention;
 mod dock;
+mod filedrop;
+mod marks;
+mod startup;
 mod jump;
 #[allow(dead_code)]
 mod lang;
@@ -24,6 +28,8 @@ mod system;
 mod tray;
 mod walk;
 mod start;
+#[cfg_attr(not(windows), allow(dead_code))]
+mod frente;
 mod taskbar;
 mod wall;
 #[cfg(any(windows, test))]
@@ -33,6 +39,7 @@ mod winkey;
 #[cfg(windows)]
 mod com;
 mod audio;
+mod linux;
 
 use std::{
     fs,
@@ -364,9 +371,16 @@ fn make_ilha(target: &tao::event_loop::EventLoopWindowTarget<UserEvent>, mode: &
         use tao::platform::windows::WindowBuilderExtWindows;
         b = b.with_skip_taskbar(true).with_no_redirection_bitmap(true);
     }
+    // No GTK ela pode nascer escondida: assim já aparece como painel (ver `linux::float`).
+    #[cfg(target_os = "linux")]
+    {
+        b = b.with_visible(false);
+    }
     let win = b.build(target).ok()?;
     #[cfg(windows)]
     square_corners(&win);
+    #[cfg(target_os = "linux")]
+    linux::float(&win, linux::Role::Ilha);
     let p = proxy.clone();
     let view = WebViewBuilder::new_with_web_context(&mut web_context())
         .with_transparent(true)
@@ -671,6 +685,12 @@ enum UserEvent {
     /// Tocaram na tecla Windows, sozinha.
     #[cfg(windows)]
     WinKey,
+    /// O atalho "Perguntar sobre esta janela": o Iniciar abre já na pergunta.
+    #[cfg(windows)]
+    AskKey,
+    /// Texto selecionado ou copiado (JSON), para a pergunta do Iniciar da Dock de um monitor.
+    #[cfg(windows)]
+    DockSel(usize, String),
     /// Um recado (lembrete, fim do foco): a Faísca fala ou, sem ela à vista, a Dock mostra.
     Tell(String),
     /// A barra de tarefas ou o papel de parede mudaram nas Configurações do Windows.
@@ -683,6 +703,10 @@ enum UserEvent {
     Tray(String),
     /// Medida nova do sistema: janelas abertas, processador, bateria…
     Live(Box<system::Sample>),
+    /// Um app pediu atenção (ou deixou de pedir): a Dock refaz as marcas.
+    Attention,
+    /// Arquivos soltos na Dock de um monitor: para onde e quais.
+    DockDrop(usize, filedrop::Target, Vec<String>),
     /// Um atalho global foi apertado.
     Hotkey(u32),
     Menu(tray_icon::menu::MenuId),
@@ -777,8 +801,14 @@ fn square_corners(win: &Window) {
 fn monitor_area(m: &tao::monitor::MonitorHandle) -> (f64, f64, f64, f64) {
     let size = m.size();
     let origin = m.position();
-    let panel = if cfg!(windows) { 0.0 } else { 48.0 * m.scale_factor() };
-    (origin.x as f64, origin.y as f64, size.width as f64, size.height as f64 - panel)
+    // No Linux, sem os painéis do ambiente (`_NET_WORKAREA`).
+    #[cfg(target_os = "linux")]
+    return linux::monitor_area((origin.x, origin.y), (size.width, size.height), m.scale_factor());
+    #[cfg(not(target_os = "linux"))]
+    {
+        let panel = if cfg!(windows) { 0.0 } else { 48.0 * m.scale_factor() };
+        (origin.x as f64, origin.y as f64, size.width as f64, size.height as f64 - panel)
+    }
 }
 
 /// O mouse está sobre a barra de tarefas do Windows (a principal)?
@@ -954,11 +984,12 @@ fn place_dock(win: &Window, view: &WebView, area: (f64, f64, f64, f64), scale: f
         // SAFETY: a janela é nossa e está viva.
         unsafe { SetWindowPos(hwnd_of(win) as _, std::ptr::null_mut(), px, py, w, h, SWP_NOACTIVATE | SWP_NOZORDER) };
     }
+    #[cfg(target_os = "linux")]
+    linux::fit(win, LogicalSize::new(width, height));
+    #[cfg(not(any(windows, target_os = "linux")))]
+    win.set_inner_size(LogicalSize::new(width, height));
     #[cfg(not(windows))]
-    {
-        win.set_inner_size(LogicalSize::new(width, height));
-        win.set_outer_position(PhysicalPosition::new(px, py));
-    }
+    win.set_outer_position(PhysicalPosition::new(px, py));
     // Redimensionar a janela faz o WebView2 voltar a pintar a área nova opaca
     // (cinza): sem reaplicar o fundo transparente, essa borda aparece de novo.
     let _ = view.set_background_color((0, 0, 0, 0));
@@ -1092,6 +1123,128 @@ fn dock_live(d: &dock::Dock, sample: &system::Sample, targets: &mut std::collect
     })
 }
 
+/// O app está fixado no ambiente de agora (pelo caminho ou pelo programa).
+fn pinned_here(d: &dock::Dock, path: &str, targets: &mut std::collections::HashMap<String, Option<String>>) -> bool {
+    let exe = path.to_lowercase();
+    d.current().is_some_and(|e| {
+        e.apps.iter().any(|a| a.path.eq_ignore_ascii_case(path) || targets.entry(a.path.clone()).or_insert_with(|| dock::target(&a.path)).as_deref().is_some_and(|t| start::same(t, &exe)))
+    })
+}
+
+/// Guarda quem fechou na lista de recentes. Verdadeiro se a lista mudou.
+fn note_recents(d: &mut dock::Dock, sample: &system::Sample, targets: &mut std::collections::HashMap<String, Option<String>>, was: &mut Vec<marks::Recent>) -> bool {
+    let mut now: Vec<marks::Recent> = Vec::new();
+    for w in &sample.wins {
+        if !now.iter().any(|r| r.path.eq_ignore_ascii_case(&w.path)) {
+            let name = sample.names.get(&w.exe).cloned().unwrap_or_else(|| system::app_name(&w.path));
+            now.push(marks::Recent { name, path: w.path.clone() });
+        }
+    }
+    let before = d.recent.clone();
+    let gone: Vec<marks::Recent> = marks::closed(was, &now).into_iter().cloned().collect();
+    for g in gone {
+        let pinned = pinned_here(d, &g.path, targets);
+        marks::push_recent(&mut d.recent, g, &|_| pinned);
+    }
+    *was = now;
+    d.recent != before
+}
+
+/// Marcas da Dock por cima do que está aberto: quem pede atenção (`att`), quem
+/// está com tudo minimizado (`min`), a contagem do título (`count`, só se a
+/// pessoa ligou), os recentes e, com "Minimizar para a Dock", as janelas minimizadas.
+fn dock_marks(live: &mut serde_json::Value, d: &dock::Dock, sample: &system::Sample, targets: &mut std::collections::HashMap<String, Option<String>>, att: &attention::Marks, shows: &dyn Fn(&system::Win) -> bool) {
+    let look = &d.look;
+    let counts_on = look.get("counts").and_then(|v| v.as_bool()) == Some(true);
+    let mut keys: Vec<String> = live["run"].as_object().map(|m| m.keys().cloned().collect()).unwrap_or_default();
+    keys.extend(live["open"].as_array().into_iter().flatten().filter_map(|o| o["path"].as_str().map(|p| p.to_lowercase())));
+    let pinned = d.current().map(|e| e.apps.clone()).unwrap_or_default();
+    let (mut attn, mut min, mut count) = (Vec::new(), Vec::new(), serde_json::Map::new());
+    for key in keys {
+        // Fixado: o caminho do atalho; aberto: o próprio executável.
+        let path = pinned.iter().find(|a| a.path.to_lowercase() == key).map(|a| a.path.clone()).unwrap_or_else(|| key.clone());
+        let wins: Vec<&system::Win> = app_windows(&path, sample, targets).into_iter().filter(|w| shows(w)).collect();
+        if wins.iter().any(|w| att.has(w.hwnd)) {
+            attn.push(key.clone());
+        }
+        if marks::all_minimized(&wins.iter().map(|w| system::minimized(w.hwnd)).collect::<Vec<_>>()) {
+            min.push(key.clone());
+        }
+        if counts_on && let Some(n) = marks::sum_counts(wins.iter().map(|w| marks::window_count(w.hwnd))) {
+            count.insert(key, serde_json::json!(n));
+        }
+    }
+    live["att"] = serde_json::json!(attn);
+    live["min"] = serde_json::json!(min);
+    live["count"] = serde_json::Value::Object(count);
+    let recents_on = look.get("recents").and_then(|v| v.as_bool()) != Some(false);
+    let open_now = |p: &str| sample.wins.iter().any(|w| w.path.eq_ignore_ascii_case(p));
+    let shown: Vec<marks::Recent> = if recents_on {
+        let mut pin = |p: &str| pinned_here(d, p, targets);
+        let list: Vec<marks::Recent> = d.recent.iter().filter(|r| !pin(&r.path)).cloned().collect();
+        marks::shown(&list, &open_now, &|_| false).into_iter().cloned().collect()
+    } else {
+        Vec::new()
+    };
+    live["recent"] = serde_json::json!(shown);
+    let mins: Vec<serde_json::Value> = if look.get("minimize").and_then(|v| v.as_str()) == Some("dock") {
+        sample
+            .wins
+            .iter()
+            .filter(|w| shows(w) && system::minimized(w.hwnd))
+            .map(|w| serde_json::json!({ "h": w.hwnd, "path": w.path, "name": sample.names.get(&w.exe).cloned().unwrap_or_else(|| system::app_name(&w.path)) }))
+            .collect()
+    } else {
+        Vec::new()
+    };
+    live["mins"] = serde_json::json!(mins);
+}
+
+/// Arquivos soltos na Dock. Verdadeiro se os apps fixados mudaram.
+fn dropped(_i: usize, to: filedrop::Target, files: Vec<String>, d: &mut dock::Dock, sample: &system::Sample, targets: &mut std::collections::HashMap<String, Option<String>>) -> bool {
+    let files: Vec<String> = files.into_iter().filter(|f| std::path::Path::new(f).exists()).collect();
+    if files.is_empty() {
+        return false;
+    }
+    match to {
+        filedrop::Target::App { path } => {
+            // Só um app que está mesmo na Dock (fixado, aberto ou recente).
+            let known = pinned_here(d, &path, targets) || sample.wins.iter().any(|w| w.path.eq_ignore_ascii_case(&path)) || d.recent.iter().any(|r| r.path.eq_ignore_ascii_case(&path));
+            if known && filedrop::opens_files(&path) {
+                let args = filedrop::args(&files);
+                if !args.is_empty() {
+                    system::launch_with(&path, &args);
+                }
+            }
+            false
+        }
+        filedrop::Target::Lixeira => {
+            filedrop::to_trash(files);
+            false
+        }
+        filedrop::Target::Pilha { path } => {
+            system::open_path(&path);
+            false
+        }
+        filedrop::Target::Prateleira => false,
+        filedrop::Target::Barra { at } => {
+            let mut changed = false;
+            for (k, f) in files.iter().filter(|f| filedrop::pinnable(f)).take(8).enumerate() {
+                if pinned_here(d, f, targets) {
+                    continue;
+                }
+                let name = std::path::Path::new(f).file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+                d.add(dock::App { name, path: f.clone() });
+                if let Some(last) = d.current().and_then(|e| e.apps.len().checked_sub(1)) {
+                    d.move_app(last, at + k);
+                }
+                changed = true;
+            }
+            changed
+        }
+    }
+}
+
 /// O widget está na Dock (sozinho ou numa pilha).
 fn has_widget(look: &serde_json::Value, id: &str) -> bool {
     look.get("widgets").and_then(|w| w.as_array()).is_some_and(|ws| {
@@ -1148,6 +1301,8 @@ fn make_dock(target: &tao::event_loop::EventLoopWindowTarget<UserEvent>, i: usiz
         dock_builder = dock_builder.with_skip_taskbar(true).with_no_redirection_bitmap(true);
     }
     let win = dock_builder.build(target).expect("janela da Dock");
+    #[cfg(target_os = "linux")]
+    linux::float(&win, linux::Role::Bar);
     let scale = monitor.scale_factor();
     let (pw, ph) = (600.0 * scale, 150.0 * scale);
     win.set_outer_position(PhysicalPosition::new((area.0 + (area.2 - pw) / 2.0).round() as i32, (area.1 + area.3 - ph).round() as i32));
@@ -1163,6 +1318,13 @@ fn make_dock(target: &tao::event_loop::EventLoopWindowTarget<UserEvent>, i: usiz
         })
         .attach(&win)
         .expect("Dock");
+    #[cfg(windows)]
+    {
+        let p = proxy.clone();
+        filedrop::listen(&view, move |to, paths| {
+            let _ = p.send_event(UserEvent::DockDrop(i, to, paths));
+        });
+    }
     let id = monitor_id(&monitor);
     DockWin { win, view, monitor, size: (600.0, 150.0), shown: false, hidden: false, leaving: None, seen: Instant::now(), area, popped: false, geo: None, hits: Vec::new(), id, main, off: false, live: String::new(), wall: String::new(), stamp: Default::default() }
 }
@@ -1172,6 +1334,8 @@ fn make_docks(target: &tao::event_loop::EventLoopWindowTarget<UserEvent>, mode: 
     let monitors: Vec<_> = target.available_monitors().collect();
     dock::BIG_ICONS.store(monitors.iter().any(|m| m.scale_factor() > 1.25), std::sync::atomic::Ordering::Relaxed);
     let main = target.primary_monitor().and_then(|p| monitors.iter().position(|m| m.position() == p.position())).unwrap_or(0);
+    #[cfg(target_os = "linux")]
+    linux::set_monitors(monitors.iter().map(|m| (m.position().x, m.position().y, m.size().width, m.size().height)).collect());
     monitors.into_iter().enumerate().map(|(i, m)| make_dock(target, i, m, i == main, mode, proxy)).collect()
 }
 
@@ -1507,6 +1671,8 @@ fn main() {
     // 2% a 20% de um núcleo. Pintando só o que mudou, a Dock fica leve. OFICINA_GPU=1
     // volta ao modo de composição.
     #[cfg(target_os = "linux")]
+    linux::early_env();
+    #[cfg(target_os = "linux")]
     if std::env::var_os("WEBKIT_DISABLE_COMPOSITING_MODE").is_none() && std::env::var_os("OFICINA_GPU").is_none() {
         // Antes de qualquer thread: ninguém mais lê o ambiente ainda.
         unsafe { std::env::set_var("WEBKIT_DISABLE_COMPOSITING_MODE", "1") };
@@ -1572,7 +1738,14 @@ fn main() {
         // composição do WebView2: fica opaca. Com WS_EX_NOREDIRECTIONBITMAP funciona.
         pet_builder = pet_builder.with_skip_taskbar(true).with_no_redirection_bitmap(true);
     }
+    // No GTK ela nasce escondida: fora da tela, o gerenciador de janelas a traria para o meio.
+    #[cfg(target_os = "linux")]
+    {
+        pet_builder = pet_builder.with_visible(false);
+    }
     let pet = pet_builder.build(&event_loop).expect("janela do pet");
+    #[cfg(target_os = "linux")]
+    linux::float(&pet, linux::Role::Bar);
     #[cfg(windows)]
     square_corners(&pet);
     // Fora da tela até ser escondida: quem escolhe onde ela aparece é o passeio.
@@ -1675,6 +1848,12 @@ fn main() {
     // Quem estava na frente quando a tecla Windows abriu o menu: Esc devolve o foco.
     #[cfg(windows)]
     let mut start_from: Option<isize> = None;
+    // A janela que estava na frente quando o Iniciar abriu (só enquanto ele está aberto).
+    #[cfg(windows)]
+    let mut front: Option<frente::Front> = None;
+    // Só a hora da última cópia, para oferecer "Usar o que copiei". O conteúdo, nunca.
+    #[cfg(windows)]
+    frente::watch_clipboard();
     sync_tray(&mut tray_svc, &dock_data.look, &proxy);
 
     // O sistema medido fora do laço de eventos (a cada segundo e meio no
@@ -1715,6 +1894,21 @@ fn main() {
         .thread()
         .clone()
     };
+    // No Linux, abrir, fechar ou trocar de janela acorda o medidor na hora (X11).
+    #[cfg(target_os = "linux")]
+    {
+        let t = sampler_thread.clone();
+        linux::watch(move |_| t.unpark());
+    }
+    // Quem pede atenção: o Windows avisa (nada de olhar de tempos em tempos).
+    let attention_marks: attention::Shared = Default::default();
+    {
+        let p = proxy.clone();
+        attention::listen(attention_marks.clone(), move || {
+            let _ = p.send_event(UserEvent::Attention);
+        });
+    }
+    let mut was_open: Vec<marks::Recent> = Vec::new();
     // Acerta o ritmo do medidor com o estado das Docks.
     let set_pace = move |docks: &[DockWin], visible: bool| {
         let p = if !visible { 2 } else if docks.iter().any(|d| d.shown && !d.hidden) { 0 } else { 1 };
@@ -1766,6 +1960,9 @@ fn main() {
         }
         let _ = m.register(chat_key);
     }
+    // "Perguntar sobre esta janela" (Win+Shift+F), ligado nos Ajustes › Windows.
+    #[cfg(windows)]
+    let (ask_key, mut ask_key_on) = (winkey::ask_key(), false);
     let p = proxy.clone();
     GlobalHotKeyEvent::set_event_handler(Some(move |e: GlobalHotKeyEvent| {
         if e.state == HotKeyState::Pressed {
@@ -2090,6 +2287,10 @@ fn main() {
                 }
             }
             Event::UserEvent(UserEvent::Hotkey(id)) => {
+                #[cfg(windows)]
+                if id == ask_key.id() {
+                    let _ = proxy.send_event(UserEvent::AskKey);
+                }
                 if id == chat_key.id() {
                     match &chat {
                         Some((w, _)) if w.is_visible() => {
@@ -2231,6 +2432,9 @@ fn main() {
                                 _ => 0.0,
                             };
                             let x = if *place == "canto" { ax + aw - pw - dx - 6.0 * scale - if edge == Edge::Right { side } else { 0.0 } } else { ax + (aw - pw) / 2.0 - dx };
+                            #[cfg(target_os = "linux")]
+                            linux::fit(win, tao::dpi::PhysicalSize::new(pw as u32, ph as u32));
+                            #[cfg(not(target_os = "linux"))]
                             win.set_inner_size(tao::dpi::PhysicalSize::new(pw as u32, ph as u32));
                             win.set_outer_position(PhysicalPosition::new(x.round() as i32, y.round() as i32));
                         }
@@ -2628,6 +2832,7 @@ fn main() {
                             #[cfg(windows)]
                             if !d.popped {
                                 start_from = None;
+                                front = None;
                             }
                             if d.popped {
                                 // O painel passa na frente da Faísca, não atrás dela.
@@ -2734,6 +2939,31 @@ fn main() {
                         std::thread::spawn(move || {
                             let _ = p.send_event(UserEvent::DockStart(i, start_list(recent)));
                         });
+                        // Para perguntar à Faísca sobre ela: app e título, nada mais por ora.
+                        #[cfg(windows)]
+                        if let Some(d) = docks.get(i) {
+                            front = start::front(start_from, &sample);
+                            let json = front.as_ref().map_or(serde_json::Value::Null, |f| f.json(frente::copied_recently()));
+                            let _ = d.view.evaluate_script(&format!("Dock.front({json})"));
+                        }
+                    }
+                    // A linha de pergunta apareceu: o texto selecionado, lido de outra thread.
+                    #[cfg(windows)]
+                    "frente-sel" => {
+                        if let Some(h) = front.as_ref().filter(|f| !f.blind).map(|f| f.hwnd) {
+                            let p = proxy.clone();
+                            std::thread::spawn(move || {
+                                let _ = p.send_event(UserEvent::DockSel(i, frente::selection(h).json("selecao").to_string()));
+                            });
+                        }
+                    }
+                    // Tocaram em "Usar o que copiei": só agora a área de transferência é lida.
+                    #[cfg(windows)]
+                    "frente-clip" if front.is_some() => {
+                        let p = proxy.clone();
+                        std::thread::spawn(move || {
+                            let _ = p.send_event(UserEvent::DockSel(i, frente::Sel::from_read(false, frente::read_clipboard()).json("copia").to_string()));
+                        });
                     }
                     "power" => start::power(arg),
                     "admin" => system::open_admin(arg),
@@ -2836,6 +3066,32 @@ fn main() {
                         icons_loose.extend(apps.iter().map(|a| a.path.clone()));
                         load_icons(apps, proxy.clone());
                     }
+                    // Menu do app: "Abrir ao iniciar".
+                    "startup" => {
+                        let (on, path) = arg.split_once(':').unwrap_or(("", arg));
+                        let exe = targets.entry(path.to_string()).or_insert_with(|| dock::target(path)).clone().unwrap_or_else(|| path.to_lowercase());
+                        if on == "1" || on == "0" {
+                            let name = dock_data.current().and_then(|e| e.apps.iter().find(|a| a.path == path)).map(|a| a.name.clone()).unwrap_or_else(|| system::app_name(path));
+                            startup::set(path, &exe, &name, on == "1");
+                        }
+                        if let Some(d) = docks.get(i) {
+                            let _ = d.view.evaluate_script(&format!("Dock.startup({}, {})", serde_json::json!(path), startup::is_on(path, &exe)));
+                        }
+                    }
+                    // Uma janela minimizada na Dock: volta só ela.
+                    "restore" => {
+                        if let Some(w) = arg.parse::<isize>().ok().and_then(|h| sample.wins.iter().find(|w| w.hwnd == h)) {
+                            system::focus(&[w.hwnd], false);
+                        }
+                    }
+                    "unrecent" => {
+                        dock_data.recent.retain(|r| !r.path.eq_ignore_ascii_case(arg));
+                        dock_data.save(&data_dir());
+                        for d in &mut docks {
+                            d.live.clear();
+                        }
+                        let _ = proxy.send_event(UserEvent::Live(Box::new(sample.clone())));
+                    }
                     "quit" => {
                         shutdown(&mode);
                         *flow = ControlFlow::Exit;
@@ -2891,8 +3147,26 @@ fn main() {
                     let _ = proxy.send_event(UserEvent::Live(Box::new(sample.clone())));
                 }
             }
+            Event::UserEvent(UserEvent::Attention) => {
+                let _ = proxy.send_event(UserEvent::Live(Box::new(sample.clone())));
+            }
+            Event::UserEvent(UserEvent::DockDrop(i, to, paths)) => {
+                if dropped(i, to, paths, &mut dock_data, &sample, &mut targets) {
+                    dock_data.save(&data_dir());
+                    let apps = render_all(&docks, &dock_data, &dock_icons);
+                    load_icons(apps.into_iter().filter(|a| !dock_icons.contains_key(&a.path)).collect(), proxy.clone());
+                }
+            }
             Event::UserEvent(UserEvent::Live(s)) => {
                 sample = *s;
+                if let Ok(mut m) = attention_marks.lock() {
+                    let front = sample.wins.iter().find(|w| w.front).map(|w| w.hwnd);
+                    let alive: std::collections::HashSet<isize> = sample.wins.iter().map(|w| w.hwnd).collect();
+                    m.settle(front, &|h| alive.contains(&h));
+                }
+                if note_recents(&mut dock_data, &sample, &mut targets, &mut was_open) {
+                    dock_data.save(&data_dir());
+                }
                 // App em tela cheia (vídeo, jogo): a ilha sai da frente e volta depois.
                 if let Some((win, _)) = &ilha
                     && ilha_want
@@ -2919,6 +3193,9 @@ fn main() {
                     live["cpu"] = cpu_shown[0].clone();
                     live["mem"] = cpu_shown[1].clone();
                     live["net"] = cpu_shown[2].clone();
+                    if let Ok(m) = attention_marks.lock() {
+                        dock_marks(&mut live, &dock_data, &sample, &mut targets, &m, &|w| taskbar::shows(place, on, main, w.monitor == id));
+                    }
                     let live = live.to_string();
                     if live != d.live {
                         let _ = d.view.evaluate_script(&format!("Dock.live({live})"));
@@ -2964,7 +3241,13 @@ fn main() {
                 }
             }
             #[cfg(windows)]
-            Event::UserEvent(UserEvent::WinKey) => {
+            Event::UserEvent(UserEvent::DockSel(i, json)) => {
+                if let Some(d) = docks.get(i) {
+                    let _ = d.view.evaluate_script(&format!("Dock.frontSel({json})"));
+                }
+            }
+            #[cfg(windows)]
+            Event::UserEvent(key @ (UserEvent::WinKey | UserEvent::AskKey)) => {
                 // No monitor do mouse, como a Dock; sem Dock nele, na principal.
                 let at = target.cursor_position().ok().and_then(|p| {
                     docks.iter().position(|d| {
@@ -2985,7 +3268,7 @@ fn main() {
                     if !d.popped {
                         let _ = d.view.focus();
                     }
-                    let _ = d.view.evaluate_script("Dock.startKey()");
+                    let _ = d.view.evaluate_script(if matches!(key, UserEvent::AskKey) { "Dock.startKey(true)" } else { "Dock.startKey()" });
                 }
             }
             Event::UserEvent(UserEvent::Tell(text)) => {
@@ -3123,6 +3406,13 @@ fn main() {
                 win_key = winkey::WinKey::start(move || {
                     let _ = p.send_event(UserEvent::WinKey);
                 });
+            }
+        }
+        #[cfg(windows)]
+        if ask_key_on != winkey::ask_wanted(dock_data.visible, &dock_data.look) {
+            ask_key_on = !ask_key_on;
+            if let Some(m) = &hotkeys {
+                let _ = if ask_key_on { m.register(ask_key) } else { m.unregister(ask_key) };
             }
         }
 

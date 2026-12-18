@@ -112,7 +112,9 @@ mod tests {
         fs::write(&f, b"um").unwrap();
         let p = f.to_string_lossy().into_owned();
         let first = name(&p, false);
-        assert_eq!(first, name(&p.to_uppercase(), false), "o Windows não liga para maiúsculas");
+        if cfg!(windows) {
+            assert_eq!(first, name(&p.to_uppercase(), false), "o Windows não liga para maiúsculas");
+        }
         assert_ne!(first, name(&p, true));
         fs::write(&f, b"atualizado").unwrap();
         assert_ne!(first, name(&p, false), "app atualizado, ícone novo");

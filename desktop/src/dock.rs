@@ -46,6 +46,8 @@ pub struct Dock {
     pub pet_visible: bool,
     /// Sem mascote: nem na tela, nem na casinha da Dock. Conversar continua valendo.
     pub pet_off: bool,
+    /// Apps fechados há pouco que não estão fixados (a seção de recentes, como no macOS).
+    pub recent: Vec<crate::marks::Recent>,
 }
 
 /// Onde a Faísca vive: passeando, só na casinha da Dock ou em lugar nenhum.
@@ -96,7 +98,7 @@ impl Dock {
 
 impl Default for Dock {
     fn default() -> Self {
-        Self { envs: Vec::new(), active: 0, visible: true, autohide: false, look: serde_json::Value::Null, downloads_seen: 0, pet_visible: true, pet_off: false }
+        Self { envs: Vec::new(), active: 0, visible: true, autohide: false, look: serde_json::Value::Null, downloads_seen: 0, pet_visible: true, pet_off: false, recent: Vec::new() }
     }
 }
 
@@ -246,7 +248,7 @@ pub fn target(path: &str) -> Option<String> {
         Some("desktop") => {
             let text = fs::read_to_string(p).ok()?;
             let exec = text.lines().find_map(|l| l.strip_prefix("Exec="))?;
-            exec.split_whitespace().next().map(|c| c.trim_matches('"').to_lowercase())
+            crate::linux::pure::exec_program(exec)
         }
         _ => None,
     }
@@ -612,8 +614,14 @@ pub fn half(px: &[u8], n: u32) -> Vec<u8> {
 }
 
 #[cfg(not(windows))]
-pub fn icon_png(_path: &str) -> Option<Vec<u8>> {
-    None
+pub fn icon_png(path: &str) -> Option<Vec<u8>> {
+    #[cfg(target_os = "linux")]
+    return crate::linux::icon_png(path);
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = path;
+        None
+    }
 }
 
 /// PNG sem compressão (blocos "stored" do zlib): pequeno o bastante para 32×32.

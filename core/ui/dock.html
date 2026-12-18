@@ -664,6 +664,10 @@
   .approw.doc .ic, .approw.doc .ic > * { width: 22px; height: 22px; font-size: 11px; }
   .approw .ic.line svg { width: 20px; height: 20px; color: var(--faint); }
   .letterh { padding: 10px 8px 4px; font-size: 12px; font-weight: 600; color: var(--tint); }
+  .sfront { display: flex; align-items: baseline; gap: 4px 12px; flex-wrap: wrap; padding: 0 8px 6px 48px; font-size: 12px; color: var(--faint); }
+  .sfront span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1 1 200px; }
+  .sfront button { padding: 0; font-size: 12px; color: var(--tint); white-space: nowrap; }
+  .sfront button:hover { text-decoration: underline; }
   .sfoot { display: flex; align-items: center; gap: 4px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
   .startm .sfoot { margin: 0; padding: 10px 16px 10px 20px; }
   .sfoot .grow { flex: 1; }
@@ -741,6 +745,16 @@
   .conv { cursor: pointer; font-size: 14px; justify-content: space-between; }
   .conv:hover .num { color: var(--tint); }
   .countdown { font-size: 42px; font-weight: 300; letter-spacing: -.03em; margin: 6px 0 2px; }
+
+  /* Como no macOS: atenção, minimizados, contagem, recentes, janelas minimizadas e arquivos soltos. */
+  .call .face { animation: bounce .62s cubic-bezier(.3,.6,.4,1) 3; }
+  .att .ind { opacity: 1; width: 6px; height: 6px; margin-left: -3px; background: #ff9f0a; }
+  .line .att .ind { width: 22px; margin-left: -11px; height: 3px; }
+  .run.min:not(.att) .ind { background: transparent; box-shadow: inset 0 0 0 1px var(--dot); width: 6px; height: 6px; margin-left: -3px; opacity: .8; }
+  .line .run.min:not(.att) .ind { width: 14px; margin-left: -7px; height: 3px; }
+  .mini .face img, .mini .face .letter { width: calc(var(--img) * .74); height: calc(var(--img) * .74); }
+  .mini .win { position: absolute; right: 10%; bottom: 10%; width: 34%; height: 26%; border-radius: 2px; border: 1.5px solid var(--dot); border-top-width: 3px; background: color-mix(in srgb, var(--dot) 12%, transparent); pointer-events: none; }
+  .it.dropin .face::after { content: ""; position: absolute; inset: 4%; border-radius: 24%; box-shadow: 0 0 0 2px var(--tint); pointer-events: none; }
 </style></head>
 <body>
   <div id="stage">
@@ -766,6 +780,10 @@ const C = window.OFICINA || { mode: "casa", token: "" };
 /// No Windows (WebView2) alguns atalhos do próprio sistema valem; no Linux não.
 const WIN = /Windows/.test(navigator.userAgent);
 const STEPS = !WIN && /Linux/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent);
+/// No Linux os menus próprios (Iniciar, central, calendário) também valem: o app
+/// leva os pedidos ao sistema (desktop/src/linux). Os atalhos só do Windows ficam de fora.
+const LINUX = STEPS;
+const SETS = () => WIN ? t("Configurações do Windows") : t("Configurações do sistema");
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -1314,7 +1332,7 @@ function setSize(n) {
 /// Troca só o que mudou na barra: cada item tem uma chave e o seu HTML. Refazer
 /// tudo a cada janela aberta piscava os ícones e perdia o que estava sob o mouse.
 const tpl = document.createElement("template");
-const MOVING = ["bounce", "pulse", "shake", "blinking", "in", "making", "bliss", "nudge"];
+const MOVING = ["bounce", "pulse", "shake", "blinking", "in", "making", "bliss", "nudge", "call"];
 function paintRow(list, turn) {
   const row = $("row"), old = row._map, map = new Map(), v = !!side();
   const mid = midpoint();
@@ -1458,13 +1476,14 @@ function render() {
     `<button class="env${i === s.active ? " on" : ""}" style="--c:${e.color || ENV_COLORS[i % ENV_COLORS.length]}" data-env="${i}"><i></i>${esc(e.name)}</button>`).join("")}</div>` : "";
   const apps = s.apps.map((a, i) => {
     const r = run[a.path.toLowerCase()];
-    return { key: "a:" + a.path, html: `<div class="it app${r ? " run" : ""}${r === 2 ? " front" : ""}" data-kind="app" data-i="${i}" data-path="${esc(a.path)}" data-tip="${esc(a.name)}" draggable="true"><div class="face">${appFace(a)}</div><div class="ind"></div></div>` };
+    return { key: "a:" + a.path, html: `<div class="it app${r ? " run" : ""}${r === 2 ? " front" : ""}${markCls(a.path)}" data-kind="app" data-i="${i}" data-path="${esc(a.path)}" data-tip="${esc(a.name)}" draggable="true"><div class="face">${appFace(a)}</div><div class="ind"></div>${countBadge(a.path)}</div>` };
   });
   // Como pedido em Ajustes › Windows: fixado só aparece se estiver aberto.
   if (lk.pinned === "abertos") for (let i = apps.length - 1; i >= 0; i--) if (!run[s.apps[i].path.toLowerCase()]) apps.splice(i, 1);
   // O que a pessoa pediu para não mostrar (um app de administrador com janela fantasma, por exemplo).
   const hidden = lk.hidden_apps || [];
-  const open = (S.live.open || []).filter(a => !hidden.includes(a.path.toLowerCase())).map(a => ({ key: "o:" + a.path, html: `<div class="it app run${a.front ? " front" : ""}" data-kind="open" data-path="${esc(a.path)}" data-tip="${esc(a.name)}"><div class="face">${appFace(a)}</div><div class="ind"></div></div>` }));
+  const open = (S.live.open || []).filter(a => !hidden.includes(a.path.toLowerCase())).map(a => ({ key: "o:" + a.path, html: `<div class="it app run${a.front ? " front" : ""}${markCls(a.path)}" data-kind="open" data-path="${esc(a.path)}" data-tip="${esc(a.name)}"><div class="face">${appFace(a)}</div><div class="ind"></div>${countBadge(a.path)}</div>` }));
+  const recent = recentItems(), mins = minItems();
   const wtile = (id, w) => `<div class="it w ${w.cls}" data-kind="w" data-w="${id}" data-tip="${esc(w.tip)}"><div class="face"${w.style ? ` style="${w.style}"` : ""}>${w.html}</div>${w.badge ? `<div class="badge">${w.badge > 99 ? "99+" : w.badge}</div>` : ""}</div>`;
   const startW = allWidgets().includes("iniciar") && widget("iniciar");
   const start = startW ? [{ key: "w:iniciar", html: wtile("iniciar", startW) }] : [];
@@ -1489,7 +1508,7 @@ function render() {
   S.half = (v ? $("dock").offsetHeight : $("dock").offsetWidth) / 2; S.held = S.hold || 0;
   const moved = paintRow([...start, ...(envs ? [{ key: "envs", html: envs }] : []), ...apps,
     { key: "add", html: `<div class="it add${s.apps.length ? " quiet" : ""}" data-kind="add" data-tip="Adicionar app"><div class="face">+</div></div>` },
-    ...(open.length ? [sep("open"), ...open] : []), ...(ws.length ? [sep("ws"), ...ws] : []), ...(home ? [sep("home"), { key: "home", html: home }] : [])], turn);
+    ...(open.length || recent.length ? [sep("open"), ...open, ...recent] : []), ...(mins.length ? [sep("min"), ...mins] : []), ...(ws.length ? [sep("ws"), ...ws] : []), ...(home ? [sep("home"), { key: "home", html: home }] : [])], turn);
   evenEnvs();
   fit();
   if (from != null) { const to = at(pin) ?? at("envs"); if (to != null && (at(pin) != null || pin === "envs")) setHold((S.hold || 0) + from - to); }
@@ -1925,7 +1944,8 @@ function click(el, e) {
     if (mk.dataset.k === "play" && S.media) { S.media.playing = !S.media.playing; refreshWidgets(); }
     return;
   }
-  if (k === "app" || k === "open") {
+  if (k === "min") return ipc("restore:" + el.dataset.win);
+  if (k === "app" || k === "open" || k === "recent") {
     const running = el.classList.contains("run");
     clearTimeout(S.peekT);
     S.peeking = null;
@@ -2138,7 +2158,8 @@ function widgetClick(id, el) {
 function context(el) {
   const k = el.dataset.kind;
   let items = [];
-  if (k === "app" || k === "open") {
+  if (k === "min") return showPop(menu([["t", el.dataset.tip], [t("Mostrar"), () => ipc("restore:" + el.dataset.win)]]), el);
+  if (k === "app" || k === "open" || k === "recent") {
     // As ações do próprio app (Jump List) chegam do Windows num instante; na
     // primeira vez o menu espera um pouco por elas para não crescer depois de aberto.
     const path = el.dataset.path;
@@ -2198,10 +2219,11 @@ function appMenu(el) {
   const ownNew = tasks.some(j => /^(nova janela|new window)$/i.test(j.title.trim()));
   items.push(running ? ["Mostrar", () => ipc("open:" + path)] : ["Abrir", () => { launchFx(el); ipc("open:" + path); }],
     ...(ownNew ? [] : [["Nova janela", () => ipc("new:" + path), "Shift+clique"]]),
-    ["Mostrar na pasta", () => ipc("reveal:" + path)], ["Ícone…", () => showPop(iconPanel(path, el.dataset.tip), el)], "-",
+    [t("Opções…"), () => showOptions(el)], "-",
     pinned ? ["Tirar da Dock", () => { el.classList.add("poof"); setTimeout(() => ipc("remove:" + path), 280); }]
            : ["Manter na Dock", () => ipc("pin:" + JSON.stringify({ name: el.dataset.tip, path }))]);
-  if (!pinned) items.push(["Não mostrar na Dock", () => hideApp(path)]);
+  if (el.dataset.kind === "recent") items.push([t("Tirar dos recentes"), () => ipc("unrecent:" + path)]);
+  else if (!pinned) items.push(["Não mostrar na Dock", () => hideApp(path)]);
   if (S.state.envs.length > 1 && pinned) items.push(["Mandar para…", () => showPop(menu(S.state.envs.map((e, i) => i === S.state.active ? null : [e.name, () => ipc(`send:${i}:${path}`)]).filter(Boolean)), el)]);
   if (running) items.push("-", ["Fechar janelas", () => ipc("close:" + path), "", "danger"]);
   return items;
@@ -2334,6 +2356,7 @@ function settingsPanel(tab = "aparencia") {
       <div class="setrow packrow"><span>Pacote de ícones</span>${S.packs && S.packs.length ? seg("iconpack", [[null, "Nenhum"], ...S.packs.slice(0, 6).map(n => [n, esc(n)])], lk.iconpack || null) : `<span class="muted" style="font-size:12px">Nenhum ainda</span>`}<button class="link" title="Cada pasta lá dentro é um pacote; cada imagem tem o nome do app (code.png, spotify.svg)" data-h="${on(() => { ipc("packdir"); S.packs = undefined; })}">Abrir pasta</button></div>
       <div class="setrow"><span>Movimento</span>${seg("motion", [[undefined, "Normal"], ["minimo", "Mínimo"]])}</div>
       <div class="setrow"><span>Ocultar depois de</span>${seg("hide_delay", [[400, "Rápido"], [800, "Normal"], [2000, "Devagar"]])}</div>
+      ${macRows(seg)}
       ${petSettings(tab)}
       <h3>Ajustar o tema</h3>
       <div class="setrow"><span>Cantos</span>${seg("corners", [[undefined, "Do tema"], ["retos", "Retos"], ["suaves", "Suaves"], ["redondos", "Redondos"]])}</div>
@@ -2373,6 +2396,7 @@ function settingsPanel(tab = "aparencia") {
       <div class="setrow"><span>Ilha dos agentes</span><div class="seg col">${[["on", "No topo da tela"], ["canto", "No canto"], ["dock", "Logo acima da Dock"], ["off", "Desligada"]].map(([v, n]) => `<button class="${(localStorage.getItem("oficina.ilha") || "on") === v ? "on" : ""}" data-h="${on(() => { localStorage.setItem("oficina.ilha", v); showPop(settingsPanel(tab)); })}">${n}</button>`).join("")}</div></div>
       ${(lk.hidden_apps || []).length ? `<div class="setrow"><span>Escondidos da Dock</span><div class="chips">${lk.hidden_apps.map(p => `<div class="chip" title="Mostrar de novo" data-h="${on(() => { setLook({ hidden_apps: lk.hidden_apps.filter(x => x !== p) }); showPop(settingsPanel(tab)); })}">${esc(p.split(/[\\/]/).pop().replace(/\.exe$/i, ""))} ✕</div>`).join("")}</div></div>` : ""}
       <div class="setrow"><span>Tecla Windows, relógio e som</span>${seg("menus", [[null, "Menus da Faísca"], ["windows", "Menus do Windows"]])}</div>
+      ${lk.menus !== "windows" ? `<div class="setrow"><span title="${esc(t("Abre o Iniciar já na pergunta à Faísca, com o app e o título da janela da frente. Nada vai antes de você enviar."))}">${t("Perguntar sobre esta janela")}</span>${seg("askkey", [[null, t("Desligado")], [true, "Win+Shift+F"]])}</div>` : ""}
       <div style="margin-top:12px"><button data-h="${on(() => { ipc("winset:ms-settings:taskbar"); closePop(); })}">Abrir os ajustes da barra de tarefas</button></div>`;
   } else if (tab === "atividade") {
     const f = S.actWho || "";
@@ -2380,8 +2404,8 @@ function settingsPanel(tab = "aparencia") {
       <div class="actlist" id="actlist" role="list" aria-label="Ferramentas que os agentes usaram"><p class="muted">Carregando…</p></div>
       <p class="muted" style="margin:8px 0 0">Cada ferramenta que um agente usa, mais nova primeiro. Só o nome da ação fica guardado, nunca o conteúdo.</p>
       <h3>${t("Aprovações guardadas")}</h3>
-      <div class="actlist" id="grantlist" role="list" aria-label="${esc(t("Ações liberadas para sempre"))}"><p class="muted">${t("Carregando…")}</p></div>
-      <p class="muted" style="margin:8px 0 0">${t("Pagar, apagar, enviar, compartilhar, publicar e push sempre perguntam. “Sempre” vale só para aquele agente, naquela ação e naquele projeto.")}</p>
+      <div class="actlist" id="grantlist" role="list" aria-label="${esc(t("Ações aprovadas para sempre"))}"><p class="muted">${t("Carregando…")}</p></div>
+      <p class="muted" style="margin:8px 0 0">${t("Pagar, apagar, enviar, compartilhar, publicar e push sempre pedem aprovação. “Sempre” vale só para aquele agente, naquela ação e naquele projeto.")}</p>
       <h3>${t("Desfazer tarefas")}</h3><div id="undolist" role="list" aria-label="${t("Tarefas que dá para desfazer")}"></div>`;
     setTimeout(() => { loadActivity(f); loadGrants(); loadUndo(); }, 0);
   } else {
@@ -2575,7 +2599,7 @@ function filterPicker(q) {
 // MARK: Menu Iniciar, central e calendário
 
 /// Os menus da Faísca no lugar dos do Windows (Ajustes › Windows).
-const ownMenus = () => WIN && look().menus !== "windows";
+const ownMenus = () => (WIN || LINUX) && look().menus !== "windows";
 const svg = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const ICO = {
   search: svg('<circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/>'),
@@ -2610,15 +2634,18 @@ function startPins() {
   if (Array.isArray(mine)) return mine.filter(a => a && a.path);
   return COMMON.map(n => all.find(a => a.name === n)).filter(Boolean).slice(0, 18);
 }
-function openStart(el) {
+function openStart(el, ask = false) {
   if (S.pop && $("pop").querySelector(".startm")) return closePop();
   S.startAll = false;
+  // A janela da frente chega já, em `Dock.front`; a da última vez não vale mais.
+  S.front = null;
+  S.askMode = ask;
   // Mostra já o que sabe da última vez e atualiza quando a lista nova chegar.
   ipc("start");
   showPop(`<div class="panel startm"><label class="ssearch">${ICO.search}<input type="text" id="sq" autocomplete="off" spellcheck="false" placeholder="Pesquisar apps, configurações e arquivos"></label>
     <div id="sbody"></div>
     <div class="sfoot"><span class="who"></span><span class="grow"></span>
-      <button data-do="files" title="Explorador de Arquivos">${ICO.folder}</button><button data-do="settings" title="Configurações do Windows">${ICO.gear}</button><button data-do="power" title="Ligar e desligar">${ICO.power}</button></div></div>`, el);
+      <button data-do="files" title="${WIN ? t("Explorador de Arquivos") : t("Arquivos")}">${ICO.folder}</button><button data-do="settings" title="${SETS()}">${ICO.gear}</button><button data-do="power" title="Ligar e desligar">${ICO.power}</button></div></div>`, el);
   const p = $("pop").querySelector(".startm");
   $("sq").addEventListener("input", paintStart);
   $("sq").addEventListener("keydown", startKeys);
@@ -2642,6 +2669,12 @@ function paintStart() {
   const q = plain($("sq").value.trim());
   const who = $("pop").querySelector(".who");
   who.innerHTML = st && st.user ? `<i>${esc(st.user[0].toUpperCase())}</i>${esc(st.user)}` : "";
+  $("sq").placeholder = S.askMode ? t("Pergunte à Faísca sobre esta janela") : t("Pesquisar apps, configurações e arquivos");
+  if (S.askMode && C.mode === "casa") {
+    body.innerHTML = `<div class="shead"><h3>${t("Faísca")}</h3><button data-do="home">${t("‹ Voltar")}</button></div><div id="sask">${askBlock($("sq").value.trim())}</div>`;
+    if (q) body.querySelector("[data-go]")?.classList.add("sel");
+    return wantSel();
+  }
   if (!st) { body.innerHTML = `<p class="muted none">Procurando seus apps…</p>`; return; }
   let html = "";
   if (q) {
@@ -2651,10 +2684,10 @@ function paintStart() {
     const apps = pick(st.apps, a => rank(a.name), 7), sets = q.length > 1 ? pick(WINSET, x => rank(x[0], x[2]), 4) : [], files = q.length > 1 ? pick(st.recent, f => rank(f.name), 4) : [];
     const typed = $("sq").value.trim();
     // Perguntar à Faísca: em primeiro quando parece pergunta (várias palavras, "?" ou nenhum app achado).
-    const askRow = C.mode === "casa" ? `<h3>Faísca</h3><div class="rowpick approw" data-go data-ask="${esc(typed)}"><span class="ic line">${ICO.spark}</span><span class="nm">Perguntar à Faísca: “${esc(typed)}”</span></div>` : "";
+    const askRow = C.mode === "casa" ? `<h3>${t("Faísca")}</h3><div id="sask">${askBlock(typed)}</div>` : "";
     const question = /\?$|\s\S+\s/.test(typed) || !apps.length;
     html = (question ? askRow : "") + (apps.length ? `<h3>Apps</h3>${apps.map(a => startTile(a, "rowpick approw")).join("")}` : "")
-      + (sets.length ? `<h3>Configurações do Windows</h3>${sets.map(x => `<div class="rowpick approw" data-go data-set="${x[1]}"><span class="ic line">${ICO.gear}</span><span class="nm">${x[0]}</span></div>`).join("")}` : "")
+      + (sets.length ? `<h3>${SETS()}</h3>${sets.map(x => `<div class="rowpick approw" data-go data-set="${x[1]}"><span class="ic line">${ICO.gear}</span><span class="nm">${x[0]}</span></div>`).join("")}` : "")
       + (files.length ? `<h3>Arquivos recentes</h3>${files.map(f => startTile(f, "rowpick approw doc")).join("")}` : "")
       + (question ? "" : askRow)
       + `<h3>Na internet</h3><div class="rowpick approw" data-go data-web="${esc(typed)}"><span class="ic line">${ICO.web}</span><span class="nm">Pesquisar “${esc(typed)}”</span></div>`;
@@ -2676,6 +2709,45 @@ function paintStart() {
   body.scrollTop = 0;
   if (q) body.querySelector("[data-go]")?.classList.add("sel");
   askIcons(body);
+  wantSel();
+}
+/// A linha de pergunta e, embaixo, o que vai junto com ela: o app da frente, o
+/// título e o texto selecionado (ou copiado, se a pessoa pedir).
+function askBlock(typed) {
+  const f = S.front, on = f && !f.off;
+  const label = !typed ? t("Escreva a pergunta e aperte Enter") : on ? t("Perguntar à Faísca sobre esta janela: “{0}”", esc(typed)) : t("Perguntar à Faísca: “{0}”", esc(typed));
+  return `<div class="rowpick approw" data-go data-ask="${esc(typed)}"><span class="ic line">${ICO.spark}</span><span class="nm">${label}</span></div>${f ? `<div class="sfront">${frontMeta(f)}</div>` : ""}`;
+}
+function frontMeta(f) {
+  if (f.off) return `<span>${t("Sem a janela da frente.")}</span><button data-do="front-on">${t("Incluir {0}", esc(f.app))}</button>`;
+  const s = f.sel || {}, parts = [esc(f.app)];
+  if (f.title) parts.push(`“${esc(f.title)}”`);
+  if (f.blind) parts.push(t("só o nome (janela de administrador)"));
+  else if (s.protected) parts.push(t("campo de senha: nada lido"));
+  else if (s.text) {
+    const n = [...s.text].length, copied = s.source === "copia";
+    parts.push(n === 1 ? t(copied ? "+ 1 caractere copiado" : "+ 1 caractere selecionado") : t(copied ? "+ {0} caracteres copiados" : "+ {0} caracteres selecionados", n.toLocaleString()));
+  }
+  // Sem seleção legível (a leitura já voltou), a cópia dos últimos 30 s; só lida com o toque.
+  const clip = f.copied && !f.blind && f.sel && !s.protected && !s.text;
+  return `<span title="${esc(t("Vai junto com a pergunta, como dado. Nada sai antes de você enviar."))}">${t("Vai junto: {0}", parts.join(" · "))}</span>`
+    + (clip ? `<button data-do="front-clip">${t("Usar o que copiei")}</button>` : "")
+    + `<button data-do="front-off">${t("Remover")}</button>`;
+}
+/// Com a linha de pergunta à vista, uma vez por abertura: o texto selecionado na janela.
+function wantSel() {
+  const f = S.front;
+  if (!f || f.off || f.blind || f.asked || !$("sask")) return;
+  f.asked = true;
+  ipc("frente-sel");
+}
+/// Só a linha de pergunta muda: a lista embaixo (e o item escolhido) fica.
+function paintAsk() {
+  const box = $("sask");
+  if (!box) return;
+  const sel = !!box.querySelector(".sel");
+  box.innerHTML = askBlock($("sq").value.trim());
+  if (sel) box.querySelector("[data-go]")?.classList.add("sel");
 }
 function startKeys(e) {
   if (e.key === "Escape" && $("sq").value) { e.stopPropagation(); $("sq").value = ""; return paintStart(); }
@@ -2693,15 +2765,20 @@ function startKeys(e) {
 }
 /// A pergunta vai para a conversa de sempre com a Faísca, e a janela dela abre.
 async function askFaisca(text) {
+  // A janela vai num campo à parte: o núcleo a marca como dado, não como pedido.
+  const f = S.front && !S.front.off ? S.front : null, s = (f && f.sel) || {};
+  const window = f ? { app: f.app, title: f.blind ? "" : f.title, selection: s.text || "", source: s.text ? s.source : undefined } : undefined;
+  S.front = null;
   try {
-    const r = await post("/v1/messages", { text, conversation: localStorage.getItem("conversa") || null });
-    const t = r.ok ? await r.json() : null;
-    if (t && t.conversation) localStorage.setItem("conversa", t.conversation);
+    const r = await post("/v1/messages", { text, conversation: localStorage.getItem("conversa") || null, window });
+    const task = r.ok ? await r.json() : null;
+    if (task && task.conversation) localStorage.setItem("conversa", task.conversation);
   } catch (_) {}
   ipc("faisca");
 }
 function startGo(it) {
   const { path, set, web, ask } = it.dataset;
+  if (ask === "") return $("sq").focus({ preventScroll: true });
   if (ask) askFaisca(ask);
   else if (set) ipc("winset:ms-settings:" + set);
   else if (web) ipc("url:https://www.google.com/search?q=" + encodeURIComponent(web));
@@ -2715,7 +2792,13 @@ function startClick(e) {
   const act = e.target.closest("[data-do]"), it = e.target.closest("[data-go]");
   if (act) {
     const d = act.dataset.do;
-    if (d === "all" || d === "home") { S.startAll = d === "all"; paintStart(); $("sq").focus({ preventScroll: true }); }
+    if (d === "all" || d === "home") { S.startAll = d === "all"; S.askMode = false; paintStart(); $("sq").focus({ preventScroll: true }); }
+    if (d.startsWith("front-") && S.front) {
+      if (d === "front-clip") { S.front.clipAsked = true; ipc("frente-clip"); }
+      else { S.front.off = d === "front-off"; wantSel(); }
+      paintAsk();
+      $("sq").focus({ preventScroll: true });
+    }
     if (d === "files") { ipc("file:explorer.exe"); closePop(); }
     if (d === "settings") { ipc("winset:ms-settings:"); closePop(); }
     if (d === "power" && !ctx) powerMenu(act);
@@ -2746,7 +2829,7 @@ function startContext(it, e) {
   const docked = S.state.apps.some(x => x.path === a.path);
   const done = f => () => { f(); if (S.pop) paintStart(); };
   putCtx([["Abrir", () => startGo(it)],
-    ...(store || file ? [] : [["Abrir como administrador", () => { ipc("admin:" + a.path); closePop(); }]]),
+    ...(store || file || !WIN ? [] : [["Abrir como administrador", () => { ipc("admin:" + a.path); closePop(); }]]),
     ...(store ? [] : [["Mostrar na pasta", () => { ipc("reveal:" + a.path); closePop(); }]]),
     ...(file ? [] : ["-", [pinned ? "Desafixar do Iniciar" : "Fixar no Iniciar", done(() => setLook({ startpins: pinned ? pins.filter(x => x.path !== a.path) : [...pins, a].slice(0, 36) }))],
       docked ? ["Tirar da Dock", () => ipc("remove:" + a.path)] : ["Colocar na Dock", () => ipc("add:" + JSON.stringify(a))]])], e.clientX - p.left, e.clientY - p.top);
@@ -2764,10 +2847,10 @@ function centralPanel() {
     ${m ? `<div class="cmedia"${m.art ? ` style="--art:url('${m.art}')"` : ""}><i></i><span><b>${esc(m.title)}</b><small>${esc(m.artist)}</small></span>
       ${[["prev", "‹‹", "Anterior"], ["play", m.playing ? "❚❚" : "►", "Tocar ou pausar"], ["next", "››", "Próxima"]].map(([k, g, n]) => `<button title="${n}" data-h="${on(() => { ipc("key:" + k); if (k === "play") { m.playing = !m.playing; refreshCentral(); } })}">${g}</button>`).join("")}</div>` : ""}
     <div class="ctiles">${tile("wifi", "Wi-Fi", uri("ms-availablenetworks:"))}${tile("blue", "Bluetooth", uri("ms-settings:bluetooth"))}${tile("moon", "Luz noturna", uri("ms-settings:nightlight"))}
-      ${tile("screen", "Projetar", key("project"))}${tile("shot", "Capturar", key("shot"))}${tile("bell", "Avisos", key("calendar"))}</div>
+      ${WIN ? tile("screen", "Projetar", key("project")) : ""}${tile("shot", "Capturar", key("shot"))}${WIN ? tile("bell", "Avisos", key("calendar")) : ""}</div>
     ${t.length ? `<h3>Bandeja</h3><div class="ctray">${t.map(i => `<img data-tray="${esc(i.id)}" title="${esc(i.tip)}" src="data:image/png;base64,${i.png}" alt="${esc(i.tip)}">`).join("")}</div>` : ""}
     <div class="sfoot"><span class="muted">${b ? `Bateria ${b.percent}%${b.charging ? ", carregando" : ""}` : ""}</span><span class="grow"></span>
-      <button data-h="${key("quick")}">Painel do Windows</button><button title="Configurações do Windows" data-h="${uri("ms-settings:")}">${ICO.gear}</button></div></div>`;
+      ${WIN ? `<button data-h="${key("quick")}">Painel do Windows</button>` : ""}<button title="${SETS()}" data-h="${uri("ms-settings:")}">${ICO.gear}</button></div></div>`;
 }
 function refreshCentral() {
   const p = S.pop && $("pop").querySelector(".central");
@@ -2798,7 +2881,7 @@ function calendarPanel(off = 0) {
   return `<div class="panel calm" style="width:300px"><div class="shead"><h2 style="text-transform:capitalize">${first.toLocaleDateString("pt-BR", { month: "long" })} <small>${y}</small></h2><span><button title="Mês anterior" data-h="${again(off - 1)}">‹</button><button title="Hoje" data-h="${again(0)}">•</button><button title="Próximo mês" data-h="${again(off + 1)}">›</button></span></div>
     <div class="cgrid num">${["D", "S", "T", "Q", "Q", "S", "S"].map(d => `<i>${d}</i>`).join("")}${cells}</div>
     ${next.length ? `<h3>A seguir</h3>${next.map(e => `<div class="cev"><span class="num">${esc(evWhen(e))}</span><span>${esc(e.t)}</span></div>`).join("")}` : ""}
-    <div class="sfoot"><span class="grow"></span><button data-h="${on(() => { closePop(); ipc("calendar"); })}">Notificações do Windows</button></div></div>`;
+    ${WIN ? `<div class="sfoot"><span class="grow"></span><button data-h="${on(() => { closePop(); ipc("calendar"); })}">Notificações do Windows</button></div>` : ""}</div>`;
 }
 
 // MARK: Ícones próprios (letras com degradê, ou uma imagem)
@@ -3385,16 +3468,16 @@ async function loadActivity(who) {
     return (today ? "" : d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" }) + " ") + d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
   };
   el.innerHTML = rows.length
-    ? rows.map(r => `<div class="actrow${["falhou", "negou", "sem resposta"].includes(r.resultado) ? " fail" : ""}" role="listitem"><span class="t">${when(r.ts)}</span><b>${esc(names[r.agente] || (r.agente ? "agente" : "nesta máquina"))}</b><span class="tool">${esc(t(r.ferramenta))}${r.resultado === "usou" ? "" : " · " + esc(actResult(r))}</span><span class="who">${esc(WHO[r.quem] || r.quem)}</span></div>`).join("")
+    ? rows.map(r => `<div class="actrow${["falhou", "recusou", "sem resposta"].includes(r.resultado) ? " fail" : ""}" role="listitem"><span class="t">${when(r.ts)}</span><b>${esc(names[r.agente] || (r.agente ? "agente" : "nesta máquina"))}</b><span class="tool">${esc(t(r.ferramenta))}${r.resultado === "usou" ? "" : " · " + esc(actResult(r))}</span><span class="who">${esc(WHO[r.quem] || r.quem)}</span></div>`).join("")
     : `<p class="muted">Nada ainda${who ? " com esse filtro" : ""}. Quando um agente ler, editar ou rodar algo, aparece aqui.</p>`;
 }
 // Aprovações: o que aconteceu com a pergunta, e em que escopo.
 function actResult(r) {
-  const res = { falhou: t("falhou"), negou: t("negou"), criou: t("criou"), desfez: t("desfez"), liberou: t("liberou"), "sem resposta": t("sem resposta") }[r.resultado] || r.resultado;
+  const res = { falhou: t("falhou"), recusou: t("recusou"), aprovou: t("aprovou"), criou: t("criou"), desfez: t("desfez"), "sem resposta": t("sem resposta") }[r.resultado] || r.resultado;
   const scope = { conversation: t("nesta conversa"), always: t("sempre") }[r.escopo];
-  return scope && r.resultado === "liberou" ? res + " " + scope : res;
+  return scope && r.resultado === "aprovou" ? res + " " + scope : res;
 }
-// Aprovações guardadas (`/v1/approvals`): o que foi liberado para sempre, cada uma com Revogar.
+// Aprovações guardadas (`/v1/approvals`): o que foi aprovado para sempre, cada uma com Revogar.
 async function loadGrants() {
   let list = [];
   try { list = (await core("/v1/approvals")).saved || []; } catch (_) {}
@@ -3403,7 +3486,7 @@ async function loadGrants() {
   const until = g => g.until ? t("até {0}", new Date(g.until).toLocaleString(undefined, { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })) : t("sem prazo");
   el.innerHTML = list.length
     ? list.map(g => `<div class="actrow grant" role="listitem"><b>${esc(g.agent)}</b><span class="tool">${esc(g.action)}</span><span class="t">${esc(g.project_name)} · ${esc(until(g))}</span><button class="link" aria-label="${esc(t("Revogar {0} de {1}", g.action, g.agent))}" data-h="${on(() => revokeGrant(g.id))}">${t("Revogar")}</button></div>`).join("")
-    : `<p class="muted">${t("Nada liberado para sempre. Quando você responder “Sempre” a um agente, aparece aqui.")}</p>`;
+    : `<p class="muted">${t("Nenhuma aprovação guardada. Quando você aprovar uma ação para sempre, ela aparece aqui.")}</p>`;
   wirePanel(el);
 }
 async function revokeGrant(id) {
@@ -3943,13 +4026,126 @@ function snow(onSnow) {
   run.raf = requestAnimationFrame(step);
 }
 
+// MARK: Como no macOS
+// Pulo de quem pede atenção, contagem, apps minimizados, recentes, janelas
+// minimizadas na Dock, "Opções" no menu do app e arquivos soltos nos ícones.
+// O que pede o sistema vem do app em Dock.live (att, min, count, recent, mins).
+
+const low = p => String(p || "").toLowerCase();
+S.startup = {};
+/// Classes de um app da barra: pedindo atenção, todo minimizado.
+function markCls(path) {
+  const k = low(path), l = S.live;
+  return `${(l.att || []).includes(k) ? " att" : ""}${(l.min || []).includes(k) ? " min" : ""}`;
+}
+/// O número vermelho, como no macOS (só com "Contagem nos ícones" ligada).
+function countBadge(path) {
+  const n = +((S.live.count || {})[low(path)]) || 0;
+  return n > 0 ? `<div class="badge">${n > 99 ? "99+" : n}</div>` : "";
+}
+/// Até três apps fechados há pouco, depois dos abertos.
+function recentItems() {
+  const hidden = look().hidden_apps || [];
+  return (S.live.recent || []).filter(a => a && a.path && !hidden.includes(low(a.path))).slice(0, 3).map(a => ({ key: "r:" + a.path,
+    html: `<div class="it app recent" data-kind="recent" data-path="${esc(a.path)}" data-tip="${esc(a.name)}"><div class="face">${appFace(a)}</div><div class="ind"></div></div>` }));
+}
+/// "Minimizar janelas: Na Dock": cada janela minimizada vira um item; o clique traz só ela.
+function minItems() {
+  return (S.live.mins || []).filter(w => w && Number.isSafeInteger(w.h) && w.path).slice(0, 12).map(w => ({ key: "m:" + w.h,
+    html: `<div class="it mini" data-kind="min" data-win="${w.h}" data-path="${esc(w.path)}" data-tip="${esc(w.name || "")}"><div class="face">${appFace(w)}<i class="win"></i></div></div>` }));
+}
+/// Pedido de atenção: três pulos e pronto. A marca fica no pontinho até o app vir para a frente.
+function callFx(el) {
+  if (still() || document.hidden) return;
+  el.classList.remove("call");
+  void el.offsetWidth;
+  el.classList.add("call");
+  setTimeout(() => el.classList.remove("call"), 2000);
+}
+
+/// O submenu "Opções…" de um app, como no macOS.
+const startupOk = p => WIN ? /\.(lnk|exe)$/i.test(p) || p.startsWith("shell:AppsFolder\\") : /\.desktop$/i.test(p);
+function showOptions(el) {
+  const path = el.dataset.path, on = S.startup[path];
+  if (on === undefined && startupOk(path)) ipc("startup:?:" + path);
+  S.optEl = el;
+  const items = [["t", el.dataset.tip],
+    ...(startupOk(path) ? [[t("Abrir ao iniciar") + (on ? " ✓" : ""), () => { S.startup[path] = !on; ipc(`startup:${on ? 0 : 1}:${path}`); }]] : []),
+    [WIN ? t("Mostrar no Explorador") : t("Mostrar na pasta"), () => ipc("reveal:" + path)],
+    ["Ícone…", () => showPop(iconPanel(path, el.dataset.tip), el)]];
+  showPop(menu(items).replace('class="panel menu"', 'class="panel menu opts"'), el);
+}
+
+/// As linhas dos Ajustes › Aparência › Barra.
+function macRows(seg) {
+  const lk = look();
+  return `<div class="setrow"><span>${t("Apps recentes")}</span>${seg("recents", [[true, t("Mostrar")], [false, t("Ocultar")]], lk.recents !== false)}</div>
+    <div class="setrow"><span>${t("Minimizar janelas")}</span>${seg("minimize", [[undefined, t("No ícone do app")], ["dock", t("Na Dock")]])}</div>
+    ${WIN ? `<div class="setrow"><span>${t("Contagem nos ícones")}</span>${seg("counts", [[false, t("Desligada")], [true, t("Ligada")]], !!lk.counts)}</div>
+    <p class="muted note">${t("A contagem é o número que o app põe no título da janela, como “(3) WhatsApp”. Só o número é lido, e nada sai do computador.")}</p>` : ""}`;
+}
+
+/// Arquivos vindos de fora (Explorador, área de trabalho) sobre a Dock.
+const fileDrag = e => !!e.dataTransfer && [...e.dataTransfer.types].includes("Files");
+const opensFiles = p => /\.(exe|lnk|desktop)$/i.test(p) && !/^shell:/i.test(p);
+/// Onde os arquivos cairiam: num app que abre arquivos, na Lixeira, ou num vão
+/// entre os apps fixados (fixa os que forem programas).
+function fileSpot(e) {
+  const hit = document.elementFromPoint(e.clientX, e.clientY), it = hit && hit.closest("#row .it");
+  if (it) {
+    const k = it.dataset.kind;
+    if ((k === "app" || k === "open" || k === "recent") && opensFiles(it.dataset.path)) return { el: it, to: { to: "app", path: it.dataset.path } };
+    if (k === "w" && it.dataset.w === "lixeira") return { el: it, to: { to: "lixeira" }, move: true };
+  }
+  const pins = [...$("row").querySelectorAll('.it[data-kind="app"]')];
+  if (!pins.length) return null;
+  const v = !!side(), a = pins[0].getBoundingClientRect(), b = pins[pins.length - 1].getBoundingClientRect(), x = v ? e.clientY : e.clientX;
+  if (x < (v ? a.top : a.left) - S.size / 2 || x > (v ? b.bottom : b.right) + S.size / 2) return null;
+  const at = dropSpot(e);
+  return at && { gap: at, to: { to: "barra", at: at.to } };
+}
+function clearFileDrag() {
+  clearDrop();
+  for (const x of document.querySelectorAll(".dropin")) x.classList.remove("dropin");
+}
+function dragFiles(e) {
+  e.preventDefault();
+  if (!S.hot) { S.hot = true; syncHit(); }
+  if (S.rowAt == null) placeRow();
+  magnify((side() ? e.clientY : e.clientX) - S.rowAt);
+  const s = fileSpot(e);
+  e.dataTransfer.dropEffect = !s ? "none" : s.move ? "move" : s.gap ? "link" : "copy";
+  if (s && s.el && s.el.classList.contains("dropin")) return;
+  clearFileDrag();
+  if (!s) return;
+  if (s.el) s.el.classList.add("dropin");
+  else s.gap.el.classList.add(s.gap.after ? "drop-after" : "drop-before");
+}
+function dropFiles(e) {
+  e.preventDefault();
+  const s = fileSpot(e), files = e.dataTransfer.files;
+  clearFileDrag();
+  rest();
+  if (!s || !files.length) return;
+  const w = window.chrome && window.chrome.webview;
+  if (!w || !w.postMessageWithAdditionalObjects) return sayHere(t("Soltar arquivos na Dock ainda não funciona neste sistema."));
+  w.postMessageWithAdditionalObjects("drop:" + JSON.stringify(s.to), files);
+  if (s.to.to === "app" && !s.el.classList.contains("run")) launchFx(s.el);
+}
+$("dock").addEventListener("dragleave", e => { if (!$("dock").contains(e.relatedTarget)) { clearFileDrag(); if (S.drag == null) rest(); } });
+// Arquivo solto fora de um alvo não abre na página (o navegador mostraria o arquivo no lugar da Dock).
+document.addEventListener("dragover", e => { if (fileDrag(e)) e.preventDefault(); });
+document.addEventListener("drop", e => { if (fileDrag(e)) e.preventDefault(); });
+
 // MARK: O que o app chama
 
 window.Dock = {
   /// Tocaram na tecla Windows: abre o menu Iniciar ou, aberto, fecha.
-  startKey() {
+  /// `ask`: veio do atalho "Perguntar sobre esta janela".
+  startKey(ask = false) {
+    if (ask && S.pop && $("pop").querySelector(".startm")) { S.askMode = true; paintStart(); return $("sq").focus({ preventScroll: true }); }
     if (S.pop && $("pop").querySelector(".startm")) ipc("back");
-    const open = () => openStart(document.querySelector('[data-w="iniciar"]'));
+    const open = () => openStart(document.querySelector('[data-w="iniciar"]'), ask);
     // A Dock ainda vai subir: o menu sai junto com ela.
     if (S.rising) { if (S.rising.length) S.rising.length = 0; else S.rising.push(open); } else open();
   },
@@ -3997,10 +4193,12 @@ window.Dock = {
     render();
   },
   live(l) {
-    const before = JSON.stringify([S.live.run, S.live.open, !!S.live.battery, S.live.trash > 0, S.live.downloads]);
+    const before = JSON.stringify([S.live.run, S.live.open, !!S.live.battery, S.live.trash > 0, S.live.downloads, S.live.att, S.live.min, S.live.count, S.live.recent, S.live.mins]);
+    const called = new Set(S.live.att || []);
     S.live = { ...S.live, ...l };
     if (l.net) S.netHist = [...(S.netHist || []), { down: +l.net.down || 0, up: +l.net.up || 0 }].slice(-30);
-    if (before !== JSON.stringify([S.live.run, S.live.open, !!S.live.battery, S.live.trash > 0, S.live.downloads])) render(); else refreshWidgets();
+    if (before !== JSON.stringify([S.live.run, S.live.open, !!S.live.battery, S.live.trash > 0, S.live.downloads, S.live.att, S.live.min, S.live.count, S.live.recent, S.live.mins])) render(); else refreshWidgets();
+    for (const k of S.live.att || []) if (!called.has(k)) for (const el of document.querySelectorAll(".it.app")) if (low(el.dataset.path) === k) callFx(el);
     if (l.cpu !== undefined || l.mem !== undefined) { petTick(true); petPace(); }
   },
   icon(path, url) { this.icons([[path, url]]); },
@@ -4028,6 +4226,23 @@ window.Dock = {
   prefs(p) {
     S.prefs = p || {};
     if (S.pop && $("pop").querySelector(".winset")) showPop(settingsPanel("windows"));
+  },
+  /// A janela que estava na frente quando o Iniciar abriu (nada, se não havia).
+  front(f) {
+    S.front = f && f.app ? { app: String(f.app).slice(0, 80), title: String(f.title || "").slice(0, 200), blind: !!f.blind, copied: !!f.copied, sel: null, asked: false, off: false } : null;
+    paintAsk();
+    wantSel();
+  },
+  /// O texto selecionado (ou copiado, depois do toque em "Usar o que copiei").
+  frontSel(s) {
+    const f = S.front;
+    if (!f || !s) return;
+    if (s.protected) f.sel = { protected: true };
+    else if (s.text) f.sel = { text: String(s.text).slice(0, 4000), source: s.source === "copia" ? "copia" : "selecao" };
+    else if (!f.sel) f.sel = {};
+    // Pediu a cópia e não veio texto (vazia ou de um gerenciador de senhas): sem o botão.
+    else if (f.clipAsked) f.copied = false;
+    paintAsk();
   },
   start(s) {
     const list = l => Array.isArray(l) ? l.filter(a => a && a.name && a.path).map(a => ({ name: String(a.name), path: String(a.path) })) : [];
@@ -4073,6 +4288,11 @@ window.Dock = {
     if (S.pop && $("pop").querySelector(".agenda")) showPop(agendaPanel(), document.querySelector('[data-w="agenda"]'));
   },
   github(g) { S.github = g; refreshWidgets(); if ($("pop").querySelector(".panel h2") && $("pop").querySelector(".panel h2").textContent === "GitHub") showPop(githubPanel(), document.querySelector('[data-w="github"]')); },
+  /// "Abrir ao iniciar" de um app: ligado ou não (resposta ao menu Opções).
+  startup(path, on) {
+    S.startup[path] = !!on;
+    if (S.pop && S.optEl && S.optEl.isConnected && S.optEl.dataset.path === path && $("pop").querySelector(".opts")) showOptions(S.optEl);
+  },
   stack(list) { if (S.pop) showPop(stackPanel(list), document.querySelector('[data-w="downloads"]')); },
 appear() { slide(true); },
   leave() { slide(false); },
@@ -4099,6 +4319,7 @@ dockEl.addEventListener("mousemove", e => {
 function placeRow() { const r = $("row").getBoundingClientRect(); S.rowAt = side() ? r.top : r.left; }
 window.addEventListener("resize", () => { placeRow(); syncHit(); });
 dockEl.addEventListener("dragover", e => {
+  if (S.drag == null && fileDrag(e)) return dragFiles(e);
   const at = S.drag != null && dropSpot(e);
   if (!at) return;
   e.preventDefault();
@@ -4106,6 +4327,7 @@ dockEl.addEventListener("dragover", e => {
   if (!at.el.classList.contains(cls)) { clearDrop(); at.el.classList.add(cls); }
 });
 dockEl.addEventListener("drop", e => {
+  if (S.drag == null && fileDrag(e)) return dropFiles(e);
   const at = S.drag != null && dropSpot(e);
   if (!at) return;
   e.preventDefault();

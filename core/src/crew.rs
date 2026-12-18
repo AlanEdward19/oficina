@@ -202,6 +202,7 @@ mod tests {
             conversation: Some("c1".into()),
             kind: None,
             prompt: None,
+            window: None,
             status,
             output: String::new(),
             url: None,
