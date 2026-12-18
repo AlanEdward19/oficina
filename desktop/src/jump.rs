@@ -243,8 +243,17 @@ fn cfb_stream(b: &[u8], name: &str) -> Option<Vec<u8>> {
     if b.get(..8)? != [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1] {
         return None;
     }
-    let ss = 1usize << u16_at(b, 0x1E)?.min(16);
-    let ms = 1usize << u16_at(b, 0x20)?.min(16);
+    // Só os tamanhos que o formato admite: setor de 512 ou 4096 bytes, mini de 64.
+    // Um arquivo estragado com outro valor fazia contas sem fim mais abaixo.
+    let ss = match u16_at(b, 0x1E)? {
+        9 => 512usize,
+        12 => 4096,
+        _ => return None,
+    };
+    if u16_at(b, 0x20)? != 6 {
+        return None;
+    }
+    let ms = 64usize;
     let sector = |n: usize| b.get(ss.max(512) + n * ss..ss.max(512) + (n + 1) * ss);
     let mut difat: Vec<usize> = (0..109).filter_map(|k| u32_at(b, 0x4C + 4 * k)).collect();
     let mut d = u32_at(b, 0x44)?;
@@ -261,7 +270,8 @@ fn cfb_stream(b: &[u8], name: &str) -> Option<Vec<u8>> {
     let chain = |mut n: usize| -> Vec<u8> {
         let mut out = Vec::new();
         for _ in 0..fat.len() {
-            if n >= 0xFFFF_FFFA {
+            // Uma corrente em ciclo (arquivo estragado) não passa do tamanho do arquivo.
+            if n >= 0xFFFF_FFFA || out.len() > b.len() {
                 break;
             }
             let Some(s) = sector(n) else { break };
@@ -723,6 +733,26 @@ mod tests {
         }
         out.extend(body);
         out
+    }
+
+    #[test]
+    fn arquivo_estragado_nao_trava() {
+        let data = vec![7u8; 5000];
+        let good = cfb("DestList", &data, false);
+        // Tamanho de setor que o formato não tem.
+        for shift in [0u16, 1, 8, 16] {
+            let mut bad = good.clone();
+            bad[0x1E..0x20].copy_from_slice(&shift.to_le_bytes());
+            assert!(cfb_stream(&bad, "DestList").is_none(), "setor {shift}");
+        }
+        // A corrente dos dados volta para o começo: termina, sem crescer além do arquivo.
+        let mut cycle = good.clone();
+        let fat_at = 512 + 4 * (2 + 9);
+        cycle[fat_at..fat_at + 4].copy_from_slice(&2u32.to_le_bytes());
+        let read = cfb_stream(&cycle, "DestList").unwrap_or_default();
+        assert!(read.len() <= cycle.len());
+        // Arquivo cortado no meio.
+        assert!(cfb_stream(&good[..700], "DestList").is_none());
     }
 
     #[test]
