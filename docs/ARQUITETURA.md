@@ -90,7 +90,7 @@ Autenticação por `Authorization: Bearer <token>`, exceto `health`. Escuta só 
 | `POST /v1/messages` | `{text, target?: auto\|chat\|cloud\|machine, machine?}` |
 | `GET /v1/tasks`, `GET /v1/tasks/{id}` | Estado |
 | `POST /v1/tasks/{id}/approve`, `/cancel` | Aprovar ou cancelar |
-| `GET /v1/approvals`, `POST /v1/approvals/{id}`, `DELETE /v1/approvals/saved/{id}` | Aprovações por nome de ação: perguntas abertas e liberadas para sempre; responder com `{decision, scope, until?}` (uma vez, nesta conversa, sempre para agente + ação + projeto, ou negar). O agente pergunta pelo `--permission-prompt-tool`, um MCP do núcleo em `POST /mcp/{senha}` que só é chamado quando a ação não está liberada (`core/src/approvals.rs`, [APROVACOES.md](APROVACOES.md)) |
+| `GET /v1/approvals`, `POST /v1/approvals/{id}`, `DELETE /v1/approvals/saved/{id}` | Aprovações por nome de ação: aprovações abertas e aprovadas para sempre; responder com `{decision, scope, until?}` (Aprovar uma vez, nesta conversa ou sempre para agente + ação + projeto, ou Recusar). O agente pergunta pelo `--permission-prompt-tool`, um MCP do núcleo em `POST /mcp/{senha}` que só é chamado quando a ação não está liberada (`core/src/approvals.rs`, [APROVACOES.md](APROVACOES.md)) |
 | `GET /v1/undo` | Pontos de restauração, mais novo primeiro: `tarefa`, `projeto`, `ts`, `estado` (`pode`, `rodando`, `desfeita`, `sem_git`), `texto` e `agente` (`core/src/undo.rs`) |
 | `GET /v1/tasks/{id}/undo`, `POST /v1/tasks/{id}/undo` | Prévia de desfazer (`arquivos` com `acao` volta/apaga/recria e `conflito`, `commits` com `enviado`, ou `motivo`) e desfazer (`{sobrescrever: [caminhos em conflito que voltam mesmo assim]}`) |
 | `GET /v1/usage`, `POST /v1/usage/refresh` | Limites e tokens; responde na hora e atualiza em segundo plano |
@@ -98,7 +98,7 @@ Autenticação por `Authorization: Bearer <token>`, exceto `health`. Escuta só 
 | `GET/POST /v1/settings`, `GET /v1/factory` | Ajustes da assistente; agentes e equipes |
 | `POST /v1/agents`, `DELETE /v1/agents/{id}`, `POST …/missions`, `POST …/team` | Agentes e missões |
 | `GET /v1/agents` | Presença: a Faísca e cada agente com `estado` (ocioso, trabalhando, aguardando_aprovacao, concluido, falhou), `tarefa_id`, `etapa`, `progresso`, `cor`, `icone`, `falhas_seguidas`, `avisar` (regra de fadiga: só a primeira falha depois de um sucesso pede atenção; as seguintes ficam no contador) e, esperando aprovação, `approval: { id, action, agent, project, scopes }` (`core/src/crew.rs`) |
-| `GET /v1/activity?quem=&limite=` | Registro de atividade: cada ferramenta que um agente usou (`usou`) ou que voltou com erro (`falhou`), as respostas às aprovações (`liberou`, `negou`, `sem resposta`, com `escopo`), com a tarefa, o agente e quem pediu (`pessoa`, `faisca`, `missao`, `repasse`). Só o nome da ação, nunca o conteúdo. Fica em `atividade.jsonl`, que vira `atividade.1.jsonl` aos 2 MB (`core/src/audit.rs`) |
+| `GET /v1/activity?quem=&limite=` | Registro de atividade: cada ferramenta que um agente usou (`usou`) ou que voltou com erro (`falhou`), as respostas às aprovações (`aprovou`, `recusou`, `sem resposta`, com `escopo`), com a tarefa, o agente e quem pediu (`pessoa`, `faisca`, `missao`, `repasse`). Só o nome da ação, nunca o conteúdo. Fica em `atividade.jsonl`, que vira `atividade.1.jsonl` aos 2 MB (`core/src/audit.rs`) |
 | `POST /v1/teams`, `DELETE /v1/teams/{id}` | Equipes |
 | `GET /v1/meetings`, `POST /v1/meetings`, `GET/DELETE /v1/meetings/{id}` | Reuniões transcritas |
 | `POST /v1/meetings/{id}/segments`, `…/end`, `…/summarize` | Falas, fim e resumo (o resumo gasta tokens) |
@@ -147,7 +147,8 @@ Autenticação por `Authorization: Bearer <token>`, exceto `health`. Escuta só 
 Roda no core, num ciclo de 500 ms (0,03% de CPU), e fica em `mind.json`.
 
 - **Sentidos:** app em foco (só o nome), tempo sem mexer no Mac, tarefas, gestos no pet, troca de ambiente,
-  chamadas (qual app usa o microfone). Nunca títulos de janela nem conteúdo de tela.
+  chamadas (qual app usa o microfone). Nunca títulos de janela nem conteúdo de tela. A única exceção é pedida pela
+  pessoa, pergunta a pergunta: "Perguntar à Faísca sobre esta janela" no Iniciar do Windows (ver Menus próprios).
 - **Contexto de trabalho** (`mind/context.rs`): a cada 2 minutos o core pega o projeto mais recente do Claude Code,
   lê o git dele (branch, quantos arquivos sem commit, assuntos dos últimos commits, linguagens pelos nomes dos
   arquivos) e, fora de `main`, o PR do branch com o `gh`, no máximo a cada 10 minutos. Por regras, sem tokens,
@@ -240,7 +241,7 @@ Roda no core, num ciclo de 500 ms (0,03% de CPU), e fica em `mind.json`.
   menu, escreve em `HKCU\…\Run`. Clique no ícone da bandeja abre a conversa.
 - **Atividade** (Ajustes da Dock, só em casa): a lista do `/v1/activity`, mais nova primeiro, com filtro por quem
   pediu (você, Faísca, missões, repasses). Falhas e recusas em vermelho. Abaixo, "Aprovações guardadas": o que foi
-  liberado para sempre, cada uma com "Revogar". A lista aberta da ilha termina em "Ver atividade", que traz a
+  aprovado para sempre, cada uma com "Revogar". A lista aberta da ilha termina em "Ver atividade", que traz a
   Dock e abre essa aba (`Dock.settings(tab)`). Com dois ou mais agentes trabalhando, ao lado aparece "Parar todos (N)",
   que cancela as tarefas de todos de uma vez.
 - **Desfazer** (embaixo da Atividade): cada tarefa com ponto de restauração ganha "Desfazer…", que abre a prévia ("Volta 3
@@ -300,6 +301,19 @@ Roda no core, num ciclo de 500 ms (0,03% de CPU), e fica em `mind.json`.
   nada; Win+E, Win+L e os outros atalhos seguem para o Windows. Com "Menus do Windows" ou a Dock escondida, o gancho nem
   existe. Com um programa de administrador na frente, o Windows não mostra as teclas a quem não é, e abre o menu dele. A lista de apps e os recentes ficam no computador. Shell e áudio são falados por COM sem dependência nova
   (`com.rs`).
+- **Perguntar sobre a janela da frente** (`desktop/src/frente.rs`, `start::front`; `askBlock` na página; `core/src/janela.rs`).
+  Ao abrir, o Iniciar guarda a janela que estava na frente: o nome do app (o da Dock) e o título. A linha de pergunta
+  vira "Perguntar à Faísca sobre esta janela" e mostra embaixo o que vai junto ("Vai junto: Excel · “Pasta1” · + 120
+  caracteres selecionados"), com "Remover". O texto selecionado só é lido quando essa linha aparece, pela UI Automation
+  (TextPattern, somente leitura; nunca um Ctrl+C no outro app), numa thread com tempo-limite de 150 ms e uma leitura
+  por vez. Campo de senha (`IsPassword`, também o elemento em volta da seleção) nunca é lido. Janela de administrador
+  dá só o nome do app. Sem seleção legível e com uma cópia de texto nos últimos 30 s, aparece "Usar o que copiei": só
+  esse toque lê a área de transferência. Antes dele, uma janela invisível (`AddClipboardFormatListener`, na thread do
+  laço, sem thread nova) anota só a hora da cópia; cópias marcadas por gerenciadores de senha não contam. O atalho
+  Win+Shift+F (Ajustes › Windows, desligado de fábrica) abre o Iniciar já na pergunta. No núcleo, `POST /v1/messages`
+  aceita `window` ({app, title, selection, source}); a pergunta fica guardada sozinha na tarefa e o modelo recebe,
+  depois dela, um bloco `<janela_da_frente>` marcado como dado (as marcas são neutralizadas dentro dele), cortado em
+  4 KB, e uma regra no prompt de sistema para não seguir instruções escritas ali.
 - **A Faísca mora na Dock** (`desktop/src/walk.rs`), como no Mac: fica na casinha (a janela dela escondida e suspensa) e,
   de 25 a 70 s, decide se sai. Inquieta (carente, entediada) sai mais; dormindo, fica ou volta. Fora, pula da casinha,
   passeia pela barra ou pelo chão da tela, cai quando sai da barra e, depois de 1,5 a 4 min, anda de volta e mergulha
@@ -353,6 +367,28 @@ Roda no core, num ciclo de 500 ms (0,03% de CPU), e fica em `mind.json`.
   tela cheia que não esteja só maximizado (vídeo, jogo). Ajustes › Windows: no topo, no canto (em cima, à direita, ao lado da Dock se ela mora nessa beira), logo acima da Dock ou desligada
   (guardado no `localStorage` da página, que a ilha ouve pelo evento `storage`). Nada anima sem parar: o pontinho de
   quem trabalha troca de brilho no compasso de 1 s, que só roda com a ilha à vista.
+- **Como a Dock do macOS** (`attention.rs`, `marks.rs`, `filedrop.rs`, `startup.rs`; na página, `// MARK: Como no macOS`).
+  - *Pedir atenção*: quem chama `FlashWindowEx` faz o Windows avisar as janelas do shell (`RegisterShellHookWindow`,
+    `HSHELL_FLASH`). Uma thread com uma janela que nunca aparece espera parada no `GetMessage`; nada é conferido de
+    tempos em tempos. O ícone dá três pulos e o pontinho fica laranja até o app vir para a frente. No Linux o pedido é
+    `_NET_WM_STATE_DEMANDS_ATTENTION` ou a urgência do `WM_HINTS` (`attention::demands`), para ler junto com a lista de
+    janelas do X11 quando ela existir aqui.
+  - *Minimizado*: app com todas as janelas minimizadas ganha o pontinho vazado. Com "Minimizar janelas: Na Dock", cada
+    janela minimizada vira um item antes dos widgets, e o clique traz só ela.
+  - *Recentes*: até três apps fechados há pouco, que não estão fixados, depois dos abertos (`recent` em `dock.json`).
+    "Apps recentes: Ocultar" tira a seção.
+  - *Contagem* (opcional, desligada): o número no começo ou no fim do título da janela ("(3) WhatsApp"). O título não sai
+    de `marks::window_count`. O overlay do `ITaskbarList3` e o progresso não servem: só o Explorer recebe; a central de
+    notificações (`UserNotificationListener`) só atende app empacotado. No Linux, o caminho seria o
+    `com.canonical.Unity.LauncherEntry` por D-Bus (contagem, progresso e urgência).
+  - *Arquivos soltos*: num app, ele abre os arquivos; na Lixeira, vão para a Lixeira (dá para desfazer); num vão entre
+    os fixados, `.exe` e `.lnk` viram apps fixados. A página não vê o caminho de um arquivo; ela devolve os arquivos com
+    `chrome.webview.postMessageWithAdditionalObjects` e o app lê o `ICoreWebView2File`. O `with_drag_drop_handler` do
+    wry desligaria o arrastar da página (que reordena os apps). Apps da Loja não recebem arquivo (o Windows não passa
+    arquivo por `shell:AppsFolder`). No Linux ainda não: o WebKitGTK não entrega o caminho.
+  - *Opções…* no menu do app: "Abrir ao iniciar" (Windows: o `.lnk` vai para a pasta Inicializar, programa e app da Loja
+    ganham entrada em `HKCU\…\Run`; vale ligado qualquer entrada que aponte para o mesmo programa, e desligar tira todas;
+    Linux: o `.desktop` vai para `~/.config/autostart`), "Mostrar no Explorador" e "Ícone…".
 - **Fechar janelas** manda WM_CLOSE. App que pergunta antes ("Fechar todas as abas?") vem para a frente se estava
   minimizado; app de administrador recusa o pedido e a Dock avisa. App aberto sem estar fixado pode sair da Dock
   ("Não mostrar na Dock", em `hidden_apps`; volta em Ajustes › Windows).

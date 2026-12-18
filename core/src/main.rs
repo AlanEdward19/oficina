@@ -9,6 +9,7 @@ mod crew;
 mod engine;
 mod factory;
 mod hardware;
+mod janela;
 mod lang;
 mod meeting;
 mod mind;
@@ -75,6 +76,9 @@ struct Message {
     target: Target,
     machine: Option<String>,
     conversation: Option<String>,
+    /// A janela da frente, mandada junto pelo Iniciar do Windows: vai como dado, à parte.
+    #[serde(default)]
+    window: Option<janela::Janela>,
 }
 
 fn auto() -> Target {
@@ -123,7 +127,7 @@ async fn machines(State(app): State<App>) -> impl IntoResponse {
 }
 
 async fn create(State(app): State<App>, Json(m): Json<Message>) -> Response {
-    match app.engine.submit(&m.text, m.target, m.machine, m.conversation) {
+    match app.engine.submit_with(&m.text, m.target, m.machine, m.conversation, m.window.and_then(janela::Janela::tidy)) {
         Ok(task) => (StatusCode::CREATED, Json(task)).into_response(),
         Err(e) => (StatusCode::BAD_REQUEST, e).into_response(),
     }
@@ -534,7 +538,7 @@ async fn activity(State(app): State<App>, uri: axum::http::Uri) -> impl IntoResp
     Json(app.engine.audit.recent(quem.as_deref(), limite.min(1000)))
 }
 
-/// Aprovações: as perguntas abertas e o que foi liberado para sempre.
+/// Aprovações: as perguntas abertas e o que foi aprovado para sempre.
 async fn approvals_list(State(app): State<App>) -> impl IntoResponse {
     let a = &app.engine.approvals;
     Json(serde_json::json!({ "pending": a.pending_list(), "saved": a.saved(approvals::now_ms()) }))

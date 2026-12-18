@@ -20,7 +20,7 @@ pub struct Entry {
     pub agente: Option<String>,
     pub ferramenta: String,
     /// "usou" quando o agente pede a ferramenta; "falhou" quando ela volta com erro;
-    /// "liberou", "negou" ou "sem resposta" nas aprovações (`ferramenta` é a ação).
+    /// "aprovou", "recusou" ou "sem resposta" nas aprovações (`ferramenta` é a ação).
     pub resultado: String,
     /// pessoa, faisca (a Faísca delegou), missao ou repasse (um agente chamou outro).
     pub quem: String,
