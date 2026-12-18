@@ -27,13 +27,26 @@ pub fn family(path: &str) -> Option<String> {
 /// O executável aberto é deste app? `target` é um caminho em minúsculas ou a
 /// família de um app da Loja, cuja pasta é "Nome_versão_arquitetura__editor".
 pub fn same(target: &str, exe: &str) -> bool {
-    let Some(family) = target.strip_prefix("pkg:") else { return target == exe };
+    // No Linux o `.desktop` aponta para um atalho (`/snap/bin/firefox`) e o processo
+    // roda de outra pasta: vale o nome do programa.
+    let Some(family) = target.strip_prefix("pkg:") else {
+        return if cfg!(target_os = "linux") { crate::linux::pure::same_app(target, exe) } else { target == exe };
+    };
     let Some((name, publisher)) = family.rsplit_once('_') else { return false };
     exe.split_once(r"\windowsapps\").and_then(|(_, rest)| rest.split('\\').next()).is_some_and(|dir| dir.split('_').next() == Some(name) && dir.rsplit('_').next() == Some(publisher))
 }
 
 /// Os últimos arquivos abertos que ainda existem, do mais novo para o mais velho.
 pub fn recent(n: usize) -> Vec<App> {
+    #[cfg(target_os = "linux")]
+    return crate::linux::recent(n).into_iter().map(|(name, path)| App { name, path }).collect();
+    #[cfg(not(target_os = "linux"))]
+    recent_links(n)
+}
+
+/// Os atalhos de `Recent` do Windows.
+#[cfg(not(target_os = "linux"))]
+fn recent_links(n: usize) -> Vec<App> {
     let Some(dir) = std::env::var_os("APPDATA").map(|d| PathBuf::from(d).join(r"Microsoft\Windows\Recent")) else { return Vec::new() };
     let mut links: Vec<_> = std::fs::read_dir(dir)
         .into_iter()
@@ -85,7 +98,12 @@ pub fn power(what: &str) {
 }
 
 #[cfg(not(windows))]
-pub fn power(_what: &str) {}
+pub fn power(what: &str) {
+    #[cfg(target_os = "linux")]
+    crate::linux::power(what);
+    #[cfg(not(target_os = "linux"))]
+    let _ = what;
+}
 
 /// O nome de quem está usando ("Maria Silva"), ou o da conta.
 pub fn user() -> String {
@@ -99,6 +117,9 @@ pub fn user() -> String {
             return String::from_utf16_lossy(&buf[..n as usize]);
         }
     }
+    #[cfg(target_os = "linux")]
+    return crate::linux::user();
+    #[cfg(not(target_os = "linux"))]
     std::env::var("USERNAME").or_else(|_| std::env::var("USER")).unwrap_or_default()
 }
 

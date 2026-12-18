@@ -246,7 +246,7 @@ pub fn target(path: &str) -> Option<String> {
         Some("desktop") => {
             let text = fs::read_to_string(p).ok()?;
             let exec = text.lines().find_map(|l| l.strip_prefix("Exec="))?;
-            exec.split_whitespace().next().map(|c| c.trim_matches('"').to_lowercase())
+            crate::linux::pure::exec_program(exec)
         }
         _ => None,
     }
@@ -612,8 +612,14 @@ pub fn half(px: &[u8], n: u32) -> Vec<u8> {
 }
 
 #[cfg(not(windows))]
-pub fn icon_png(_path: &str) -> Option<Vec<u8>> {
-    None
+pub fn icon_png(path: &str) -> Option<Vec<u8>> {
+    #[cfg(target_os = "linux")]
+    return crate::linux::icon_png(path);
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = path;
+        None
+    }
 }
 
 /// PNG sem compressão (blocos "stored" do zlib): pequeno o bastante para 32×32.

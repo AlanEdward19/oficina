@@ -33,6 +33,7 @@ mod winkey;
 #[cfg(windows)]
 mod com;
 mod audio;
+mod linux;
 
 use std::{
     fs,
@@ -364,9 +365,16 @@ fn make_ilha(target: &tao::event_loop::EventLoopWindowTarget<UserEvent>, mode: &
         use tao::platform::windows::WindowBuilderExtWindows;
         b = b.with_skip_taskbar(true).with_no_redirection_bitmap(true);
     }
+    // No GTK ela pode nascer escondida: assim já aparece como painel (ver `linux::float`).
+    #[cfg(target_os = "linux")]
+    {
+        b = b.with_visible(false);
+    }
     let win = b.build(target).ok()?;
     #[cfg(windows)]
     square_corners(&win);
+    #[cfg(target_os = "linux")]
+    linux::float(&win, linux::Role::Ilha);
     let p = proxy.clone();
     let view = WebViewBuilder::new_with_web_context(&mut web_context())
         .with_transparent(true)
@@ -772,8 +780,14 @@ fn square_corners(win: &Window) {
 fn monitor_area(m: &tao::monitor::MonitorHandle) -> (f64, f64, f64, f64) {
     let size = m.size();
     let origin = m.position();
-    let panel = if cfg!(windows) { 0.0 } else { 48.0 * m.scale_factor() };
-    (origin.x as f64, origin.y as f64, size.width as f64, size.height as f64 - panel)
+    // No Linux, sem os painéis do ambiente (`_NET_WORKAREA`).
+    #[cfg(target_os = "linux")]
+    return linux::monitor_area((origin.x, origin.y), (size.width, size.height), m.scale_factor());
+    #[cfg(not(target_os = "linux"))]
+    {
+        let panel = if cfg!(windows) { 0.0 } else { 48.0 * m.scale_factor() };
+        (origin.x as f64, origin.y as f64, size.width as f64, size.height as f64 - panel)
+    }
 }
 
 /// O mouse está sobre a barra de tarefas do Windows (a principal)?
@@ -1143,6 +1157,8 @@ fn make_dock(target: &tao::event_loop::EventLoopWindowTarget<UserEvent>, i: usiz
         dock_builder = dock_builder.with_skip_taskbar(true).with_no_redirection_bitmap(true);
     }
     let win = dock_builder.build(target).expect("janela da Dock");
+    #[cfg(target_os = "linux")]
+    linux::float(&win, linux::Role::Bar);
     let scale = monitor.scale_factor();
     let (pw, ph) = (600.0 * scale, 150.0 * scale);
     win.set_outer_position(PhysicalPosition::new((area.0 + (area.2 - pw) / 2.0).round() as i32, (area.1 + area.3 - ph).round() as i32));
@@ -1167,6 +1183,8 @@ fn make_docks(target: &tao::event_loop::EventLoopWindowTarget<UserEvent>, mode: 
     let monitors: Vec<_> = target.available_monitors().collect();
     dock::BIG_ICONS.store(monitors.iter().any(|m| m.scale_factor() > 1.25), std::sync::atomic::Ordering::Relaxed);
     let main = target.primary_monitor().and_then(|p| monitors.iter().position(|m| m.position() == p.position())).unwrap_or(0);
+    #[cfg(target_os = "linux")]
+    linux::set_monitors(monitors.iter().map(|m| (m.position().x, m.position().y, m.size().width, m.size().height)).collect());
     monitors.into_iter().enumerate().map(|(i, m)| make_dock(target, i, m, i == main, mode, proxy)).collect()
 }
 
@@ -1502,6 +1520,8 @@ fn main() {
     // 2% a 20% de um núcleo. Pintando só o que mudou, a Dock fica leve. OFICINA_GPU=1
     // volta ao modo de composição.
     #[cfg(target_os = "linux")]
+    linux::early_env();
+    #[cfg(target_os = "linux")]
     if std::env::var_os("WEBKIT_DISABLE_COMPOSITING_MODE").is_none() && std::env::var_os("OFICINA_GPU").is_none() {
         // Antes de qualquer thread: ninguém mais lê o ambiente ainda.
         unsafe { std::env::set_var("WEBKIT_DISABLE_COMPOSITING_MODE", "1") };
@@ -1568,6 +1588,8 @@ fn main() {
         pet_builder = pet_builder.with_skip_taskbar(true).with_no_redirection_bitmap(true);
     }
     let pet = pet_builder.build(&event_loop).expect("janela do pet");
+    #[cfg(target_os = "linux")]
+    linux::float(&pet, linux::Role::Bar);
     #[cfg(windows)]
     square_corners(&pet);
     // Fora da tela até ser escondida: quem escolhe onde ela aparece é o passeio.
@@ -1707,6 +1729,12 @@ fn main() {
         .thread()
         .clone()
     };
+    // No Linux, abrir, fechar ou trocar de janela acorda o medidor na hora (X11).
+    #[cfg(target_os = "linux")]
+    {
+        let t = sampler_thread.clone();
+        linux::watch(move |_| t.unpark());
+    }
     // Acerta o ritmo do medidor com o estado das Docks.
     let set_pace = move |docks: &[DockWin], visible: bool| {
         let p = if !visible { 2 } else if docks.iter().any(|d| d.shown && !d.hidden) { 0 } else { 1 };

@@ -755,6 +755,10 @@ const C = window.OFICINA || { mode: "casa", token: "" };
 /// No Windows (WebView2) alguns atalhos do próprio sistema valem; no Linux não.
 const WIN = /Windows/.test(navigator.userAgent);
 const STEPS = !WIN && /Linux/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent);
+/// No Linux os menus próprios (Iniciar, central, calendário) também valem: o app
+/// leva os pedidos ao sistema (desktop/src/linux). Os atalhos só do Windows ficam de fora.
+const LINUX = STEPS;
+const SETS = () => WIN ? t("Configurações do Windows") : t("Configurações do sistema");
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -2560,7 +2564,7 @@ function filterPicker(q) {
 // MARK: Menu Iniciar, central e calendário
 
 /// Os menus da Faísca no lugar dos do Windows (Ajustes › Windows).
-const ownMenus = () => WIN && look().menus !== "windows";
+const ownMenus = () => (WIN || LINUX) && look().menus !== "windows";
 const svg = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const ICO = {
   search: svg('<circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/>'),
@@ -2603,7 +2607,7 @@ function openStart(el) {
   showPop(`<div class="panel startm"><label class="ssearch">${ICO.search}<input type="text" id="sq" autocomplete="off" spellcheck="false" placeholder="Pesquisar apps, configurações e arquivos"></label>
     <div id="sbody"></div>
     <div class="sfoot"><span class="who"></span><span class="grow"></span>
-      <button data-do="files" title="Explorador de Arquivos">${ICO.folder}</button><button data-do="settings" title="Configurações do Windows">${ICO.gear}</button><button data-do="power" title="Ligar e desligar">${ICO.power}</button></div></div>`, el);
+      <button data-do="files" title="${WIN ? t("Explorador de Arquivos") : t("Arquivos")}">${ICO.folder}</button><button data-do="settings" title="${SETS()}">${ICO.gear}</button><button data-do="power" title="Ligar e desligar">${ICO.power}</button></div></div>`, el);
   const p = $("pop").querySelector(".startm");
   $("sq").addEventListener("input", paintStart);
   $("sq").addEventListener("keydown", startKeys);
@@ -2639,7 +2643,7 @@ function paintStart() {
     const askRow = C.mode === "casa" ? `<h3>Faísca</h3><div class="rowpick approw" data-go data-ask="${esc(typed)}"><span class="ic line">${ICO.spark}</span><span class="nm">Perguntar à Faísca: “${esc(typed)}”</span></div>` : "";
     const question = /\?$|\s\S+\s/.test(typed) || !apps.length;
     html = (question ? askRow : "") + (apps.length ? `<h3>Apps</h3>${apps.map(a => startTile(a, "rowpick approw")).join("")}` : "")
-      + (sets.length ? `<h3>Configurações do Windows</h3>${sets.map(x => `<div class="rowpick approw" data-go data-set="${x[1]}"><span class="ic line">${ICO.gear}</span><span class="nm">${x[0]}</span></div>`).join("")}` : "")
+      + (sets.length ? `<h3>${SETS()}</h3>${sets.map(x => `<div class="rowpick approw" data-go data-set="${x[1]}"><span class="ic line">${ICO.gear}</span><span class="nm">${x[0]}</span></div>`).join("")}` : "")
       + (files.length ? `<h3>Arquivos recentes</h3>${files.map(f => startTile(f, "rowpick approw doc")).join("")}` : "")
       + (question ? "" : askRow)
       + `<h3>Na internet</h3><div class="rowpick approw" data-go data-web="${esc(typed)}"><span class="ic line">${ICO.web}</span><span class="nm">Pesquisar “${esc(typed)}”</span></div>`;
@@ -2731,7 +2735,7 @@ function startContext(it, e) {
   const docked = S.state.apps.some(x => x.path === a.path);
   const done = f => () => { f(); if (S.pop) paintStart(); };
   putCtx([["Abrir", () => startGo(it)],
-    ...(store || file ? [] : [["Abrir como administrador", () => { ipc("admin:" + a.path); closePop(); }]]),
+    ...(store || file || !WIN ? [] : [["Abrir como administrador", () => { ipc("admin:" + a.path); closePop(); }]]),
     ...(store ? [] : [["Mostrar na pasta", () => { ipc("reveal:" + a.path); closePop(); }]]),
     ...(file ? [] : ["-", [pinned ? "Desafixar do Iniciar" : "Fixar no Iniciar", done(() => setLook({ startpins: pinned ? pins.filter(x => x.path !== a.path) : [...pins, a].slice(0, 36) }))],
       docked ? ["Tirar da Dock", () => ipc("remove:" + a.path)] : ["Colocar na Dock", () => ipc("add:" + JSON.stringify(a))]])], e.clientX - p.left, e.clientY - p.top);
@@ -2749,10 +2753,10 @@ function centralPanel() {
     ${m ? `<div class="cmedia"${m.art ? ` style="--art:url('${m.art}')"` : ""}><i></i><span><b>${esc(m.title)}</b><small>${esc(m.artist)}</small></span>
       ${[["prev", "‹‹", "Anterior"], ["play", m.playing ? "❚❚" : "►", "Tocar ou pausar"], ["next", "››", "Próxima"]].map(([k, g, n]) => `<button title="${n}" data-h="${on(() => { ipc("key:" + k); if (k === "play") { m.playing = !m.playing; refreshCentral(); } })}">${g}</button>`).join("")}</div>` : ""}
     <div class="ctiles">${tile("wifi", "Wi-Fi", uri("ms-availablenetworks:"))}${tile("blue", "Bluetooth", uri("ms-settings:bluetooth"))}${tile("moon", "Luz noturna", uri("ms-settings:nightlight"))}
-      ${tile("screen", "Projetar", key("project"))}${tile("shot", "Capturar", key("shot"))}${tile("bell", "Avisos", key("calendar"))}</div>
+      ${WIN ? tile("screen", "Projetar", key("project")) : ""}${tile("shot", "Capturar", key("shot"))}${WIN ? tile("bell", "Avisos", key("calendar")) : ""}</div>
     ${t.length ? `<h3>Bandeja</h3><div class="ctray">${t.map(i => `<img data-tray="${esc(i.id)}" title="${esc(i.tip)}" src="data:image/png;base64,${i.png}" alt="${esc(i.tip)}">`).join("")}</div>` : ""}
     <div class="sfoot"><span class="muted">${b ? `Bateria ${b.percent}%${b.charging ? ", carregando" : ""}` : ""}</span><span class="grow"></span>
-      <button data-h="${key("quick")}">Painel do Windows</button><button title="Configurações do Windows" data-h="${uri("ms-settings:")}">${ICO.gear}</button></div></div>`;
+      ${WIN ? `<button data-h="${key("quick")}">Painel do Windows</button>` : ""}<button title="${SETS()}" data-h="${uri("ms-settings:")}">${ICO.gear}</button></div></div>`;
 }
 function refreshCentral() {
   const p = S.pop && $("pop").querySelector(".central");
@@ -2783,7 +2787,7 @@ function calendarPanel(off = 0) {
   return `<div class="panel calm" style="width:300px"><div class="shead"><h2 style="text-transform:capitalize">${first.toLocaleDateString("pt-BR", { month: "long" })} <small>${y}</small></h2><span><button title="Mês anterior" data-h="${again(off - 1)}">‹</button><button title="Hoje" data-h="${again(0)}">•</button><button title="Próximo mês" data-h="${again(off + 1)}">›</button></span></div>
     <div class="cgrid num">${["D", "S", "T", "Q", "Q", "S", "S"].map(d => `<i>${d}</i>`).join("")}${cells}</div>
     ${next.length ? `<h3>A seguir</h3>${next.map(e => `<div class="cev"><span class="num">${esc(evWhen(e))}</span><span>${esc(e.t)}</span></div>`).join("")}` : ""}
-    <div class="sfoot"><span class="grow"></span><button data-h="${on(() => { closePop(); ipc("calendar"); })}">Notificações do Windows</button></div></div>`;
+    ${WIN ? `<div class="sfoot"><span class="grow"></span><button data-h="${on(() => { closePop(); ipc("calendar"); })}">Notificações do Windows</button></div>` : ""}</div>`;
 }
 
 // MARK: Ícones próprios (letras com degradê, ou uma imagem)
