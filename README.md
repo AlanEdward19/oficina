@@ -1,11 +1,11 @@
 <p align="center">
-  <img src="docs/media/vitrine-hero.jpg" alt="Oficina: a Dock with themes, 30 widgets and Faísca, a mascot that works with you, on macOS, Windows and Linux" width="100%">
+  <img src="docs/media/en-hero.jpg" alt="Oficina: a Dock with themes, widgets and Faísca, a mascot that asks before spending tokens on a new outfit, on macOS, Windows and Linux" width="100%">
 </p>
 
 <h3 align="center">A Dock your computer deserves, and a tiny creature that runs your Claude agents.</h3>
 
 <p align="center">
-  Themes, 30 widgets and Faísca, a pet who lives on your screen, learns what you work on<br>
+  Themes, 35+ widgets and Faísca, a pet who lives on your screen, learns what you work on<br>
   and runs a factory of Claude agents on the account you already log in with. No API key.
 </p>
 
@@ -18,8 +18,8 @@
 <p align="center">
   <a href="https://github.com/AlanEdward19/oficina/releases/latest"><img alt="Latest build" src="https://img.shields.io/github/v/release/AlanEdward19/oficina?style=flat-square&label=build&color=FF9E29"></a>
   <img alt="Idle CPU about 0.5%" src="https://img.shields.io/badge/idle%20CPU-~0.5%25-20C997?style=flat-square">
-  <img alt="16 themes" src="https://img.shields.io/badge/themes-16-B56CFF?style=flat-square">
-  <img alt="30 widgets" src="https://img.shields.io/badge/widgets-30-5B8CFF?style=flat-square">
+  <img alt="25 themes" src="https://img.shields.io/badge/themes-25-B56CFF?style=flat-square">
+  <img alt="35+ widgets" src="https://img.shields.io/badge/widgets-35%2B-5B8CFF?style=flat-square">
   <img alt="Rust core" src="https://img.shields.io/badge/core-Rust-FF5C8A?style=flat-square&logo=rust&logoColor=white">
   <img alt="Claude login, no API key" src="https://img.shields.io/badge/Claude-login%2C%20no%20API%20key-5B8CFF?style=flat-square">
 </p>
@@ -32,19 +32,26 @@
 
 Spaces for Work, Personal and whatever else, switched with <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>1</kbd>–<kbd>9</kbd>. Pinned apps, open windows, a live preview of each window on hover (Windows and Mac), and widgets that open a panel with one click. On Windows it replaces the taskbar; on the Mac it replaces the system Dock and gives it back when you quit.
 
-<p align="center"><img src="docs/media/vitrine-temas.jpg" alt="Sixteen Dock themes side by side, from Glass and Neon to Christmas lights, candy cane stripes and a haunted night" width="100%"></p>
+<p align="center"><img src="docs/media/en-themes.jpg" alt="Twenty-five Dock themes side by side, from Glass and Neon to Christmas lights, candy cane stripes, a haunted night and the magic set" width="100%"></p>
 
-- **16 themes**, from Glass, Graphite and Neon to Midnight, Crystal and Rocket. Christmas and Halloween arrive with lights, snow and pumpkins at the right time of year, if you turn that on.
-- **30 widgets:** weather for the week, Claude usage, timer, countdown, network speed, screenshot, bookmarks, an app collection, media, battery, focus, notes, to-dos, emoji, clipboard, the Windows tray and more. The Mac adds AirDrop, a file shelf, keyboard lock and fan speed.
+- **25 themes**, from Glass, Graphite and Neon to Midnight, Galaxy and four kinds of magic. Christmas and Halloween arrive with lights, snow and pumpkins at the right time of year, if you turn that on.
+- **35+ widgets:** weather for the week, Claude usage, timer, countdown, network speed, screenshot, bookmarks, an app collection, media, battery, focus, notes, to-dos, emoji, clipboard, the Windows tray and more. The Mac adds AirDrop, a file shelf, keyboard lock and fan speed.
 - **Effects and placement:** magnify, bounce or nothing; bottom, top, left or right; per-monitor docks; auto-hide.
 
-<p align="center"><img src="docs/media/vitrine-widgets.jpg" alt="Widgets in action: the Claude usage panel over a midnight Dock and the weather forecast over a glass Dock" width="100%"></p>
+<p align="center"><img src="docs/media/en-widgets.jpg" alt="Widgets in action: the Claude usage panel and quick settings over a Midnight Dock" width="100%"></p>
+
+### On Windows
+
+<p align="center"><img src="docs/media/en-windows.jpg" alt="The Oficina Start menu rising from the Dock, and Faísca's room with her wardrobe of outfits" width="100%"></p>
+
+- **A Start menu of its own.** The Windows key opens it, and it rises from the Dock: pinned apps, all apps, recent files and search.
+- **The whole screen for your windows.** Maximized windows take the taskbar's space, like on a Mac: all of it when the Dock auto-hides, up to the Dock when it stays.
+- **Follows the taskbar settings,** like which monitors show a Dock and where each window appears. The Dock slides away when it hides and slides back.
+- **Faísca in and out of the Dock.** Drag her out to walk the screen and back home to sleep in her bed. Her room has outfits, beds and her personality, or you can turn her off.
 
 ### Light on purpose
 
-<p align="center"><img src="docs/media/vitrine-sistemas.jpg" alt="Real screenshots of the Dock taken by CI on macOS, Windows and Linux, each using about half a percent of one CPU core when idle" width="100%"></p>
-
-Every pull request opens the Dock on a real Mac, a real Windows PC and a real Linux box in CI, takes the screenshots above and measures it sitting idle with every widget on:
+Every pull request opens the Dock on a real Mac, a real Windows PC and a real Linux box in CI, takes screenshots and measures it sitting idle with every widget on:
 
 | | Idle CPU (one core) | Memory |
 | --- | --- | --- |
@@ -68,26 +75,14 @@ For Faísca to live on a computer, install the [Claude Code](https://claude.com/
 
 ## Faísca
 
-<p align="center">
-  <img src="docs/media/team-channel.png" alt="A team channel in Oficina: Ana is mentioned, answers and calls in Bia, each reply labeled with the model that handled it" width="76%">
-</p>
-<p align="center"><sub>A team channel, with agents calling each other by @mention and a tag for the model behind every reply. The interface is in Brazilian Portuguese; the data is from a demo.</sub></p>
-
 - **A pet with a nervous system.** Faísca runs on a small spiking neural network (12 inputs, 49 interneurons, 7 motor neurons) with reward learning, so her moods and habits come from what happens to her. She walks your screen, naps in a bed on your Dock and crawls out from under the edge when the Dock is hidden.
 - **She learns what you do.** She notices which projects and apps you use, reads your project's git and PR checks, and offers help when CI goes red. She only sees app names and time of use, never your screen or window titles.
 - **One Faísca, anywhere on your Wi-Fi.** Speakers and other computers find her on the network and join without pairing. She is in one place at a time: ask her to call someone in the living room and she walks off your screen and talks there.
 - **Meeting notes, if you say yes.** When Zoom, Teams, Discord or WhatsApp starts using the microphone, she asks whether to listen. Transcription runs on your Mac and audio is never stored.
-- **Make her yours.** Name, personality, colors, eyes, antenna, size and the model behind her brain.
+- **Make her yours.** Name, personality, colors, eyes, antenna, size and the model behind her brain. She asks for outfits that match what you really do: a Game Dev look after hours in Godot, a Rustacean one for a Rust project, Christmas in December.
 - **A real chat.** Every conversation is a genuine Claude Code session you can resume in your terminal later. Press <kbd>Ctrl</kbd><kbd>Alt</kbd><kbd>Space</kbd> from anywhere.
 - **Claude usage in the notch,** and work that goes where it should: `/nuvem` opens a cloud agent, `/pc` uses one of your machines, `/chat` just talks. Anything that touches your computer asks first.
 - **She can improve herself.** Ask for a feature, widget, outfit or bed and she opens a GitHub issue. Issues labeled `agente` get implemented by a Claude agent, which opens a pull request.
-
-<table>
-  <tr>
-    <td width="42%"><img src="docs/media/personalize.png" alt="The Personalize screen: Faísca on stage with her name, next to colors, eyes, ways of speaking and brain options"></td>
-    <td width="58%"><img src="docs/media/factory.png" alt="The Factory: agents grouped by team, each standing on a production line at the current stage of its mission"></td>
-  </tr>
-</table>
 
 ## The agent factory
 
@@ -156,7 +151,7 @@ Builds made at home have no build number, so they never check for updates.
 
 ## Status
 
-Oficina is young. Chat, the pet, the Dock and cloud agents have been used for real. Team channels, missions and automatic model routing pass an end-to-end suite against a fake `claude` CLI, but have had little mileage against the real one, so expect rough edges there.
+Oficina is young, and its interface is in Brazilian Portuguese for now (the screenshots above show it with English text). Chat, the pet, the Dock and cloud agents have been used for real. Team channels, missions and automatic model routing pass an end-to-end suite against a fake `claude` CLI, but have had little mileage against the real one, so expect rough edges there.
 
 ## Contributing
 
