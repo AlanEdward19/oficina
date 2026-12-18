@@ -221,7 +221,7 @@ impl Factory {
         self.state.lock().unwrap().teams.iter().find(|t| t.id == id).cloned()
     }
 
-    fn update(&self, id: &str, f: impl FnOnce(&mut Agent)) -> Option<Agent> {
+    pub(crate) fn update(&self, id: &str, f: impl FnOnce(&mut Agent)) -> Option<Agent> {
         let mut s = self.state.lock().unwrap();
         let a = s.agents.iter_mut().find(|a| a.id == id)?;
         f(a);
@@ -480,6 +480,8 @@ impl Engine {
         }
         let dir = a.project.clone().map(PathBuf::from).filter(|p| p.is_dir()).unwrap_or_else(|| self.paths.workspace());
         let mut tools: Vec<String> = if read_only { READ_ONLY_TOOLS.map(String::from).to_vec() } else { self.cfg.allowed_tools.clone() };
+        // Pagar, apagar, enviar, compartilhar, publicar e push nunca vêm liberados: perguntam.
+        tools.retain(|t| !crate::approvals::rule_is_sensitive(t));
         // Projetos da Oficina de hardware ganham só o comando `oficinad hw`.
         if self.is_hardware_dir(&dir) {
             tools.extend(crate::hardware::tools(read_only));
@@ -491,17 +493,28 @@ impl Engine {
         let effort = if a.effort != AUTO { Some(a.effort.as_str()) } else { choice.map(|c| c.effort).filter(|_| model != "haiku") };
         self.store.update(task, |t| t.model = Some(model.to_string()));
         let mut cmd = claude_cmd(&self.claude);
-        cmd.current_dir(dir).args(STREAM_ARGS).args(["--model", model]);
+        cmd.current_dir(&dir).args(STREAM_ARGS).args(["--model", model]);
         if let Some(effort) = effort {
             cmd.args(["--effort", effort]);
         }
+        // Etapas só de leitura não perguntam: o que não está liberado é negado.
+        let _asks = if read_only { None } else { self.approval_run(task, &mut cmd) };
         cmd.args(["--append-system-prompt", &role])
             .args(["--permission-mode", if read_only { "dontAsk" } else { "acceptEdits" }, "--allowedTools"])
             .args(&tools);
         if let Some(s) = &a.session {
             cmd.args(["--resume", s]);
         }
-        match self.stream(task, cmd, prompt, false).await {
+        // Só quem pode escrever ganha ponto de restauração (`undo.rs`).
+        if !read_only && !self.checkpoint(task, &dir).await {
+            self.finish(task, Err("Cancelada.".into()));
+            return None;
+        }
+        let streamed = self.stream(task, cmd, prompt, false).await;
+        if !read_only {
+            self.checkpoint_end(task).await;
+        }
+        match streamed {
             Ok(out) => {
                 self.factory.update(&a.id, |x| x.session = out.session.clone());
                 self.finish(task, Ok(Some(out.text.clone())));

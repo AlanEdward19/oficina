@@ -19,10 +19,14 @@ pub struct Entry {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agente: Option<String>,
     pub ferramenta: String,
-    /// "usou" quando o agente pede a ferramenta; "falhou" quando ela volta com erro.
+    /// "usou" quando o agente pede a ferramenta; "falhou" quando ela volta com erro;
+    /// "aprovou", "recusou" ou "sem resposta" nas aprovações (`ferramenta` é a ação).
     pub resultado: String,
     /// pessoa, faisca (a Faísca delegou), missao ou repasse (um agente chamou outro).
     pub quem: String,
+    /// Nas aprovações: once, conversation ou always.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub escopo: Option<String>,
 }
 
 pub struct Audit {
@@ -91,7 +95,7 @@ mod tests {
     use super::*;
 
     fn entry(n: u64, quem: &str) -> Entry {
-        Entry { ts: n, tarefa: format!("t{n}"), agente: Some("a1".into()), ferramenta: "Edit".into(), resultado: "usou".into(), quem: quem.into() }
+        Entry { ts: n, tarefa: format!("t{n}"), agente: Some("a1".into()), ferramenta: "Edit".into(), resultado: "usou".into(), quem: quem.into(), escopo: None }
     }
 
     #[test]

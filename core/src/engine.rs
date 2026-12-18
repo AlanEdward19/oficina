@@ -4,6 +4,7 @@ use crate::{
     factory::{AgentSpec, Factory},
     body::Voice,
     hardware::Hardware,
+    janela::{self, Janela},
     meeting::Meetings,
     presence::Presences,
     clean::Cleaner,
@@ -67,6 +68,10 @@ pub struct Engine {
     pub voice: Voice,
     /// Registro de atividade: ferramentas que os agentes usam (`audit.rs`).
     pub audit: crate::audit::Audit,
+    /// Pontos de restauração das tarefas que escrevem (`undo.rs`).
+    pub points: Arc<crate::undo::Points>,
+    /// Aprovações por nome de ação (`approvals.rs`).
+    pub approvals: crate::approvals::Approvals,
     /// Última vez que o PR do branch atual foi consultado no GitHub.
     pr_checked: Mutex<(String, u64, Option<context::FailingPr>)>,
 }
@@ -150,6 +155,8 @@ pub(crate) const STREAM_ARGS: [&str; 6] = [
 impl Engine {
     pub fn new(store: Arc<Store>, cfg: Config, paths: Paths) -> Arc<Self> {
         let audit = crate::audit::Audit::new(&paths.home);
+        let points = Arc::new(crate::undo::Points::open(&paths.home));
+        let approvals = crate::approvals::Approvals::open(paths.home.join("aprovacoes.json"));
         let local = Semaphore::new(cfg.max_local_tasks.max(1));
         let mind = Arc::new(Mind::open(paths.home.join("mind.json"), store.tx.clone()));
         let convs = Conversations::open(paths.home.join("conversas.json"));
@@ -184,7 +191,9 @@ impl Engine {
             hardware,
             presence,
             voice: Voice::default(),
+            points,
             audit,
+            approvals,
             pr_checked: Mutex::new((String::new(), 0, None)),
         })
     }
@@ -195,6 +204,18 @@ impl Engine {
         target: Target,
         machine: Option<String>,
         conversation: Option<String>,
+    ) -> Result<Task, String> {
+        self.submit_with(text, target, machine, conversation, None)
+    }
+
+    /// Como `submit`, com a janela da frente que a pessoa mandou junto (ver `janela.rs`).
+    pub fn submit_with(
+        self: &Arc<Self>,
+        text: &str,
+        target: Target,
+        machine: Option<String>,
+        conversation: Option<String>,
+        window: Option<Janela>,
     ) -> Result<Task, String> {
         let (target, text) = route::resolve(target, text);
         if text.is_empty() {
@@ -219,10 +240,16 @@ impl Engine {
         let owner = conversation.as_deref().and_then(|c| self.convs.get(c));
         let (agent, team) = owner.map(|c| (c.agent, c.team)).unwrap_or_default();
         let target = if agent.is_some() || team.is_some() { Target::Agent } else { target };
-        let task = self.store.create(text.clone(), target, machine, conversation);
+        let mut task = self.store.create(text.clone(), target, machine, conversation);
         if let Some(a) = &agent {
             self.store.update(&task.id, |t| t.agent = Some(a.clone()));
         }
+        if window.is_some() {
+            task.window = window.clone();
+            self.store.update(&task.id, |t| t.window = window.clone());
+        }
+        // A pergunta fica guardada sozinha; o modelo recebe também o bloco da janela.
+        let text = janela::prompt(&text, window.as_ref());
         let (me, id) = (self.clone(), task.id.clone());
         if let Some(a) = agent {
             tokio::spawn(async move { me.run_agent(&id, &a, &text, Need::plain(&text), false).await });
@@ -238,11 +265,12 @@ impl Engine {
 
     async fn run(self: Arc<Self>, id: String) {
         let Some(t) = self.store.get(&id) else { return };
+        let text = janela::prompt(&t.text, t.window.as_ref());
         match t.target {
-            Target::Auto => self.run_brain(&id, &t.text, true).await,
-            Target::Chat => self.run_brain(&id, &t.text, false).await,
-            Target::Cloud => self.run_cloud(&id, &t.text).await,
-            Target::Machine => self.run_machine(&id, &t.text).await,
+            Target::Auto => self.run_brain(&id, &text, true).await,
+            Target::Chat => self.run_brain(&id, &text, false).await,
+            Target::Cloud => self.run_cloud(&id, &text).await,
+            Target::Machine => self.run_machine(&id, &text).await,
             Target::Request | Target::Agent | Target::NewAgent => {}
         }
     }
@@ -255,6 +283,11 @@ impl Engine {
 
     /// Só tarefas à espera de aprovação podem ser liberadas.
     pub fn approve(self: &Arc<Self>, id: &str) -> Option<Task> {
+        // Uma ação do agente esperando: "Aprovar" libera essa ação, uma vez.
+        if let Some(r) = self.approvals.pending_for(id) {
+            self.answer_approval(&r.id, true, "once", None).ok()?;
+            return self.store.get(id);
+        }
         let t = self.store.get(id)?;
         if t.status != Status::AwaitingApproval {
             return None;
@@ -365,6 +398,7 @@ impl Engine {
             return Some(t);
         }
         let task = self.store.update(id, |t| t.status = Status::Cancelled)?;
+        self.deny_pending(id);
         if let Some(a) = task.agent.as_deref() {
             self.mission_cancelled(a);
         }
@@ -399,6 +433,7 @@ impl Engine {
     pub(crate) fn finish(&self, id: &str, result: Result<Option<String>, String>) {
         let ok = result.is_ok();
         let done = self.store.update(id, |t| {
+            t.approval = None;
             if t.status == Status::Cancelled {
                 return;
             }
@@ -632,7 +667,10 @@ impl Engine {
         } else {
             format!(" Agentes da sua fábrica: {roster}. Para passar uma tarefa a um deles, responda SOMENTE com `@@delegar agente: <nome>: <tarefa>`.")
         };
-        let place = self.presence_prompt(&conv);
+        let mut place = self.presence_prompt(&conv);
+        if self.store.get(id).is_some_and(|t| t.window.is_some()) {
+            place += janela::RULE;
+        }
         let system = if delegate {
             format!("{base}{memory}{BRAIN_DELEGATE}{roster}{place}")
         } else {
@@ -732,11 +770,15 @@ impl Engine {
                 }
                 self.store.update(id, |t| t.machine = Some(self.name.clone()));
                 let mut cmd = claude_cmd(&self.claude);
-                cmd.current_dir(self.paths.workspace())
-                    .args(STREAM_ARGS)
-                    .args(["--permission-mode", "acceptEdits", "--allowedTools"])
-                    .args(&self.cfg.allowed_tools);
+                cmd.current_dir(self.paths.workspace()).args(STREAM_ARGS);
+                let _asks = self.approval_run(id, &mut cmd);
+                let tools = self.cfg.allowed_tools.iter().filter(|t| !crate::approvals::rule_is_sensitive(t));
+                cmd.args(["--permission-mode", "acceptEdits", "--allowedTools"]).args(tools);
+                if !self.checkpoint(id, &self.paths.workspace()).await {
+                    return self.finish(id, Err("Cancelada.".into()));
+                }
                 let result = self.stream(id, cmd, prompt, false).await;
+                self.checkpoint_end(id).await;
                 self.finish(id, result.map(|o| Some(o.text)));
             }
         }
@@ -835,7 +877,7 @@ impl Engine {
     }
 
     /// Quem pediu a tarefa, para o registro de atividade.
-    fn initiator(&self, t: &crate::store::Task) -> &'static str {
+    pub(crate) fn initiator(&self, t: &crate::store::Task) -> &'static str {
         let mission = t.agent.as_deref().and_then(|a| self.factory.agent(a)).is_some_and(|a| a.mission.as_ref().is_some_and(|m| m.status == "rodando"));
         if mission {
             "missao"
@@ -864,6 +906,7 @@ impl Engine {
             ferramenta,
             resultado: resultado.into(),
             quem: quem.clone(),
+            escopo: None,
         };
         for (tool_id, name) in used {
             self.audit.record(&entry(name.clone(), "usou"));

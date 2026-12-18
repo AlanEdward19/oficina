@@ -1,4 +1,5 @@
 mod agents;
+mod approvals;
 mod audit;
 mod clean;
 mod body;
@@ -8,6 +9,7 @@ mod crew;
 mod engine;
 mod factory;
 mod hardware;
+mod janela;
 mod meeting;
 mod mind;
 mod peer;
@@ -16,6 +18,7 @@ mod presence;
 mod route;
 mod router;
 mod store;
+mod undo;
 mod usage;
 
 use axum::{
@@ -72,6 +75,9 @@ struct Message {
     target: Target,
     machine: Option<String>,
     conversation: Option<String>,
+    /// A janela da frente, mandada junto pelo Iniciar do Windows: vai como dado, à parte.
+    #[serde(default)]
+    window: Option<janela::Janela>,
 }
 
 fn auto() -> Target {
@@ -120,7 +126,7 @@ async fn machines(State(app): State<App>) -> impl IntoResponse {
 }
 
 async fn create(State(app): State<App>, Json(m): Json<Message>) -> Response {
-    match app.engine.submit(&m.text, m.target, m.machine, m.conversation) {
+    match app.engine.submit_with(&m.text, m.target, m.machine, m.conversation, m.window.and_then(janela::Janela::tidy)) {
         Ok(task) => (StatusCode::CREATED, Json(task)).into_response(),
         Err(e) => (StatusCode::BAD_REQUEST, e).into_response(),
     }
@@ -150,6 +156,43 @@ async fn approve(State(app): State<App>, Path(id): Path<String>) -> Response {
 
 async fn cancel(State(app): State<App>, Path(id): Path<String>) -> Response {
     found(app.engine.cancel(&id))
+}
+
+/// Os pontos de restauração (`undo.rs`), mais novo primeiro, com o pedido e o agente.
+async fn undo_list(State(app): State<App>) -> impl IntoResponse {
+    let e = &app.engine;
+    let list: Vec<serde_json::Value> = e.points.summaries().into_iter().map(|s| {
+        let t = e.store.get(&s.tarefa);
+        let mut v = serde_json::to_value(&s).unwrap_or_default();
+        v["texto"] = t.as_ref().map(|t| t.text.lines().find(|l| !l.trim().is_empty()).unwrap_or("").chars().take(90).collect::<String>()).into();
+        v["agente"] = t.and_then(|t| t.agent).into();
+        v
+    }).collect();
+    Json(list)
+}
+
+/// A prévia de desfazer: arquivos que voltam, conflitos e commits.
+async fn undo_preview(State(app): State<App>, Path(id): Path<String>) -> Response {
+    let points = app.engine.points.clone();
+    match on_disk(move || points.preview(&id)).await {
+        Some(plan) => Json(plan).into_response(),
+        None => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
+}
+
+#[derive(Deserialize, Default)]
+struct UndoBody {
+    #[serde(default)]
+    sobrescrever: Vec<String>,
+}
+
+/// Desfaz. `sobrescrever`: arquivos em conflito que a pessoa escolheu voltar.
+async fn undo_apply(State(app): State<App>, Path(id): Path<String>, body: Option<Json<UndoBody>>) -> Response {
+    let body = body.map(|b| b.0).unwrap_or_default();
+    match app.engine.undo(&id, body.sobrescrever).await {
+        Ok(done) => Json(done).into_response(),
+        Err(e) => (StatusCode::CONFLICT, Json(serde_json::json!({ "erro": e }))).into_response(),
+    }
 }
 
 async fn usage(State(app): State<App>) -> impl IntoResponse {
@@ -492,6 +535,85 @@ async fn activity(State(app): State<App>, uri: axum::http::Uri) -> impl IntoResp
         }
     }
     Json(app.engine.audit.recent(quem.as_deref(), limite.min(1000)))
+}
+
+/// Aprovações: as perguntas abertas e o que foi aprovado para sempre.
+async fn approvals_list(State(app): State<App>) -> impl IntoResponse {
+    let a = &app.engine.approvals;
+    Json(serde_json::json!({ "pending": a.pending_list(), "saved": a.saved(approvals::now_ms()) }))
+}
+
+#[derive(Deserialize)]
+struct Decision {
+    /// allow ou deny.
+    decision: String,
+    #[serde(default = "once")]
+    scope: String,
+    /// Prazo do "sempre", em ms (a tela calcula "hoje" no fuso da pessoa).
+    #[serde(default)]
+    until: Option<u64>,
+}
+
+fn once() -> String {
+    "once".into()
+}
+
+/// `POST /v1/approvals/{id}` com `{ "decision": "allow"|"deny", "scope": "once"|"conversation"|"always" }`.
+async fn approval_answer(State(app): State<App>, Path(id): Path<String>, Json(d): Json<Decision>) -> Response {
+    let allow = match d.decision.as_str() {
+        "allow" => true,
+        "deny" => false,
+        _ => return (StatusCode::BAD_REQUEST, "decision: allow ou deny").into_response(),
+    };
+    match app.engine.answer_approval(&id, allow, &d.scope, d.until) {
+        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Err((code, why)) => (StatusCode::from_u16(code).unwrap_or(StatusCode::BAD_REQUEST), why).into_response(),
+    }
+}
+
+async fn approval_revoke(State(app): State<App>, Path(id): Path<String>) -> StatusCode {
+    if app.engine.approvals.revoke(&id) { StatusCode::NO_CONTENT } else { StatusCode::NOT_FOUND }
+}
+
+/// O MCP que o agente usa como `--permission-prompt-tool` (JSON-RPC por HTTP).
+/// A senha no caminho vale só enquanto aquela execução roda e diz de quem é
+/// o pedido: o agente não escolhe em nome de quem pergunta.
+async fn mcp(State(app): State<App>, Path(nonce): Path<String>, Json(msg): Json<serde_json::Value>) -> Response {
+    use serde_json::json;
+    if app.engine.approvals.run_task(&nonce).is_none() {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    // Notificação (sem id): nada a responder.
+    let Some(id) = msg.get("id").cloned() else { return StatusCode::ACCEPTED.into_response() };
+    let params = &msg["params"];
+    let result = match msg["method"].as_str().unwrap_or("") {
+        "initialize" => json!({
+            "protocolVersion": params["protocolVersion"].as_str().unwrap_or("2025-06-18"),
+            "capabilities": { "tools": {} },
+            "serverInfo": { "name": "oficina", "version": env!("CARGO_PKG_VERSION") },
+        }),
+        "ping" => json!({}),
+        "tools/list" => json!({ "tools": [{
+            "name": "aprovar",
+            "description": "Pergunta à pessoa se o agente pode fazer uma ação sensível.",
+            "inputSchema": { "type": "object", "properties": {
+                "tool_name": { "type": "string" }, "input": { "type": "object" }, "tool_use_id": { "type": "string" },
+            }, "required": ["tool_name", "input"] },
+        }] }),
+        "tools/call" if params["name"] == "aprovar" => {
+            let args = &params["arguments"];
+            let tool = args["tool_name"].as_str().unwrap_or("");
+            let input = args.get("input").or_else(|| args.get("tool_input")).cloned().unwrap_or_else(|| json!({}));
+            let verdict = app.engine.decide_tool(&nonce, tool, &input).await.unwrap_or_else(|| Err("A execução já terminou.".into()));
+            let text = match verdict {
+                Ok(()) => json!({ "behavior": "allow", "updatedInput": input }),
+                Err(message) => json!({ "behavior": "deny", "message": message }),
+            };
+            json!({ "content": [{ "type": "text", "text": text.to_string() }] })
+        }
+        _ => return Json(json!({ "jsonrpc": "2.0", "id": id, "error": { "code": -32601, "message": "método desconhecido" } })).into_response(),
+    };
+    Json(json!({ "jsonrpc": "2.0", "id": id, "result": result })).into_response()
 }
 
 /// Tudo o que o painel da fábrica mostra.
@@ -1010,6 +1132,8 @@ async fn main() {
         .route("/v1/tasks/{id}", get(task))
         .route("/v1/tasks/{id}/approve", post(approve))
         .route("/v1/tasks/{id}/cancel", post(cancel))
+        .route("/v1/tasks/{id}/undo", get(undo_preview).post(undo_apply))
+        .route("/v1/undo", get(undo_list))
         .route("/v1/events", get(events))
         .route("/v1/brain/reset", post(brain_reset))
         .route("/v1/quit", post(quit))
@@ -1023,6 +1147,9 @@ async fn main() {
         .route("/v1/clean/map", post(clean_map))
         .route("/v1/agents", post(agent_create).get(agents_view))
         .route("/v1/activity", get(activity))
+        .route("/v1/approvals", get(approvals_list))
+        .route("/v1/approvals/{id}", post(approval_answer))
+        .route("/v1/approvals/saved/{id}", delete(approval_revoke))
         .route("/v1/agents/{id}", delete(agent_delete))
         .route("/v1/agents/{id}/missions", post(mission_start))
         .route("/v1/agents/{id}/team", post(agent_team))
@@ -1069,6 +1196,7 @@ async fn main() {
     let router = Router::new()
         .route("/v1/health", get(health))
         .route("/ui/{file}", get(ui))
+        .route("/mcp/{nonce}", post(mcp))
         .merge(private)
         .with_state(app);
 

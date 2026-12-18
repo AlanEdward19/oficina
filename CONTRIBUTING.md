@@ -40,7 +40,9 @@ CI runs the first three on every pull request. The end-to-end script uses a fake
 | Notch and Claude usage | `app/Sources/Oficina/Notch.swift` and `core/src/usage.rs` |
 | Chat | `app/Sources/Oficina/Chat.swift` |
 | Agents, teams, missions and settings | `core/src/factory.rs` and `app/Sources/Oficina/Factory.swift` |
+| What agents ask before doing (pay, delete, send, share, publish, push) | `core/src/approvals.rs`; limits in `docs/APROVACOES.md` |
 | Automatic model choice | `core/src/router.rs` |
+| Undoing what an agent did (restore points) | `core/src/undo.rs`; screen in `core/ui/dock.html` (`loadUndo`) |
 | Shared screen pieces (pet preview, monogram, models) | `app/Sources/Oficina/Theme.swift` |
 | Disk cleaning | `core/src/clean.rs` and `app/Sources/Oficina/Clean.swift` |
 | Menu bar panel and tools | `app/Sources/Oficina/Tools.swift` |
@@ -49,6 +51,7 @@ CI runs the first three on every pull request. The end-to-end script uses a fake
 | Call detection | `app/Sources/Oficina/Call.swift` (`CallWatcher.known`) |
 | One Faísca across devices | `core/src/presence.rs`, `core/src/body.rs`, `app/Sources/Oficina/Devices.swift`; speaker in `devices/caixa/` |
 | Windows and Linux | `core/src/platform.rs`; desktop app in `desktop/`; its screens in `core/ui/`; package with `scripts/build-windows.sh` |
+| Asking about the front window (Windows Start menu) | `desktop/src/frente.rs` and `start::front`; `askBlock` in `core/ui/dock.html`; the data block in `core/src/janela.rs` |
 | Windows installer | `instalador/` (`Oficina-Instalador.exe`: install, shortcuts, uninstall, start with Windows); tests with `cd instalador && cargo test` |
 | Dock on Windows and Linux (themes, widgets, settings) | `core/ui/dock.html`; open windows, CPU, battery, Trash and Downloads in `desktop/src/system.rs`; environments and app icons in `desktop/src/dock.rs`; window previews in `desktop/src/peek.rs`; what's playing in `desktop/src/media.rs`; icon packs in `desktop/src/packs.rs` |
 | Calendar (opt-in) | `app/Sources/Oficina/Agenda.swift`; reminders in `core/src/mind/mod.rs` |
@@ -69,7 +72,7 @@ A new outfit or house piece needs two changes: its name goes in the core vocabul
 ### Code style
 
 - Match the style of the surrounding code.
-- Write interface text in Brazilian Portuguese, short and direct.
+- Write interface text in Brazilian Portuguese, short and direct, with the names in [docs/GLOSSARIO.md](docs/GLOSSARIO.md): one name per concept.
 - Screens follow the Bench language in `Theme.swift`: one surface, hierarchy through type and hairlines, one filled action per screen, and an accent taken from Faísca's color. No gradients, cards or rounded fonts.
 - Continuous animation goes to Core Animation, never to per-frame timers in the app.
 - In the web pages (`core/ui/`), nothing animates forever: no `infinite` CSS animation and no endless `requestAnimationFrame`. Each one redraws the window 60 times a second. Use short bursts triggered by an event, or a class toggled by the page's one-second tick, and stop when the page is hidden.
@@ -79,7 +82,7 @@ A new outfit or house piece needs two changes: its name goes in the core vocabul
 ### Project rules
 
 - Anything that spends the user's tokens asks for permission first.
-- Faísca doesn't read screen content or window titles, only app names and usage time. One exception, opt-in: the Dock's window preview (Windows thumbnails and, on the Mac, "Prévia das janelas" with the Screen Recording permission) shows windows of the app under the mouse, on demand; the images stay in memory, disappear with the preview and are never saved, sent or read by Faísca. Work context comes from git and Claude Code logs of your projects: branch, counts, file names and commit subjects, never file contents.
+- Faísca doesn't read screen content or window titles, only app names and usage time. Two exceptions, on demand. "Perguntar à Faísca sobre esta janela" in the Windows Start menu sends the front window's app name, title and selected text only when you send that question, shows what goes along before you send it, never reads password fields or administrator windows, and reads the clipboard only when you tap "Usar o que copiei" (`desktop/src/frente.rs`, `core/src/janela.rs`). And, opt-in: the Dock's window preview (Windows thumbnails and, on the Mac, "Prévia das janelas" with the Screen Recording permission) shows windows of the app under the mouse, on demand; the images stay in memory, disappear with the preview and are never saved, sent or read by Faísca. Work context comes from git and Claude Code logs of your projects: branch, counts, file names and commit subjects, never file contents.
 - She only listens to a call after you say yes to that call. Audio is never stored, transcription happens on the Mac, and only the summary you ask for goes to Claude.
 - Disk cleaning tests need their own `HOME`. Never run cleaning against a real home folder.
 

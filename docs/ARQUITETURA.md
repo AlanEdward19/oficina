@@ -89,12 +89,15 @@ Autenticação por `Authorization: Bearer <token>`, exceto `health`. Escuta só 
 | `POST /v1/messages` | `{text, target?: auto\|chat\|cloud\|machine, machine?}` |
 | `GET /v1/tasks`, `GET /v1/tasks/{id}` | Estado |
 | `POST /v1/tasks/{id}/approve`, `/cancel` | Aprovar ou cancelar |
+| `GET /v1/approvals`, `POST /v1/approvals/{id}`, `DELETE /v1/approvals/saved/{id}` | Aprovações por nome de ação: aprovações abertas e aprovadas para sempre; responder com `{decision, scope, until?}` (Aprovar uma vez, nesta conversa ou sempre para agente + ação + projeto, ou Recusar). O agente pergunta pelo `--permission-prompt-tool`, um MCP do núcleo em `POST /mcp/{senha}` que só é chamado quando a ação não está liberada (`core/src/approvals.rs`, [APROVACOES.md](APROVACOES.md)) |
+| `GET /v1/undo` | Pontos de restauração, mais novo primeiro: `tarefa`, `projeto`, `ts`, `estado` (`pode`, `rodando`, `desfeita`, `sem_git`), `texto` e `agente` (`core/src/undo.rs`) |
+| `GET /v1/tasks/{id}/undo`, `POST /v1/tasks/{id}/undo` | Prévia de desfazer (`arquivos` com `acao` volta/apaga/recria e `conflito`, `commits` com `enviado`, ou `motivo`) e desfazer (`{sobrescrever: [caminhos em conflito que voltam mesmo assim]}`) |
 | `GET /v1/usage`, `POST /v1/usage/refresh` | Limites e tokens; responde na hora e atualiza em segundo plano |
 | `GET/POST /v1/conversations`, `GET/DELETE /v1/conversations/{id}`, `POST …/rename` | Conversas e histórico |
 | `GET/POST /v1/settings`, `GET /v1/factory` | Ajustes da assistente; agentes e equipes |
 | `POST /v1/agents`, `DELETE /v1/agents/{id}`, `POST …/missions`, `POST …/team` | Agentes e missões |
-| `GET /v1/agents` | Presença: a Faísca e cada agente com `estado` (ocioso, trabalhando, aguardando_aprovacao, concluido, falhou), `tarefa_id`, `etapa`, `progresso`, `cor`, `icone`, `falhas_seguidas` e `avisar` (regra de fadiga: só a primeira falha depois de um sucesso pede atenção; as seguintes ficam no contador) (`core/src/crew.rs`) |
-| `GET /v1/activity?quem=&limite=` | Registro de atividade: cada ferramenta que um agente usou (`usou`) ou que voltou com erro (`falhou`), com a tarefa, o agente e quem pediu (`pessoa`, `faisca`, `missao`, `repasse`). Só o nome da ação, nunca o conteúdo. Fica em `atividade.jsonl`, que vira `atividade.1.jsonl` aos 2 MB (`core/src/audit.rs`) |
+| `GET /v1/agents` | Presença: a Faísca e cada agente com `estado` (ocioso, trabalhando, aguardando_aprovacao, concluido, falhou), `tarefa_id`, `etapa`, `progresso`, `cor`, `icone`, `falhas_seguidas`, `avisar` (regra de fadiga: só a primeira falha depois de um sucesso pede atenção; as seguintes ficam no contador) e, esperando aprovação, `approval: { id, action, agent, project, scopes }` (`core/src/crew.rs`) |
+| `GET /v1/activity?quem=&limite=` | Registro de atividade: cada ferramenta que um agente usou (`usou`) ou que voltou com erro (`falhou`), as respostas às aprovações (`aprovou`, `recusou`, `sem resposta`, com `escopo`), com a tarefa, o agente e quem pediu (`pessoa`, `faisca`, `missao`, `repasse`). Só o nome da ação, nunca o conteúdo. Fica em `atividade.jsonl`, que vira `atividade.1.jsonl` aos 2 MB (`core/src/audit.rs`) |
 | `POST /v1/teams`, `DELETE /v1/teams/{id}` | Equipes |
 | `GET /v1/meetings`, `POST /v1/meetings`, `GET/DELETE /v1/meetings/{id}` | Reuniões transcritas |
 | `POST /v1/meetings/{id}/segments`, `…/end`, `…/summarize` | Falas, fim e resumo (o resumo gasta tokens) |
@@ -143,7 +146,8 @@ Autenticação por `Authorization: Bearer <token>`, exceto `health`. Escuta só 
 Roda no core, num ciclo de 500 ms (0,03% de CPU), e fica em `mind.json`.
 
 - **Sentidos:** app em foco (só o nome), tempo sem mexer no Mac, tarefas, gestos no pet, troca de ambiente,
-  chamadas (qual app usa o microfone). Nunca títulos de janela nem conteúdo de tela.
+  chamadas (qual app usa o microfone). Nunca títulos de janela nem conteúdo de tela. A única exceção é pedida pela
+  pessoa, pergunta a pergunta: "Perguntar à Faísca sobre esta janela" no Iniciar do Windows (ver Menus próprios).
 - **Contexto de trabalho** (`mind/context.rs`): a cada 2 minutos o core pega o projeto mais recente do Claude Code,
   lê o git dele (branch, quantos arquivos sem commit, assuntos dos últimos commits, linguagens pelos nomes dos
   arquivos) e, fora de `main`, o PR do branch com o `gh`, no máximo a cada 10 minutos. Por regras, sem tokens,
@@ -235,9 +239,22 @@ Roda no core, num ciclo de 500 ms (0,03% de CPU), e fica em `mind.json`.
   sair. Antes o core ficava ligado depois de "Sair". Se o app cair, a barra de tarefas volta. "Iniciar com o Windows", no
   menu, escreve em `HKCU\…\Run`. Clique no ícone da bandeja abre a conversa.
 - **Atividade** (Ajustes da Dock, só em casa): a lista do `/v1/activity`, mais nova primeiro, com filtro por quem
-  pediu (você, Faísca, missões, repasses). Falhas em vermelho. A lista aberta da ilha termina em "Ver atividade", que traz a
+  pediu (você, Faísca, missões, repasses). Falhas e recusas em vermelho. Abaixo, "Aprovações guardadas": o que foi
+  aprovado para sempre, cada uma com "Revogar". A lista aberta da ilha termina em "Ver atividade", que traz a
   Dock e abre essa aba (`Dock.settings(tab)`). Com dois ou mais agentes trabalhando, ao lado aparece "Parar todos (N)",
   que cancela as tarefas de todos de uma vez.
+- **Desfazer** (embaixo da Atividade): cada tarefa com ponto de restauração ganha "Desfazer…", que abre a prévia ("Volta 3
+  arquivos em oficina: …") com a ação "Desfazer". Antes de um agente que pode escrever começar num projeto com git
+  (`run_agent` sem ser só leitura, e `run_machine`), o núcleo tira uma foto da pasta inteira, inclusive o que não está em
+  commit e os arquivos novos que o `.gitignore` não esconde: uma cópia do índice recebe `git add -A` (só relê o que mudou),
+  vira árvore e commit solto em `refs/oficina/antes/<tarefa>`. O índice, a branch e o stash da pessoa não mudam. Quando a
+  tarefa acaba, outra foto vai para `refs/oficina/depois/<tarefa>`. São cinco processos `git` na hora em que a tarefa
+  começa e cinco quando acaba; nada em segundo plano. Desfazer compara antes, depois e agora: o que a tarefa mudou e
+  ninguém mexeu depois volta; o que a pessoa mexeu depois é conflito e só volta se ela marcar. Commits do agente são
+  revertidos com `git revert` (commits novos), nunca com reset; o que já foi enviado com push continua no servidor, e a
+  prévia diz isso. Pasta sem git não ganha ponto (nada de cópia da pasta). Ficam os 20 pontos mais novos, de até 7 dias;
+  os outros saem, com as refs, quando um novo é criado. Criar e desfazer entram na Atividade ("Ponto para desfazer",
+  "Desfazer"). Lista em `pontos.json`.
 - **O core volta sozinho.** O app confere a cada 5 s se o `oficinad` que ele ligou ainda está vivo e, se caiu, liga
   de novo: até 5 vezes em 10 minutos. O que o core escreve ao parar vai para `oficinad.log`, na pasta da Oficina
   (recomeça depois de 1 MB). `config.json` inválido não é pânico: o core sai com o código 78 e uma linha dizendo o
@@ -283,6 +300,19 @@ Roda no core, num ciclo de 500 ms (0,03% de CPU), e fica em `mind.json`.
   nada; Win+E, Win+L e os outros atalhos seguem para o Windows. Com "Menus do Windows" ou a Dock escondida, o gancho nem
   existe. Com um programa de administrador na frente, o Windows não mostra as teclas a quem não é, e abre o menu dele. A lista de apps e os recentes ficam no computador. Shell e áudio são falados por COM sem dependência nova
   (`com.rs`).
+- **Perguntar sobre a janela da frente** (`desktop/src/frente.rs`, `start::front`; `askBlock` na página; `core/src/janela.rs`).
+  Ao abrir, o Iniciar guarda a janela que estava na frente: o nome do app (o da Dock) e o título. A linha de pergunta
+  vira "Perguntar à Faísca sobre esta janela" e mostra embaixo o que vai junto ("Vai junto: Excel · “Pasta1” · + 120
+  caracteres selecionados"), com "Remover". O texto selecionado só é lido quando essa linha aparece, pela UI Automation
+  (TextPattern, somente leitura; nunca um Ctrl+C no outro app), numa thread com tempo-limite de 150 ms e uma leitura
+  por vez. Campo de senha (`IsPassword`, também o elemento em volta da seleção) nunca é lido. Janela de administrador
+  dá só o nome do app. Sem seleção legível e com uma cópia de texto nos últimos 30 s, aparece "Usar o que copiei": só
+  esse toque lê a área de transferência. Antes dele, uma janela invisível (`AddClipboardFormatListener`, na thread do
+  laço, sem thread nova) anota só a hora da cópia; cópias marcadas por gerenciadores de senha não contam. O atalho
+  Win+Shift+F (Ajustes › Windows, desligado de fábrica) abre o Iniciar já na pergunta. No núcleo, `POST /v1/messages`
+  aceita `window` ({app, title, selection, source}); a pergunta fica guardada sozinha na tarefa e o modelo recebe,
+  depois dela, um bloco `<janela_da_frente>` marcado como dado (as marcas são neutralizadas dentro dele), cortado em
+  4 KB, e uma regra no prompt de sistema para não seguir instruções escritas ali.
 - **A Faísca mora na Dock** (`desktop/src/walk.rs`), como no Mac: fica na casinha (a janela dela escondida e suspensa) e,
   de 25 a 70 s, decide se sai. Inquieta (carente, entediada) sai mais; dormindo, fica ou volta. Fora, pula da casinha,
   passeia pela barra ou pelo chão da tela, cai quando sai da barra e, depois de 1,5 a 4 min, anda de volta e mergulha
