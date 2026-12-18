@@ -10,6 +10,7 @@
 | Core separado da UI por HTTP/SSE | É o desacoplamento que o Docker daria. Echo, painel e celular serão só mais clientes. |
 | `claude` CLI como motor | Usa o login da assinatura. O core remove `ANTHROPIC_*` do ambiente para nunca cobrar por API. |
 | Código escrito do zero | PrimoDock e PrimoEngine são fechados e o Pestinha é GPL-3. Usamos ideias, não código, arte ou nomes. |
+| Catálogos de idioma embutidos e compactados | Sem arquivo para instalar ou perder, sem custo em pt-BR e só os idiomas da pessoa abertos. Ver *Idiomas*. |
 
 ## Medições (M1 Pro, 16 GB)
 
@@ -490,6 +491,25 @@ Roda no core, num ciclo de 500 ms (0,03% de CPU), e fica em `mind.json`.
 - O diagrama de blocos (`eletrica/diagrama.mmd`) é lido pelo core (`hardware/diagram.rs`): blocos, setas e rótulos,
   em camadas pelo maior caminho. O app desenha no Canvas, sem navegador; `GET /v1/hardware/{id}/diagram`.
 - A tela mostra o pacote em abas e o modelo 3D em SceneKit (STL via ModelIO), com vista explodida.
+
+## Idiomas
+
+- A chave de cada texto é o próprio texto em pt-BR (`t()` nas páginas, `tr()` no desktop e no núcleo). Os catálogos
+  ficam em `core/lang/<etiqueta>.json`; a lista de idiomas e as regras de cadeia, em `core/lang/cadeia.rs`.
+- A cadeia vem da lista de idiomas do sistema (Windows: `GetUserPreferredUILanguages`, que já traz o pacote parcial
+  seguido do idioma-base; Linux: `LANGUAGE`/`LC_*`/`LANG`), com o idioma dos Ajustes na frente. Para cada texto vale o
+  primeiro idioma da cadeia que tem tradução; no fim, inglês. pt-BR é a fonte: chegou nele, a cadeia para.
+- Os 38 idiomas completos do Windows têm todos os textos (a CI confere com `scripts/textos.py`); os ~70 pacotes
+  parciais têm a superfície (barra, menus, Iniciar, bandeja, ilha) e caem no idioma-base no resto.
+- O build (`core/build.rs`, `desktop/build.rs`) guarda só as chaves que cada binário usa e embute cada idioma como um
+  bloco deflate. Em pt-BR nada é aberto. Fora dele, o núcleo descompacta só os idiomas da cadeia, a cada página
+  servida, e injeta `window.OFICINA_LANG` com as chaves daquela página no começo do HTML: sem requisição a mais e
+  sem piscar em português. O desktop monta o mapa uma vez ao abrir e de novo só quando o idioma muda.
+- Por que embutido e não arquivos ao lado do exe: não muda o instalador nem a atualização, não há arquivo para faltar
+  ou ficar de outra versão, e o custo é só no disco (ver medições no PR). O núcleo não guarda cache: o catálogo é
+  refeito a cada página, que só é servida quando uma janela abre ou recarrega.
+- Datas, números e plurais saem do `Intl` com o idioma da página (`LOC`). Árabe, hebraico e afins ganham `dir="rtl"`.
+- A Faísca responde no idioma da pessoa: os prompts continuam em pt-BR e terminam com `lang::reply_rule()`.
 
 ## Dock
 

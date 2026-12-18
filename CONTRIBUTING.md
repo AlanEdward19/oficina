@@ -25,7 +25,7 @@ The core is Rust and the app is Swift, with no packages. You need macOS 14 or la
 
 Every push to `main` builds the app for macOS, Windows and Linux and publishes a release tagged `b<number>` (`.github/workflows/release.yml`; changes to only `.md` files or `docs/` don't make a build). The build number reaches the code as `OFICINA_BUILD`: the Windows/Linux app reads it at compile time and the Mac app from `OficinaBuild` in `Info.plist`. Only builds with a number look for a newer one: half a minute after opening and every 6 hours, one request to `api.github.com/repos/AlanEdward19/oficina/releases/latest`, with no user data. Desktop: `Oficina.update` in `core/ui/app.js` plus `update_link` in `desktop/src/main.rs`; Mac: `app/Sources/Oficina/Update.swift`. **Atualizar** opens the download of the new build; it never replaces the app by itself.
 
-CI runs the first three on every pull request. The end-to-end script uses a fake `claude`, so it spends no tokens. Each `cargo test` in CI also has a floor (`scripts/piso-de-testes.sh`, numbers in `.github/workflows/ci.yml`): if fewer tests pass than the floor, the job fails, so a deleted or filtered test can't make the suite pass by running nothing. Raise the floor when you add tests. Architecture and decisions are in [docs/ARQUITETURA.md](docs/ARQUITETURA.md).
+CI runs the first three on every pull request, plus `python3 scripts/textos.py` (every text translated in the complete catalogs). The end-to-end script uses a fake `claude`, so it spends no tokens. Each `cargo test` in CI also has a floor (`scripts/piso-de-testes.sh`, numbers in `.github/workflows/ci.yml`): if fewer tests pass than the floor, the job fails, so a deleted or filtered test can't make the suite pass by running nothing. Raise the floor when you add tests. Architecture and decisions are in [docs/ARQUITETURA.md](docs/ARQUITETURA.md).
 
 ## Code map
 
@@ -47,6 +47,7 @@ CI runs the first three on every pull request. The end-to-end script uses a fake
 | Disk cleaning | `core/src/clean.rs` and `app/Sources/Oficina/Clean.swift` |
 | Menu bar panel and tools | `app/Sources/Oficina/Tools.swift` |
 | Text in the Mac's language | `app/Sources/Oficina/L10n.swift` |
+| Text in the person's language (Windows, Linux, core) | `core/ui/t.js`, `desktop/src/lang.rs`, `core/src/lang.rs`; catalogs and fallback rules in `core/lang/`; check with `scripts/textos.py` |
 | Work context (project, git, PR) and the day's diary | `core/src/mind/context.rs`; collected in `core/src/engine.rs` (`refresh_context`) |
 | Call detection | `app/Sources/Oficina/Call.swift` (`CallWatcher.known`) |
 | One Faísca across devices | `core/src/presence.rs`, `core/src/body.rs`, `app/Sources/Oficina/Devices.swift`; speaker in `devices/caixa/` |
@@ -62,6 +63,25 @@ CI runs the first three on every pull request. The end-to-end script uses a fake
 
 A new outfit or house piece needs two changes: its name goes in the core vocabulary, so Claude can choose it, and its drawing goes in `Pet.swift`. Pieces outside the vocabulary are ignored, so the app never draws something it doesn't know.
 
+## Text and languages
+
+The Windows and Linux app follows the person's language list (on Windows, the MUI list, which already brings a partial language pack followed by its base language). For each text, the first language in the list with a translation wins; at the end of the list, English. Brazilian Portuguese is the source: the key of every text is the text itself in pt-BR.
+
+- **Pages** (`core/ui/`): `t("Abrir {0}", name)`, plurals with `tn(n, "1 afazer", "{0} afazeres")`, dates and numbers with `LOC` (`toLocaleString(LOC)`, `Intl.*`). Static markup: `<button data-t>Enviar</button>`, or `data-t="placeholder title"` for attributes.
+- **Desktop app** (`desktop/src/`): `tr("Sair da Oficina")` and `trf("Conectado à Faísca de {0}", &[&host])`.
+- **Core** (`core/src/`): `lang::tr` / `lang::trf` for what Faísca says by herself; `lang::reply_rule()` in prompts, so she answers in the person's language.
+- The first argument is always a string literal in double quotes: the build and the check find keys by reading the code. Never `t(variable)`.
+- A value that comes from the core (a tool name, a result, an action waiting for approval) goes through `tv(value)` in the page, and each possible value is listed once in that page with `texto("criou")`, which only puts the key in the page's catalog. In the core, the same marker is `lang::texto("…")`, translated later with `lang::traduz`.
+- Brand names are not translated: Oficina, Faísca, Claude.
+
+To add or change a text:
+
+1. Write it in pt-BR inside `t()` / `tr()`, with the terms in [docs/GLOSSARIO.md](docs/GLOSSARIO.md).
+2. Run `python3 scripts/textos.py --faltando en` and add the missing entries to `core/lang/en.json` (and to the other complete catalogs, same command with their tag). Keep `{0}`, `{1}`… exactly; for plural keys, languages with more than two forms write `form|form|…` in the order zero, one, two, few, many, other (only the categories `Intl.PluralRules` has for that language).
+3. Run `python3 scripts/textos.py`: CI fails if a complete catalog misses a text or a translation has different placeholders.
+
+Catalogs live in `core/lang/<tag>.json` (`{"texto em pt-BR": "tradução"}`); the list of languages and the fallback rules are in `core/lang/cadeia.rs`. The build (`core/build.rs`, `desktop/build.rs`) keeps only the keys each binary uses and embeds each language compressed; pt-BR costs nothing, and only the person's languages are ever opened.
+
 ## Branches and pull requests
 
 1. Fork the repo and create a branch from `main`: `feat/…`, `fix/…`, `docs/…`, `chore/…`.
@@ -74,7 +94,7 @@ A new outfit or house piece needs two changes: its name goes in the core vocabul
 ### Code style
 
 - Match the style of the surrounding code.
-- Write interface text in Brazilian Portuguese, short and direct, with the names in [docs/GLOSSARIO.md](docs/GLOSSARIO.md): one name per concept.
+- Write interface text in Brazilian Portuguese, short and direct, with the names in [docs/GLOSSARIO.md](docs/GLOSSARIO.md): one name per concept. Every text goes through `t()` / `tr()` (see *Text and languages*).
 - Screens follow the Bench language in `Theme.swift`: one surface, hierarchy through type and hairlines, one filled action per screen, and an accent taken from Faísca's color. No gradients, cards or rounded fonts.
 - Continuous animation goes to Core Animation, never to per-frame timers in the app.
 - In the web pages (`core/ui/`), nothing animates forever: no `infinite` CSS animation and no endless `requestAnimationFrame`. Each one redraws the window 60 times a second. Use short bursts triggered by an event, or a class toggled by the page's one-second tick, and stop when the page is hidden.

@@ -20,8 +20,8 @@ mod kbdlock;
 mod stacks;
 mod startup;
 mod jump;
-#[allow(dead_code)]
 mod lang;
+use lang::{tr, trf};
 mod icons;
 mod media;
 mod packs;
@@ -102,10 +102,15 @@ impl Mode {
         format!("window.OFICINA = {};", serde_json::json!({"mode": mode, "token": token, "home": home}))
     }
 
+    /// O endereço de uma tela, com a lista de idiomas deste computador.
+    fn page(&self, file: &str) -> String {
+        format!("{}/ui/{file}?l={}", self.base(), lang::query())
+    }
+
     fn label(&self) -> String {
         match self {
-            Mode::Home { .. } => "Faísca neste computador".into(),
-            Mode::Body { home, .. } => format!("Conectado à Faísca do {home}"),
+            Mode::Home { .. } => tr("Faísca neste computador").into(),
+            Mode::Body { home, .. } => trf("Conectado à Faísca de {0}", &[home]),
         }
     }
 }
@@ -299,7 +304,7 @@ fn core_alert(text: &str, proxy: &tao::event_loop::EventLoopProxy<UserEvent>) {
     {
         let _ = proxy;
         let wide = |s: &str| s.encode_utf16().chain(std::iter::once(0)).collect::<Vec<u16>>();
-        let (body, title) = (wide(text), wide("Oficina"));
+        let (body, title) = (wide(text), wide(tr("Oficina")));
         std::thread::spawn(move || unsafe {
             use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONWARNING, MB_OK, MB_SETFOREGROUND};
             MessageBoxW(std::ptr::null_mut(), body.as_ptr(), title.as_ptr(), MB_OK | MB_ICONWARNING | MB_SETFOREGROUND);
@@ -363,7 +368,7 @@ fn away_mark() -> PathBuf {
 /// fica escondida até a página pedir um tamanho (ver `core/ui/ilha.html`).
 fn make_ilha(target: &tao::event_loop::EventLoopWindowTarget<UserEvent>, mode: &Mode, proxy: &tao::event_loop::EventLoopProxy<UserEvent>) -> Option<(Window, WebView)> {
     let mut b = WindowBuilder::new()
-        .with_title("Agentes")
+        .with_title(tr("Agentes"))
         .with_decorations(false)
         .with_transparent(true)
         .with_always_on_top(true)
@@ -392,7 +397,7 @@ fn make_ilha(target: &tao::event_loop::EventLoopWindowTarget<UserEvent>, mode: &
     let view = WebViewBuilder::new_with_web_context(&mut web_context())
         .with_transparent(true)
         .with_initialization_script(mode.script())
-        .with_url(format!("{}/ui/ilha.html", mode.base()))
+        .with_url(mode.page("ilha.html"))
         .with_ipc_handler(move |req| {
             let _ = p.send_event(UserEvent::Ilha(req.body().clone()));
         })
@@ -1330,7 +1335,7 @@ fn make_dock(target: &tao::event_loop::EventLoopWindowTarget<UserEvent>, i: usiz
     let area = monitor_area(&monitor);
     #[cfg_attr(not(windows), allow(unused_mut))]
     let mut dock_builder = WindowBuilder::new()
-        .with_title("Dock da Faísca")
+        .with_title(tr("Dock da Faísca"))
         .with_decorations(false)
         .with_transparent(true)
         .with_always_on_top(true)
@@ -1354,7 +1359,7 @@ fn make_dock(target: &tao::event_loop::EventLoopWindowTarget<UserEvent>, i: usiz
     let view: WebView = WebViewBuilder::new_with_web_context(&mut web_context())
         .with_transparent(true)
         .with_initialization_script(mode.script())
-        .with_url(format!("{}/ui/dock.html", mode.base()))
+        .with_url(mode.page("dock.html"))
         .with_ipc_handler(move |req| {
             let _ = p.send_event(UserEvent::Dock(i, req.body().clone()));
         })
@@ -1750,6 +1755,9 @@ fn main() {
         eprintln!("Não achei a Faísca na rede nem consegui ligar o oficinad.");
         return;
     };
+    // O idioma escolhido nos Ajustes da Faísca (vazio: o do sistema), antes de
+    // criar qualquer janela ou menu.
+    lang::set(&settings_language(&mode));
     let event_loop = EventLoopBuilder::<UserEvent>::with_user_event().build();
     let proxy = event_loop.create_proxy();
     if search_on {
@@ -1775,7 +1783,7 @@ fn main() {
     }
 
     let mut pet_builder = WindowBuilder::new()
-        .with_title("Faísca")
+        .with_title(tr("Faísca"))
         .with_decorations(false)
         .with_transparent(true)
         .with_always_on_top(true)
@@ -1830,7 +1838,7 @@ fn main() {
     let pet_view: WebView = WebViewBuilder::new_with_web_context(&mut web_context())
         .with_transparent(true)
         .with_initialization_script(&mode.script())
-        .with_url(format!("{}/ui/pet.html", mode.base()))
+        .with_url(mode.page("pet.html"))
         .with_ipc_handler(move |req| {
             let _ = p.send_event(UserEvent::Pet(req.body().clone()));
         })
@@ -2001,8 +2009,8 @@ fn main() {
     let mut follow = system::Follow::default();
 
     let status = MenuItem::new(mode.label(), false, None);
-    let show_dock = CheckMenuItem::new("Mostrar Dock", true, dock_data.visible, None);
-    let autohide = CheckMenuItem::new("Ocultar a Dock automaticamente", true, dock_data.autohide, None);
+    let show_dock = CheckMenuItem::new(tr("Mostrar a Dock"), true, dock_data.visible, None);
+    let autohide = CheckMenuItem::new(tr("Ocultar a Dock automaticamente"), true, dock_data.autohide, None);
 
     // Atalhos globais, como no Mac: Ctrl+Alt+1–9 troca o ambiente da Dock e
     // Ctrl+Alt+Espaço abre e fecha a conversa.
@@ -2028,17 +2036,17 @@ fn main() {
             let _ = p.send_event(UserEvent::Hotkey(e.id));
         }
     }));
-    let talk = MenuItem::new("Conversar	Ctrl+Alt+Espaço", true, None);
-    let suggest = MenuItem::new("Me sugere algo", matches!(mode, Mode::Home { .. }), None);
-    let call = MenuItem::new("Chamar a Faísca para cá", matches!(mode, Mode::Body { .. }), None);
-    let pet_on = CheckMenuItem::new("Mascote ligada", true, !dock_data.pet_off, None);
-    let pet_bed = MenuItem::new("Colocar para dormir", true, None);
-    let pet_room = MenuItem::new("Quarto da Faísca (roupas e caminhas)…", true, None);
-    let show_pet = CheckMenuItem::new("Deixar a Faísca passear pela tela", !dock_data.pet_off, dock_data.pet_visible, None);
-    let start_up = CheckMenuItem::new(if cfg!(windows) { "Iniciar com o Windows" } else { "Iniciar com o sistema" }, true, autostart::enabled(), None);
-    let search = MenuItem::new("Procurar a Faísca na rede de novo", true, None);
-    let quit = MenuItem::new("Sair da Oficina", true, None);
-    let update_item = MenuItem::new(if BUILD.is_some() { "Procurar atualização" } else { "Versão de desenvolvimento" }, BUILD.is_some(), None);
+    let talk = MenuItem::new(tr("Conversar\tCtrl+Alt+Espaço"), true, None);
+    let suggest = MenuItem::new(tr("Pedir uma sugestão"), matches!(mode, Mode::Home { .. }), None);
+    let call = MenuItem::new(tr("Chamar a Faísca para cá"), matches!(mode, Mode::Body { .. }), None);
+    let pet_on = CheckMenuItem::new(tr("Mascote ligada"), true, !dock_data.pet_off, None);
+    let pet_bed = MenuItem::new(tr("Colocar para dormir"), true, None);
+    let pet_room = MenuItem::new(tr("Quarto da Faísca (roupas e caminhas)…"), true, None);
+    let show_pet = CheckMenuItem::new(tr("Deixar a Faísca passear pela tela"), !dock_data.pet_off, dock_data.pet_visible, None);
+    let start_up = CheckMenuItem::new(if cfg!(windows) { tr("Abrir com o Windows") } else { tr("Abrir com o sistema") }, true, autostart::enabled(), None);
+    let search = MenuItem::new(tr("Procurar a Faísca na rede de novo"), true, None);
+    let quit = MenuItem::new(tr("Sair da Oficina"), true, None);
+    let update_item = MenuItem::new(if BUILD.is_some() { tr("Procurar atualização") } else { tr("Versão de desenvolvimento") }, BUILD.is_some(), None);
     let mut update_url: Option<String> = None;
     let menu = Menu::new();
     let sep = [PredefinedMenuItem::separator(), PredefinedMenuItem::separator(), PredefinedMenuItem::separator(), PredefinedMenuItem::separator()];
@@ -2083,11 +2091,11 @@ fn main() {
     let mut menu = Some(menu);
 
     let chat_script = mode.script();
-    let chat_url = format!("{}/ui/chat.html", mode.base());
+    let chat_url = mode.page("chat.html");
     // Cria a conversa se ainda não existe; `show` a traz para a frente.
     let open_chat = move |chat: &mut Option<(Window, WebView)>, target: &tao::event_loop::EventLoopWindowTarget<UserEvent>, show: bool| {
         if chat.is_none() {
-            let Ok(win) = WindowBuilder::new().with_title("Faísca").with_visible(false).with_inner_size(LogicalSize::new(440.0, 640.0)).build(target) else { return };
+            let Ok(win) = WindowBuilder::new().with_title(tr("Faísca")).with_visible(false).with_inner_size(LogicalSize::new(440.0, 640.0)).build(target) else { return };
             let Ok(view) = WebViewBuilder::new_with_web_context(&mut web_context()).with_initialization_script(&chat_script).with_url(&chat_url).attach(&win) else { return };
             *chat = Some((win, view));
         }
@@ -2255,7 +2263,7 @@ fn main() {
                             if let Ok(mut c) = CORE.lock() {
                                 *c = None;
                             }
-                            core_alert("O config.json da Oficina tem um erro, então a Faísca não conseguiu ligar.\n\nO que está errado fica no oficinad.log, na mesma pasta. Corrija e abra a Oficina de novo.", &proxy);
+                            core_alert(tr("O config.json da Oficina tem um erro, então a Faísca não conseguiu ligar.\n\nO que está errado fica no oficinad.log, na mesma pasta. Corrija e abra a Oficina de novo."), &proxy);
                         } else if core_retry(code, core_restarts.len()) {
                             core_restarts.push(Instant::now());
                             reviving.store(true, std::sync::atomic::Ordering::Relaxed);
@@ -2269,7 +2277,7 @@ fn main() {
                             if let Ok(mut c) = CORE.lock() {
                                 *c = None;
                             }
-                            core_alert("O núcleo da Faísca parou várias vezes seguidas.\n\nO motivo fica no oficinad.log, na pasta da Oficina.", &proxy);
+                            core_alert(tr("O núcleo da Oficina parou várias vezes seguidas.\n\nO motivo fica no oficinad.log, na pasta da Oficina."), &proxy);
                         }
                     }
                 }
@@ -2406,7 +2414,7 @@ fn main() {
                     TrayIconBuilder::new()
                         .with_menu(Box::new(m))
                         .with_menu_on_left_click(false)
-                        .with_tooltip("Faísca (botão direito: menu e Sair)")
+                        .with_tooltip(tr("Faísca (botão direito: menu)"))
                         .with_icon(tray_icon_image())
                         .build()
                         .ok()
@@ -2618,7 +2626,7 @@ fn main() {
                 m if m.starts_with("update:") => {
                     if let Some((n, url)) = update_link(&m[7..]) {
                         eprintln!("Oficina: build nova {n} em {url}");
-                        update_item.set_text(format!("Atualizar para a build {n}"));
+                        update_item.set_text(trf("Atualizar para a versão {0}", &[&n]));
                         update_url = Some(url);
                     }
                 }
@@ -3207,6 +3215,40 @@ fn main() {
                         }
                     }
                     // Mudaram o jeito dela no quarto: o pet e as outras Docks acompanham.
+                    // Idioma novo nos Ajustes: menus com os textos novos e as telas recarregadas.
+                    "lang" => {
+                        if lang::set(arg) {
+                            status.set_text(mode.label());
+                            show_dock.set_text(tr("Mostrar a Dock"));
+                            autohide.set_text(tr("Ocultar a Dock automaticamente"));
+                            talk.set_text(tr("Conversar\tCtrl+Alt+Espaço"));
+                            suggest.set_text(tr("Pedir uma sugestão"));
+                            call.set_text(tr("Chamar a Faísca para cá"));
+                            pet_on.set_text(tr("Mascote ligada"));
+                            pet_bed.set_text(tr("Colocar para dormir"));
+                            pet_room.set_text(tr("Quarto da Faísca (roupas e caminhas)…"));
+                            show_pet.set_text(tr("Deixar a Faísca passear pela tela"));
+                            start_up.set_text(if cfg!(windows) { tr("Abrir com o Windows") } else { tr("Abrir com o sistema") });
+                            search.set_text(tr("Procurar a Faísca na rede de novo"));
+                            quit.set_text(tr("Sair da Oficina"));
+                            if update_url.is_none() {
+                                update_item.set_text(if BUILD.is_some() { tr("Procurar atualização") } else { tr("Versão de desenvolvimento") });
+                            }
+                            if let Some(t) = &tray {
+                                let _ = t.set_tooltip(Some(tr("Faísca (botão direito: menu)")));
+                            }
+                            let _ = pet_view.load_url(&mode.page("pet.html"));
+                            for d in &docks {
+                                let _ = d.view.load_url(&mode.page("dock.html"));
+                            }
+                            if let Some((_, v)) = &ilha {
+                                let _ = v.load_url(&mode.page("ilha.html"));
+                            }
+                            if let Some((_, v)) = &chat {
+                                let _ = v.load_url(&mode.page("chat.html"));
+                            }
+                        }
+                    }
                     "relook" => {
                         let _ = pet_view.evaluate_script("Oficina.relook()");
                         for d in &docks {
@@ -3787,6 +3829,14 @@ fn http_post(host: &str, port: u16, path: &str, token: &str, body: &str) -> Opti
     let mut out = String::new();
     s.read_to_string(&mut out).ok()?;
     out.split_whitespace().nth(1)?.parse().ok()
+}
+
+/// O idioma escolhido nos Ajustes (só quando a mente mora aqui; num corpo, o do sistema).
+fn settings_language(mode: &Mode) -> String {
+    let Mode::Home { token } = mode else { return String::new() };
+    let Some(out) = http_get_auth(MAIN_PORT, "/v1/settings", token) else { return String::new() };
+    let body = out.split_once("\r\n\r\n").map(|(_, b)| b).unwrap_or("");
+    serde_json::from_str::<serde_json::Value>(body).ok().and_then(|v| v["language"].as_str().map(String::from)).unwrap_or_default()
 }
 
 /// A cor da Faísca, para a Dock combinar (só quando a mente mora aqui).

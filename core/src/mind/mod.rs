@@ -7,6 +7,7 @@ pub mod memory;
 pub mod net;
 pub mod outfit;
 
+use crate::lang::texto;
 use crate::store::{Event, Target};
 use crate::usage::now;
 use context::{WorkContext, WorkInput, is_browser};
@@ -351,13 +352,13 @@ impl Mind {
                     s.net.reward(0.6);
                     s.last_interaction = now;
                     wake(&mut s);
-                    let t = pick(&["Hehe, que gostoso!", "Mais carinho, por favor!", "Isso me deixa feliz."], s.seq);
+                    let t = crate::lang::traduz(pick(&[texto("Hehe, que gostoso!"), texto("Mais carinho, por favor!"), texto("Isso me deixa feliz.")], s.seq));
                     think(&mut s, t.to_string(), now);
                 }
                 "env_switch" => {
                     pulse(&mut s, TROCA, 1.0);
                     if let Some(name) = e.name {
-                        think(&mut s, format!("Modo {name}!"), now);
+                        think(&mut s, crate::lang::trf("Modo {0}!", &[&name]), now);
                     }
                 }
                 "dock_open" => pulse(&mut s, TROCA, 0.4),
@@ -383,18 +384,18 @@ impl Mind {
                     if !s.mem.call_never.contains(&bundle) {
                         s.seq += 1;
                         let what = match current_event(&s.agenda, now) {
-                            Some(ev) => format!("Entrou na reunião \"{}\" no {name}.", ev.title),
-                            None => format!("Entrou numa chamada no {name}."),
+                            Some(ev) => crate::lang::trf("Entrou na reunião \"{0}\" no {1}.", &[&ev.title, &name]),
+                            None => crate::lang::trf("Entrou numa chamada no {0}.", &[&name]),
                         };
                         s.initiative = Some(Initiative {
                             id: format!("i{now:x}{:x}", s.seq),
                             kind: format!("listen:{bundle}"),
-                            text: format!("{what} Quer que eu ouça e anote? Fica tudo no Mac."),
-                            accept: "Ouvir".into(),
-                            decline: "Agora não".into(),
+                            text: crate::lang::trf("{0} Quer que eu ouça e anote? Fica tudo neste computador.", &[&what]),
+                            accept: crate::lang::tr("Ouvir"),
+                            decline: crate::lang::tr("Agora não"),
                             action: Action::Listen { bundle, name: name.clone() },
                             at: now,
-                            never: Some(format!("Nunca no {name}")),
+                            never: Some(crate::lang::trf("Nunca no {0}", &[&name])),
                         });
                     }
                 }
@@ -409,7 +410,7 @@ impl Mind {
                     s.sleeping = true;
                     s.rest_until = now + secs;
                     s.last_interaction = now;
-                    think(&mut s, "Zzz… vou descansar um pouquinho.".into(), now);
+                    think(&mut s, crate::lang::tr("Zzz… vou descansar um pouquinho."), now);
                 }
                 _ => {}
             }
@@ -425,7 +426,7 @@ impl Mind {
         let mut s = self.state.lock().unwrap();
         s.last_interaction = now;
         if let Some(fact) = s.mem.observe_text(text, now) {
-            think(&mut s, format!("Anotado: {fact}"), now);
+            think(&mut s, crate::lang::trf("Anotado: {0}", &[&fact]), now);
         }
         let lower = text.to_lowercase();
         if ["ia ", " ia", "agente", "claude", "llm", "modelo"].iter().any(|w| lower.contains(w)) {
@@ -514,9 +515,9 @@ impl Mind {
         s.initiative = Some(Initiative {
             id: format!("i{now:x}{:x}", s.seq),
             kind: "summary".into(),
-            text: format!("Anotei a reunião \"{title}\". Quer um resumo com decisões e tarefas? Gasta alguns tokens."),
-            accept: "Resumir".into(),
-            decline: "Agora não".into(),
+            text: crate::lang::trf("Anotei a reunião \"{0}\". Quer um resumo com decisões e tarefas? Gasta alguns tokens.", &[&title]),
+            accept: crate::lang::tr("Resumir"),
+            decline: crate::lang::tr("Agora não"),
             action: Action::Summarize { meeting: meeting.to_string() },
             at: now,
             never: None,
@@ -607,7 +608,7 @@ impl Mind {
         let tired = s.net.motor("cansaco");
         if !s.sleeping && (s.energy < 0.1 || (idle > 900.0 && (input[NOITE] > 0.0 || tired > 0.5))) {
             s.sleeping = true;
-            think(&mut s, "Vou tirar um cochilo…".into(), now);
+            think(&mut s, crate::lang::tr("Vou tirar um cochilo…"), now);
         } else if s.sleeping && present && s.energy > 0.25 && now >= s.rest_until {
             wake(&mut s);
         }
@@ -644,9 +645,9 @@ impl Mind {
                 s.initiative = Some(Initiative {
                     id: format!("i{now:x}{:x}", s.seq),
                     kind: "agenda".into(),
-                    text: format!("\"{}\" começa às {}. Quando a chamada abrir, posso ouvir e anotar.", e.title, local_hm(e.start)),
-                    accept: "Valeu".into(),
-                    decline: "Ok".into(),
+                    text: crate::lang::trf("\"{0}\" começa às {1}. Quando a chamada abrir, posso ouvir e anotar.", &[&e.title, &local_hm(e.start)]),
+                    accept: crate::lang::tr("Valeu"),
+                    decline: crate::lang::tr("Ok"),
                     action: Action::None,
                     at: now,
                     never: None,
@@ -778,7 +779,7 @@ impl Mind {
         s.mem.outfit = Some(outfit.id.clone());
         s.mem.outfits.push(outfit);
         pulse(&mut s, SUCESSO, 1.0);
-        think(&mut s, format!("Olha minha roupa nova: {name}!"), now);
+        think(&mut s, crate::lang::trf("Olha minha roupa nova: {0}!", &[&name]), now);
         s.dirty = true;
         drop(s);
         self.flush();
@@ -794,7 +795,7 @@ impl Mind {
         s.mem.decor = Some(decor.id.clone());
         s.mem.decors.push(decor);
         pulse(&mut s, SUCESSO, 1.0);
-        think(&mut s, format!("Casinha nova: {name}! Mal posso esperar para dormir."), now);
+        think(&mut s, crate::lang::trf("Casinha nova: {0}! Mal posso esperar para dormir.", &[&name]), now);
         s.dirty = true;
         drop(s);
         self.flush();
@@ -845,7 +846,7 @@ impl Mind {
         s.mem.forget();
         s.thoughts.clear();
         s.initiative = None;
-        think(&mut s, "Esqueci tudo o que tinha aprendido sobre você.".into(), now);
+        think(&mut s, crate::lang::tr("Esqueci tudo o que tinha aprendido sobre você."), now);
         drop(s);
         self.flush();
         self.publish();
@@ -955,22 +956,22 @@ fn musing(s: &State, now: u64) -> Option<String> {
     let salt = now / 60 + s.seq;
     let app = s.focus.as_ref().map(|f| f.name.clone());
     if let Some(c) = &s.call {
-        return Some(format!("Em reunião no {}. Vou ficar quietinha.", c.name));
+        return Some(crate::lang::trf("Em reunião no {0}. Vou ficar quietinha.", &[&c.name]));
     }
     let text = match s.mood.as_str() {
         "focada" => match app {
-            Some(a) => format!("Você está concentrado no {a}. Vou ficar quietinha."),
-            None => "Hora de foco. Vou ficar quietinha.".into(),
+            Some(a) => crate::lang::trf("Você está concentrado no {0}. Vou ficar quietinha.", &[&a]),
+            None => crate::lang::tr("Hora de foco. Vou ficar quietinha."),
         },
-        "curiosa" if s.input[IA] > 0.5 => pick(&["Esse papo de IA me deixa curiosa…", "Será que eu também sou uma IA? Hmm."], salt).into(),
+        "curiosa" if s.input[IA] > 0.5 => crate::lang::traduz(pick(&[texto("Esse papo de IA me deixa curiosa…"), texto("Será que eu também sou uma IA? Hmm.")], salt)),
         "curiosa" => match app {
-            Some(a) if s.input[NOVIDADE] > 0.3 => format!("{a}? Não conhecia esse."),
-            _ => pick(&["O que será que vem agora?", "Tô de olho em tudo."], salt).into(),
+            Some(a) if s.input[NOVIDADE] > 0.3 => crate::lang::trf("{0}? Não conhecia esse.", &[&a]),
+            _ => crate::lang::traduz(pick(&[texto("O que será que vem agora?"), texto("Tô de olho em tudo.")], salt)),
         },
-        "feliz" => pick(&["Que dia bom!", "Adoro quando as coisas funcionam.", "Tô feliz por aqui."], salt).into(),
-        "entediada" => pick(&["Tá paradinho por aqui…", "Alguém quer brincar?", "Contando os pixels da tela."], salt).into(),
-        "cansada" => pick(&["Tô ficando com sono.", "Uma pausa cairia bem."], salt).into(),
-        "carente" => pick(&["Faz tempo que você não fala comigo.", "Psiu… tô aqui, tá?"], salt).into(),
+        "feliz" => crate::lang::traduz(pick(&[texto("Que dia bom!"), texto("Adoro quando as coisas funcionam."), texto("Tô feliz por aqui.")], salt)),
+        "entediada" => crate::lang::traduz(pick(&[texto("Tá paradinho por aqui…"), texto("Alguém quer brincar?"), texto("Contando os pixels da tela.")], salt)),
+        "cansada" => crate::lang::traduz(pick(&[texto("Tô ficando com sono."), texto("Uma pausa cairia bem.")], salt)),
+        "carente" => crate::lang::traduz(pick(&[texto("Faz tempo que você não fala comigo."), texto("Psiu… tô aqui, tá?")], salt)),
         "dormindo" => return None,
         _ => return None,
     };
@@ -1031,8 +1032,8 @@ fn outfit_ideas(s: &State, now: u64) -> Vec<(String, String)> {
     if mem.ai_minutes() >= 15.0 || mem.ai_interest() >= 3 {
         let app = mem.apps.iter().filter(|(b, a)| memory::is_ai(b, &a.name)).max_by(|a, b| a.1.secs.total_cmp(&b.1.secs));
         let why = match app {
-            Some((_, a)) if a.secs >= 1800.0 => format!("você já passou {} no {} comigo por perto", human_minutes(a.secs / 60.0), a.name),
-            _ => "percebi que a gente anda mexendo bastante com IA".into(),
+            Some((_, a)) if a.secs >= 1800.0 => crate::lang::trf("você já passou {0} no {1} comigo por perto", &[&human_minutes(a.secs / 60.0), &a.name]),
+            _ => crate::lang::tr("percebi que a gente anda mexendo bastante com IA"),
         };
         v.push(("AI Engineer".into(), why));
     }
@@ -1051,7 +1052,7 @@ fn outfit_ideas(s: &State, now: u64) -> Vec<(String, String)> {
         let name = a.name.to_lowercase();
         if let Some((_, theme)) = APPS.iter().find(|(hints, _)| hints.iter().any(|h| name.contains(h))) {
             if !v.iter().any(|(t, _)| t == theme) {
-                v.push((theme.to_string(), format!("vi você passar {} no {}", human_minutes(a.secs / 60.0), a.name)));
+                v.push((theme.to_string(), crate::lang::trf("vi você passar {0} no {1}", &[&human_minutes(a.secs / 60.0), &a.name])));
             }
         }
     }
@@ -1063,8 +1064,8 @@ fn outfit_ideas(s: &State, now: u64) -> Vec<(String, String)> {
     if let (true, Some(git)) = (recent, &s.work.git) {
         if let Some((lang, theme)) = git.languages.iter().find_map(|l| LANGS.iter().find(|(n, _)| n == l)) {
             let why = match &s.work.project {
-                Some(p) => format!("esse {p} é quase todo em {lang}"),
-                None => format!("você anda escrevendo bastante {lang}"),
+                Some(p) => crate::lang::trf("esse {0} é quase todo em {1}", &[&p, &lang]),
+                None => crate::lang::trf("você anda escrevendo bastante {0}", &[&lang]),
             };
             if !v.iter().any(|(t, _)| t == theme) {
                 v.push((theme.to_string(), why));
@@ -1072,14 +1073,14 @@ fn outfit_ideas(s: &State, now: u64) -> Vec<(String, String)> {
         }
     }
     let season = match month_day(now) {
-        (12, d) if d <= 25 => Some(("Natal", "o Natal tá chegando")),
-        (10, d) if d >= 15 => Some(("Halloween", "o Halloween tá chegando")),
-        (6, _) => Some(("Festa junina", "é época de festa junina")),
-        (2, _) => Some(("Carnaval", "o Carnaval tá aí")),
+        (12, d) if d <= 25 => Some(("Natal", texto("o Natal tá chegando"))),
+        (10, d) if d >= 15 => Some(("Halloween", texto("o Halloween tá chegando"))),
+        (6, _) => Some(("Festa junina", texto("é época de festa junina"))),
+        (2, _) => Some(("Carnaval", texto("o Carnaval tá aí"))),
         _ => None,
     };
     if let Some((theme, why)) = season {
-        v.push((theme.into(), why.into()));
+        v.push((theme.into(), crate::lang::traduz(why)));
     }
     let worn = mem.outfit.as_ref().and_then(|id| mem.find_outfit(id)).map(|o| o.theme.to_lowercase());
     v.retain(|(theme, _)| {
@@ -1094,11 +1095,6 @@ fn outfit_ideas(s: &State, now: u64) -> Vec<(String, String)> {
 fn capital(s: &str) -> String {
     let mut c = s.chars();
     c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()
-}
-
-fn lower(s: &str) -> String {
-    let mut c = s.chars();
-    c.next().map(|f| f.to_lowercase().chain(c).collect()).unwrap_or_default()
 }
 
 fn base_kind(kind: &str) -> String {
@@ -1116,17 +1112,17 @@ fn best(s: &State, now: u64, forced: bool) -> Option<Candidate> {
         let (theme, why) = &ideas[(salt as usize / 7) % ideas.len()];
         let why = capital(why);
         let text = match salt % 4 {
-            0 => format!("{why}. Posso gastar uns tokens para criar uma roupinha de {theme} pra mim?"),
-            1 => format!("Tive uma ideia! {why}… Que tal eu ganhar uma roupa de {theme}? Gasta uns tokens."),
-            2 => format!("{why}, né? Tô me imaginando de {theme}. Crio a roupinha? Gasta uns tokens."),
-            _ => format!("Ei, {}. Uma roupa de {theme} combinaria comigo. Posso criar? São uns tokens.", lower(&why)),
+            0 => crate::lang::trf("{0}. Posso gastar uns tokens para criar uma roupinha de {1} pra mim?", &[&why, &theme]),
+            1 => crate::lang::trf("Tive uma ideia! {0}… Que tal eu ganhar uma roupa de {1}? Gasta uns tokens.", &[&why, &theme]),
+            2 => crate::lang::trf("{0}, né? Tô me imaginando de {1}. Crio a roupinha? Gasta uns tokens.", &[&why, &theme]),
+            _ => crate::lang::trf("Ei! {0}. Uma roupa de {1} combinaria comigo. Posso criar? São uns tokens.", &[&why, &theme]),
         };
         c.push(Candidate {
             kind: format!("outfit:{theme}"),
             score: 1.0,
             text,
-            accept: pick(&["Pode criar!", "Quero ver!", "Cria!"], salt),
-            decline: pick(&["Agora não", "Depois", "Hoje não"], salt / 3),
+            accept: pick(&[texto("Pode criar!"), texto("Quero ver!"), texto("Cria!")], salt),
+            decline: pick(&[texto("Agora não"), texto("Depois"), texto("Hoje não")], salt / 3),
             action: Action::Outfit { theme: theme.clone() },
         });
     }
@@ -1137,12 +1133,12 @@ fn best(s: &State, now: u64, forced: bool) -> Option<Candidate> {
                 kind: "decor".into(),
                 score: 0.8,
                 text: match salt % 3 {
-                    0 => format!("Que tal uma caminha combinando com minha roupa de {t}? Posso gastar uns tokens para criar?"),
-                    1 => format!("Minha roupa de {t} pede uma casinha no mesmo estilo. Arrumo? Gasta uns tokens."),
-                    _ => format!("Tô pensando em redecorar a casinha no tema {t}. Posso? São uns tokens."),
+                    0 => crate::lang::trf("Que tal uma caminha combinando com minha roupa de {0}? Posso gastar uns tokens para criar?", &[&t]),
+                    1 => crate::lang::trf("Minha roupa de {0} pede uma casinha no mesmo estilo. Arrumo? Gasta uns tokens.", &[&t]),
+                    _ => crate::lang::trf("Tô pensando em redecorar a casinha no tema {0}. Posso? São uns tokens.", &[&t]),
                 },
-                accept: pick(&["Pode criar!", "Quero ver!", "Arruma!"], salt),
-                decline: pick(&["Agora não", "Depois"], salt / 3),
+                accept: pick(&[texto("Pode criar!"), texto("Quero ver!"), texto("Arruma!")], salt),
+                decline: pick(&[texto("Agora não"), texto("Depois")], salt / 3),
                 action: Action::Decor { theme: o.theme.clone() },
             });
         }
@@ -1154,9 +1150,9 @@ fn best(s: &State, now: u64, forced: bool) -> Option<Candidate> {
             c.push(Candidate {
                 kind: format!("habit:{bundle}"),
                 score: 0.6,
-                text: format!("Você costuma usar o {} por volta desse horário. Quer que eu abra?", stat.name),
-                accept: "Abrir",
-                decline: "Agora não",
+                text: crate::lang::trf("Você costuma usar o {0} por volta desse horário. Quer que eu abra?", &[&stat.name]),
+                accept: texto("Abrir"),
+                decline: texto("Agora não"),
                 action: Action::OpenApp { bundle: bundle.clone(), name: stat.name.clone() },
             });
         }
@@ -1165,9 +1161,9 @@ fn best(s: &State, now: u64, forced: bool) -> Option<Candidate> {
         c.push(Candidate {
             kind: "break".into(),
             score: 0.7,
-            text: format!("Você está há {} trabalhando sem parar. Que tal uma pausa de 5 minutos?", human_minutes(s.work_streak / 60.0)),
-            accept: "Boa ideia",
-            decline: "Depois",
+            text: crate::lang::trf("Você está há {0} trabalhando sem parar. Que tal uma pausa de 5 minutos?", &[&human_minutes(s.work_streak / 60.0)]),
+            accept: texto("Boa ideia"),
+            decline: texto("Depois"),
             action: Action::None,
         });
     }
@@ -1175,11 +1171,11 @@ fn best(s: &State, now: u64, forced: bool) -> Option<Candidate> {
         c.push(Candidate {
             kind: format!("research:{word}"),
             score: 0.4,
-            text: format!("Você tem falado bastante de \"{word}\". Posso mandar um agente na nuvem pesquisar novidades sobre isso? Gasta alguns tokens."),
-            accept: "Pode pesquisar",
-            decline: "Agora não",
+            text: crate::lang::trf("Você tem falado bastante de \"{0}\". Posso mandar um agente na nuvem pesquisar novidades sobre isso? Gasta alguns tokens.", &[&word]),
+            accept: texto("Pode pesquisar"),
+            decline: texto("Agora não"),
             action: Action::Task {
-                text: format!("Pesquise novidades, boas fontes e ideias práticas sobre \"{word}\" e resuma em português."),
+                text: format!("Pesquise novidades, boas fontes e ideias práticas sobre \"{word}\" e resuma. {}", crate::lang::reply_rule()),
                 target: Target::Cloud,
             },
         });
@@ -1190,9 +1186,9 @@ fn best(s: &State, now: u64, forced: bool) -> Option<Candidate> {
             c.push(Candidate {
                 kind: format!("ci:{}", f.number),
                 score: 0.9,
-                text: format!("O CI do PR #{} falhou ({}). Quer que um agente investigue?", f.number, f.checks.join(", ")),
-                accept: "Investigar",
-                decline: "Agora não",
+                text: crate::lang::trf("O CI do PR #{0} falhou ({1}). Quer que um agente investigue?", &[&f.number, &f.checks.join(", ")]),
+                accept: texto("Investigar"),
+                decline: texto("Agora não"),
                 action: Action::Task {
                     text: format!(
                         "No projeto em {path}, o CI do PR #{} ({}) falhou nas checagens: {}. Leia o código do branch atual, \
@@ -1211,9 +1207,9 @@ descubra a causa provável e proponha a correção. Não faça commit.",
             c.push(Candidate {
                 kind: "commit".into(),
                 score: 0.6,
-                text: format!("Faz {} sem commit no {branch}, com {} arquivo(s) alterado(s). Que tal salvar um ponto?", human_minutes(since as f64 / 60.0), ctx.dirty),
-                accept: "Boa ideia",
-                decline: "Depois",
+                text: crate::lang::trf("Faz {0} sem commit no {1}, com {2} arquivo(s) alterado(s). Que tal salvar um ponto?", &[&human_minutes(since as f64 / 60.0), &branch, &ctx.dirty]),
+                accept: texto("Boa ideia"),
+                decline: texto("Depois"),
                 action: Action::None,
             });
         }
@@ -1223,8 +1219,8 @@ descubra a causa provável e proponha a correção. Não faça commit.",
             c.push(Candidate {
                 kind: "diary".into(),
                 score: 0.5,
-                text: format!("Seu dia até agora: {day} Bom trabalho!"),
-                accept: "Valeu!",
+                text: crate::lang::trf("Seu dia até agora: {0} Bom trabalho!", &[&day]),
+                accept: texto("Valeu!"),
                 decline: "Ok",
                 action: Action::None,
             });
@@ -1234,9 +1230,9 @@ descubra a causa provável e proponha a correção. Não faça commit.",
         c.push(Candidate {
             kind: "chat".into(),
             score: 0.2,
-            text: "Tô curiosa: no que você está trabalhando agora?".into(),
-            accept: "Contar",
-            decline: "Depois",
+            text: crate::lang::tr("Tô curiosa: no que você está trabalhando agora?"),
+            accept: texto("Contar"),
+            decline: texto("Depois"),
             action: Action::Chat,
         });
     }
@@ -1260,8 +1256,8 @@ fn show(s: &mut State, c: Candidate, now: u64) {
         id: format!("i{now:x}{:x}", s.seq),
         kind: c.kind,
         text: c.text,
-        accept: c.accept.into(),
-        decline: c.decline.into(),
+        accept: crate::lang::traduz(c.accept),
+        decline: crate::lang::traduz(c.decline),
         action: c.action,
         at: now,
         never: None,
