@@ -12,7 +12,8 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Testes do core
-        run: cd core && cargo test
+        shell: bash
+        run: bash scripts/piso-de-testes.sh core 120
       - name: Ponta a ponta (claude falso)
         run: cd core && cargo build --release && bash tests/e2e.sh
       - name: App
@@ -25,11 +26,14 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Testes do core
-        run: cd core && cargo test
+        shell: bash
+        run: bash scripts/piso-de-testes.sh core 120
       - name: Testes do app de desktop
-        run: cd desktop && cargo test
+        shell: bash
+        run: bash scripts/piso-de-testes.sh desktop 68
       - name: Testes do instalador
-        run: cd instalador && cargo test
+        shell: bash
+        run: bash scripts/piso-de-testes.sh instalador 3
       - name: Pacote para Windows
         shell: bash
         run: bash scripts/build-windows.sh
