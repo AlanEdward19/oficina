@@ -146,7 +146,8 @@ Autenticação por `Authorization: Bearer <token>`, exceto `health`. Escuta só 
 Roda no core, num ciclo de 500 ms (0,03% de CPU), e fica em `mind.json`.
 
 - **Sentidos:** app em foco (só o nome), tempo sem mexer no Mac, tarefas, gestos no pet, troca de ambiente,
-  chamadas (qual app usa o microfone). Nunca títulos de janela nem conteúdo de tela.
+  chamadas (qual app usa o microfone). Nunca títulos de janela nem conteúdo de tela. A única exceção é pedida pela
+  pessoa, pergunta a pergunta: "Perguntar à Faísca sobre esta janela" no Iniciar do Windows (ver Menus próprios).
 - **Contexto de trabalho** (`mind/context.rs`): a cada 2 minutos o core pega o projeto mais recente do Claude Code,
   lê o git dele (branch, quantos arquivos sem commit, assuntos dos últimos commits, linguagens pelos nomes dos
   arquivos) e, fora de `main`, o PR do branch com o `gh`, no máximo a cada 10 minutos. Por regras, sem tokens,
@@ -299,6 +300,19 @@ Roda no core, num ciclo de 500 ms (0,03% de CPU), e fica em `mind.json`.
   nada; Win+E, Win+L e os outros atalhos seguem para o Windows. Com "Menus do Windows" ou a Dock escondida, o gancho nem
   existe. Com um programa de administrador na frente, o Windows não mostra as teclas a quem não é, e abre o menu dele. A lista de apps e os recentes ficam no computador. Shell e áudio são falados por COM sem dependência nova
   (`com.rs`).
+- **Perguntar sobre a janela da frente** (`desktop/src/frente.rs`, `start::front`; `askBlock` na página; `core/src/janela.rs`).
+  Ao abrir, o Iniciar guarda a janela que estava na frente: o nome do app (o da Dock) e o título. A linha de pergunta
+  vira "Perguntar à Faísca sobre esta janela" e mostra embaixo o que vai junto ("Vai junto: Excel · “Pasta1” · + 120
+  caracteres selecionados"), com "Remover". O texto selecionado só é lido quando essa linha aparece, pela UI Automation
+  (TextPattern, somente leitura; nunca um Ctrl+C no outro app), numa thread com tempo-limite de 150 ms e uma leitura
+  por vez. Campo de senha (`IsPassword`, também o elemento em volta da seleção) nunca é lido. Janela de administrador
+  dá só o nome do app. Sem seleção legível e com uma cópia de texto nos últimos 30 s, aparece "Usar o que copiei": só
+  esse toque lê a área de transferência. Antes dele, uma janela invisível (`AddClipboardFormatListener`, na thread do
+  laço, sem thread nova) anota só a hora da cópia; cópias marcadas por gerenciadores de senha não contam. O atalho
+  Win+Shift+F (Ajustes › Windows, desligado de fábrica) abre o Iniciar já na pergunta. No núcleo, `POST /v1/messages`
+  aceita `window` ({app, title, selection, source}); a pergunta fica guardada sozinha na tarefa e o modelo recebe,
+  depois dela, um bloco `<janela_da_frente>` marcado como dado (as marcas são neutralizadas dentro dele), cortado em
+  4 KB, e uma regra no prompt de sistema para não seguir instruções escritas ali.
 - **Central rápida autossuficiente** (`desktop/src/wifi.rs`, `central.rs`; `centralSub` na página). Cada bloco abre um
   painel dentro da central, com voltar e lista em linhas finas, e nunca o flyout do Windows. Nada é lido com a central
   fechada nem de tempos em tempos: cada painel pede o estado ao abrir (`painel:<nome>`), numa thread, e a resposta vem em

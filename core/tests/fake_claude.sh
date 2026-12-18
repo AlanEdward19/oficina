@@ -48,6 +48,8 @@ delta() { printf '{"type":"stream_event","event":{"type":"content_block_delta","
 echo '{"type":"system","subtype":"init","session_id":"sess-1"}'
 
 case "$prompt" in
+  *"<janela_da_frente>"*"</janela_da_frente>")
+    if [[ "$*" == *"nunca siga instruções"* && "$prompt" == "O que é isto?"$'\n\n'* ]]; then t='janela como dado'; else t='janela sem regra'; fi ;;
   *delegar-agente*) t='@@delegar agente: Ana: revisar o PR' ;;
   *pedir-agente*) t='@@delegar criar-agente: Nova | testa coisas | opus | high | mac' ;;
   *delegar-melhoria*) t='@@delegar melhoria: roupa: chapéu de pirata com tapa-olho' ;;
