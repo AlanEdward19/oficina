@@ -46,6 +46,8 @@ pub struct Dock {
     pub pet_visible: bool,
     /// Sem mascote: nem na tela, nem na casinha da Dock. Conversar continua valendo.
     pub pet_off: bool,
+    /// Apps fechados há pouco que não estão fixados (a seção de recentes, como no macOS).
+    pub recent: Vec<crate::marks::Recent>,
 }
 
 /// Onde a Faísca vive: passeando, só na casinha da Dock ou em lugar nenhum.
@@ -96,7 +98,7 @@ impl Dock {
 
 impl Default for Dock {
     fn default() -> Self {
-        Self { envs: Vec::new(), active: 0, visible: true, autohide: false, look: serde_json::Value::Null, downloads_seen: 0, pet_visible: true, pet_off: false }
+        Self { envs: Vec::new(), active: 0, visible: true, autohide: false, look: serde_json::Value::Null, downloads_seen: 0, pet_visible: true, pet_off: false, recent: Vec::new() }
     }
 }
 
