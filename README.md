@@ -167,6 +167,10 @@ cd core && cargo build --release && bash tests/e2e.sh
 
 The end-to-end suite brings up two real daemons with a fake `claude`, so it never touches your subscription.
 
+## Security
+
+What stays on your computer, what goes to Claude, the known limits and how to report a problem privately: [SECURITY.md](SECURITY.md).
+
 ## License
 
 [MIT](LICENSE)
