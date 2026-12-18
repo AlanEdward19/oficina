@@ -56,7 +56,7 @@ test("linha da ilha fechada", () => {
   h = L.headline(L.visible([ag("faisca", "trabalhando"), ag("bia", "trabalhando"), ag("caio", "aguardando_aprovacao")], NOW));
   assert.deepStrictEqual([h.lead, h.word, h.kind, h.rest], ["Caio", "espera você", "wait", "2 trabalhando"]);
   h = L.headline([ag("a", "aguardando_aprovacao"), ag("b", "aguardando_aprovacao")]);
-  assert.deepStrictEqual([h.lead, h.word], ["2 pedidos", "esperam você"]);
+  assert.deepStrictEqual([h.lead, h.word], ["2 aprovações", "esperam você"]);
   h = L.headline([ag("a", "trabalhando"), ag("b", "trabalhando"), ag("c", "trabalhando")]);
   assert.deepStrictEqual([h.lead, h.rest], ["3 agentes", "A, B, C"]);
   h = L.headline([ag("a", "falhou")]);
@@ -77,7 +77,7 @@ test("o que mudou e o resumo da volta", () => {
   assert.deepStrictEqual(ch.map(c => c.estado), ["aguardando_aprovacao", "concluido"]);
   const away = new Map(ch.map(c => [c.id, c]));
   assert.strictEqual(L.recap(away, "tela"), "Enquanto você estava em tela cheia: Faísca espera aprovação e Bia terminou.");
-  assert.strictEqual(L.recap(new Map([["bia", ch[1]]]), "foco"), "Durante o foco: Bia terminou.");
+  assert.strictEqual(L.recap(new Map([["bia", ch[1]]]), "foco"), "Durante o modo foco: Bia terminou.");
   // Só começar a trabalhar não merece resumo.
   assert.strictEqual(L.recap(new Map([["a", { nome: "A", estado: "trabalhando" }]]), "tela"), "");
   // Mesma tarefa, mesmo estado: nada mudou.

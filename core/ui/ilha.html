@@ -117,7 +117,7 @@ const Logica = (() => {
     const work = list.filter(a => a.estado === "trabalhando");
     const fail = list.filter(a => a.estado === "falhou");
     const others = n => n ? t("{0} trabalhando", n) : "";
-    if (wait.length > 1) return { lead: t("{0} pedidos", wait.length), word: t("esperam você"), kind: "wait", rest: others(work.length) };
+    if (wait.length > 1) return { lead: t("{0} aprovações", wait.length), word: t("esperam você"), kind: "wait", rest: others(work.length) };
     if (wait.length) return { lead: wait[0].nome, word: word(wait[0]), kind: "wait", rest: others(work.length), who: wait[0] };
     if (fail.length && !work.length) return { lead: fail[0].nome, word: word(fail[0]), kind: "fail", rest: fail[0].tarefa || "", who: fail[0] };
     if (work.length > 1) return { lead: t("{0} agentes", work.length), word: t("trabalhando"), kind: "work", rest: work.map(a => a.nome).join(", ") };
@@ -145,7 +145,7 @@ const Logica = (() => {
     const parts = [...away.values()].filter(c => c.estado !== "trabalhando").map(said).filter(Boolean);
     if (!parts.length) return "";
     const list = parts.length > 1 ? t("{0} e {1}", parts.slice(0, -1).join(", "), parts[parts.length - 1]) : parts[0];
-    return why === "foco" ? t("Durante o foco: {0}.", list) : t("Enquanto você estava em tela cheia: {0}.", list);
+    return why === "foco" ? t("Durante o modo foco: {0}.", list) : t("Enquanto você estava em tela cheia: {0}.", list);
   }
 
   /// A inicial, se o núcleo não mandou (núcleo antigo).
