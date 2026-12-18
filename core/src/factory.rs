@@ -357,6 +357,18 @@ fn cloud_session(url: &str) -> Option<String> {
 }
 
 const MAX_RELAYS: usize = 6;
+/// Missões andando ao mesmo tempo, no máximo. Passar disso é recusado com aviso,
+/// nunca enfileirado em silêncio.
+pub const MAX_MISSIONS: usize = 4;
+
+/// Cabe mais uma missão? Conta as que rodam e as que esperam aprovação.
+pub fn mission_room(agents: &[Agent]) -> Result<(), String> {
+    let busy = agents.iter().filter(|a| a.mission.as_ref().is_some_and(|m| m.status == "rodando" || m.status == "aguardando")).count();
+    if busy >= MAX_MISSIONS {
+        return Err(format!("Já há {busy} missões em andamento (o limite é {MAX_MISSIONS}). Espere uma terminar ou pare uma antes."));
+    }
+    Ok(())
+}
 const READ_ONLY_TOOLS: [&str; 6] = ["Read", "Grep", "Glob", "Bash(ls *)", "Bash(git log *)", "Bash(git diff *)"];
 
 fn valid_model(m: &str) -> String {
@@ -579,11 +591,18 @@ Só mencione alguém se precisar dele.\n\nMensagens recentes:\n{}\n\nAgora: {mes
                 self.channel_log(&team.conversation, &task_id)
             );
             let Some(reply) = self.run_agent(&task_id, &a.id, &prompt, Need::plain(&message), false).await else { continue };
+            let mut refused = Vec::new();
             for n in mentions(&reply, &names, Some(&a.name)) {
                 if relays < MAX_RELAYS {
                     relays += 1;
                     queue.push_back((n, format!("{} disse: {reply}", a.name), None));
+                } else {
+                    refused.push(format!("@{n}"));
                 }
+            }
+            // O limite de repasses recusa às claras: fica escrito no canal quem não foi chamado.
+            if !refused.is_empty() {
+                self.store.append(&task_id, &relay_refusal(&refused));
             }
         }
     }
@@ -621,6 +640,7 @@ Só mencione alguém se precisar dele.\n\nMensagens recentes:\n{}\n\nAgora: {mes
         if a.mission.as_ref().is_some_and(|m| m.status == "rodando" || m.status == "aguardando") {
             return Err(format!("{} já está numa missão.", a.name));
         }
+        mission_room(&self.factory.agents())?;
         let updated = self.factory.update(agent, |x| {
             x.mission = Some(Mission { goal: goal.to_string(), stage: 0, status: "rodando".into(), ..Default::default() });
         }).ok_or("Esse agente não existe.")?;
@@ -719,9 +739,49 @@ Só mencione alguém se precisar dele.\n\nMensagens recentes:\n{}\n\nAgora: {mes
     }
 }
 
+/// O aviso de que o limite de repasses barrou alguém.
+fn relay_refusal(names: &[String]) -> String {
+    let (who, verb) = if names.len() > 1 { (names.join(", "), "não foram chamados") } else { (names.join(""), "não foi chamado") };
+    format!("\n\n— Limite de {MAX_RELAYS} repasses nesta rodada: {who} {verb}. Peça de novo se quiser que continue.")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn agent(id: &str, status: Option<&str>) -> Agent {
+        Agent {
+            id: id.into(),
+            name: id.into(),
+            role: String::new(),
+            model: AUTO.into(),
+            effort: String::new(),
+            place: "mac".into(),
+            project: None,
+            team: None,
+            conversation: String::new(),
+            session: None,
+            mission: status.map(|s| Mission { goal: "g".into(), status: s.into(), ..Default::default() }),
+            created_at: 0,
+        }
+    }
+
+    #[test]
+    fn limite_de_missoes_recusa_com_aviso() {
+        let mut team: Vec<Agent> = (0..MAX_MISSIONS - 1).map(|i| agent(&format!("a{i}"), Some("rodando"))).collect();
+        team.push(agent("x", Some("concluida")));
+        team.push(agent("y", None));
+        assert!(mission_room(&team).is_ok());
+        team.push(agent("z", Some("aguardando")));
+        let e = mission_room(&team).unwrap_err();
+        assert!(e.contains(&MAX_MISSIONS.to_string()), "{e}");
+    }
+
+    #[test]
+    fn repasse_barrado_fica_escrito() {
+        assert!(relay_refusal(&["@Bia".into()]).contains("@Bia não foi chamado"));
+        assert!(relay_refusal(&["@Bia".into(), "@Caio".into()]).contains("@Bia, @Caio não foram chamados"));
+    }
 
     #[test]
     fn veredito_exige_evidencia() {

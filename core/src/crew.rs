@@ -36,6 +36,18 @@ pub struct AgentPresence {
     pub icone: String,
     /// Quando o estado mudou (ms).
     pub ts: u64,
+    /// Quantas tarefas seguidas falharam (um sucesso zera; cancelar não conta).
+    pub falhas_seguidas: u32,
+    /// Regra de fadiga: só a primeira falha depois de um sucesso pede atenção.
+    /// As seguintes ficam no contador, sem aviso novo.
+    pub avisar: bool,
+}
+
+/// Falhas seguidas, da mais nova para trás, até o último sucesso.
+pub fn fail_streak(tasks: &[&Task]) -> u32 {
+    let mut done: Vec<&Task> = tasks.iter().copied().filter(|t| matches!(t.status, Status::Done | Status::Failed)).collect();
+    done.sort_by_key(|t| std::cmp::Reverse(t.updated_at));
+    done.iter().take_while(|t| t.status == Status::Failed).count() as u32
 }
 
 const COLORS: [&str; 8] = ["#ff9f0a", "#30d158", "#0a84ff", "#bf5af2", "#ff375f", "#64d2ff", "#ffd60a", "#ac8e68"];
@@ -97,6 +109,7 @@ pub fn derive(id: &str, nome: &str, papel: &str, mission: Option<&Mission>, task
         }
     };
     let live = mission.filter(|m| m.status == "rodando" || m.status == "aguardando");
+    let falhas_seguidas = fail_streak(tasks);
     AgentPresence {
         id: id.into(),
         nome: nome.into(),
@@ -110,6 +123,8 @@ pub fn derive(id: &str, nome: &str, papel: &str, mission: Option<&Mission>, task
         cor: if id == FAISCA { COLORS[0].into() } else { color(id).into() },
         icone: if id == FAISCA { "✨".into() } else { icon(papel).into() },
         ts: task.map(|t| t.updated_at).unwrap_or(0),
+        falhas_seguidas,
+        avisar: estado == "aguardando_aprovacao" || (estado == "falhou" && falhas_seguidas == 1),
     }
 }
 
@@ -212,6 +227,37 @@ mod tests {
         let failed = task("t4", Status::Failed, now);
         assert_eq!(derive("a1", "Ana", "", None, &[&done, &failed], now).estado, "falhou");
         assert_eq!(derive("a1", "Ana", "", None, &[], now).estado, "ocioso");
+    }
+
+    #[test]
+    fn falha_repetida_avisa_uma_vez() {
+        let now = 1_000_000;
+        let ok = task("t0", Status::Done, now - 10_000);
+        let fails: Vec<Task> = (1..=5).map(|i| task(&format!("f{i}"), Status::Failed, now - 10_000 + i * 1000)).collect();
+        let mut all: Vec<&Task> = vec![&ok];
+        let mut avisos = 0;
+        for f in &fails {
+            all.push(f);
+            let p = derive("a1", "Ana", "", None, &all, now);
+            assert_eq!(p.estado, "falhou");
+            avisos += p.avisar as u32;
+        }
+        // 5 falhas seguidas: 1 aviso só, e o contador mostra as 5.
+        assert_eq!(avisos, 1);
+        assert_eq!(derive("a1", "Ana", "", None, &all, now).falhas_seguidas, 5);
+        // Cancelar não conta como sucesso nem como falha.
+        let cancel = task("c1", Status::Cancelled, now - 1);
+        all.push(&cancel);
+        assert_eq!(fail_streak(&all), 5);
+        // Um sucesso zera; a próxima falha avisa de novo.
+        let ok2 = task("t9", Status::Done, now);
+        let f6 = task("f6", Status::Failed, now + 1);
+        all.push(&ok2);
+        assert_eq!(fail_streak(&all), 0);
+        all.push(&f6);
+        let p = derive("a1", "Ana", "", None, &all, now + 1);
+        assert!(p.avisar);
+        assert_eq!(p.falhas_seguidas, 1);
     }
 
     #[test]
