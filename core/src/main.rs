@@ -922,7 +922,15 @@ async fn main() {
     if args.first().map(String::as_str) == Some("hw") {
         std::process::exit(hardware::cli(&paths.home, &args[1..]));
     }
-    let (cfg, token) = config::load(&paths).expect("não consegui carregar a configuração");
+    // Config estragada é erro claro, sem pânico: com `panic = "abort"` o Windows
+    // ainda segurava o processo morto para o relatório de falhas.
+    let (cfg, token) = match config::load(&paths) {
+        Ok(v) => v,
+        Err(e) => {
+            eprintln!("oficinad: não consegui carregar a configuração em {}: {e}", paths.home.display());
+            std::process::exit(78);
+        }
+    };
     let listen = cfg.listen.clone();
     let store = store::Store::open(paths.state(), paths.home.join("conversas"));
     tokio::spawn(store.clone().persist_loop());

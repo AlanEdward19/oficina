@@ -236,6 +236,10 @@ Roda no core, num ciclo de 500 ms (0,03% de CPU), e fica em `mind.json`.
   menu, escreve em `HKCU\…\Run`. Clique no ícone da bandeja abre a conversa.
 - **Atividade** (Ajustes da Dock, só em casa): a lista do `/v1/activity`, mais nova primeiro, com filtro por quem
   pediu (você, Faísca, missões, repasses). Falhas em vermelho.
+- **O core volta sozinho.** O app confere a cada 5 s se o `oficinad` que ele ligou ainda está vivo e, se caiu, liga
+  de novo: até 5 vezes em 10 minutos. O que o core escreve ao parar vai para `oficinad.log`, na pasta da Oficina
+  (recomeça depois de 1 MB). `config.json` inválido não é pânico: o core sai com o código 78 e uma linha dizendo o
+  quê, e o app não insiste. Como as páginas vêm do core, esse aviso (e o de quedas demais) é uma caixa do Windows.
 - **Leve parado.** Com a Dock à vista, o medidor (janelas, processador, bateria) olha a cada 1,5 s; com ela escondida, a
   cada 6 s; desligada, a cada 20 s, e acorda na hora quando ela reaparece. Os dados do WebView2 ficam em
   `%LOCALAPPDATA%\Oficina\WebView2`, não ao lado do executável (que pode estar numa pasta só de leitura).
