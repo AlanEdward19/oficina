@@ -141,10 +141,10 @@ def collect():
     for f in sorted(ui.glob("*.html")):
         src = f.read_text(encoding="utf-8")
         rel = f.relative_to(ROOT).as_posix()
-        scan_calls(src, ["t", "tn"], keys, rel, errors, plural)
+        scan_calls(src, ["t", "tn", "texto"], keys, rel, errors, plural)
         scan_static(src, keys, rel)
     for f in sorted(ui.glob("*.js")):
-        scan_calls(f.read_text(encoding="utf-8"), ["t", "tn"], keys, f.relative_to(ROOT).as_posix(), errors, plural)
+        scan_calls(f.read_text(encoding="utf-8"), ["t", "tn", "texto"], keys, f.relative_to(ROOT).as_posix(), errors, plural)
     for d in ("core/src", "desktop/src"):
         for f in sorted((ROOT / d).rglob("*.rs")):
             if f.name == "lang.rs":

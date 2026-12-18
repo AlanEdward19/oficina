@@ -66,6 +66,7 @@ The Windows and Linux app follows the person's language list (on Windows, the MU
 - **Desktop app** (`desktop/src/`): `tr("Sair da Oficina")` and `trf("Conectado à Faísca de {0}", &[&host])`.
 - **Core** (`core/src/`): `lang::tr` / `lang::trf` for what Faísca says by herself; `lang::reply_rule()` in prompts, so she answers in the person's language.
 - The first argument is always a string literal in double quotes: the build and the check find keys by reading the code. Never `t(variable)`.
+- A value that comes from the core (a tool name, a result, an action waiting for approval) goes through `tv(value)` in the page, and each possible value is listed once in that page with `texto("criou")`, which only puts the key in the page's catalog. In the core, the same marker is `lang::texto("…")`, translated later with `lang::traduz`.
 - Brand names are not translated: Oficina, Faísca, Claude.
 
 To add or change a text:

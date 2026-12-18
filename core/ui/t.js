@@ -7,12 +7,16 @@
 // Datas e números: LOC (o lang da página) com toLocale…/Intl, nunca à mão.
 // Na marcação estática, data-t traduz o texto do elemento; data-t="placeholder"
 // traduz os atributos listados. Uma vez só, na carga.
+// Valores que chegam do núcleo (nome de ferramenta, resultado, ação a aprovar):
+// tv(valor) traduz; cada valor possível aparece uma vez na página com texto("…"),
+// que não faz nada além de pôr a chave no catálogo da página.
 (() => {
   if (window.t) return;
   const L = window.OFICINA_LANG || null;
   const LOC = window.LOC = document.documentElement.lang || "pt-BR";
   const fill = (r, a) => a.length ? r.replace(/\{(\d+)\}/g, (m, i) => a[i] ?? m) : r;
-  window.t = L ? (s, ...a) => fill(L[s] ?? s, a) : (s, ...a) => fill(s, a);
+  window.t = window.tv = L ? (s, ...a) => fill(L[s] ?? s, a) : (s, ...a) => fill(s, a);
+  window.texto = s => s;
   let plural = null;
   window.tn = (n, one, other, ...a) => {
     const num = typeof n === "number" ? n.toLocaleString(LOC) : n;

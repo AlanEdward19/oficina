@@ -18,11 +18,11 @@ fn main() {
     for name in names {
         let html = fs::read_to_string(root.join("ui").join(&name)).unwrap();
         let mut keys = BTreeSet::new();
-        gerar::scan_calls(&html, &["t", "tn"], &mut keys);
+        gerar::scan_calls(&html, &["t", "tn", "texto"], &mut keys);
         gerar::scan_static(&html, &mut keys);
         for s in gerar::page_scripts(&html) {
             if let Ok(js) = fs::read_to_string(root.join("ui").join(&s)) {
-                gerar::scan_calls(&js, &["t", "tn"], &mut keys);
+                gerar::scan_calls(&js, &["t", "tn", "texto"], &mut keys);
             }
         }
         all.extend(keys.iter().cloned());
