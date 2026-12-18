@@ -299,6 +299,31 @@ Roda no core, num ciclo de 500 ms (0,03% de CPU), e fica em `mind.json`.
   nada; Win+E, Win+L e os outros atalhos seguem para o Windows. Com "Menus do Windows" ou a Dock escondida, o gancho nem
   existe. Com um programa de administrador na frente, o Windows não mostra as teclas a quem não é, e abre o menu dele. A lista de apps e os recentes ficam no computador. Shell e áudio são falados por COM sem dependência nova
   (`com.rs`).
+- **Central rápida autossuficiente** (`desktop/src/wifi.rs`, `central.rs`; `centralSub` na página). Cada bloco abre um
+  painel dentro da central, com voltar e lista em linhas finas, e nunca o flyout do Windows. Nada é lido com a central
+  fechada nem de tempos em tempos: cada painel pede o estado ao abrir (`painel:<nome>`), numa thread, e a resposta vem em
+  `Dock.painel`.
+  - Wi-Fi pela WLAN API: rádio, redes e sinal. A lista que o Windows já tem vai na hora, e a da varredura (`WlanScan`
+    com aviso de fim) chega depois. Rede salva entra pelo perfil. Rede nova entra com a senha num perfil temporário,
+    que o Windows não guarda; a senha não é escrita em lugar nenhum.
+  - Ligar e desligar os rádios de Wi-Fi e Bluetooth: `Windows.Devices.Radios`, por um PowerShell só no clique (como o
+    widget de mídia).
+  - Bluetooth: os pareados pela API clássica. Conectar e desconectar um aparelho não tem API pública; "Adicionar
+    dispositivo…" abre as Configurações.
+  - Projetar: os quatro modos do Win+P com `SetDisplayConfig`.
+  - Brilho: só com painel interno (`\\.\LCD`, notebook).
+  - Capturar: o Recorte do sistema (`ms-screenclip:`).
+  - Luz noturna: o Windows não tem API pública para ela, e a central diz isso.
+  - Avisos: os recados da Faísca desde que a Oficina abriu e o Não perturbe da Oficina (`dnd` no visual), que cala a
+    Faísca e a Dock.
+  - "Painel do Windows" fica como saída de emergência.
+  - No Linux os painéis dizem que ainda não estão disponíveis: NetworkManager e BlueZ por D-Bus ficam para depois.
+- **Bandeja e capturas por eventos** (`desktop/src/tray.rs`, `vigia.rs`, `captura.rs`).
+  - Clique num ícone da bandeja: o dono vem para a frente, o aviso leva o lugar do ícone e a nossa `Shell_TrayWnd`
+    responde ao `Shell_NotifyIconGetRect` com esse lugar.
+  - A central espera o menu do app fechar (ganchos `MENUPOPUPSTART/END` e janela da frente) antes de fechar.
+  - Uma sobreposição de captura de outro app (Lightshot, ShareX, Recorte…) tira a Dock do topo e da borda até fechar.
+    A regra pura fica em `captura.rs`; os ganchos `SetWinEventHook` ficam em `vigia.rs`, sem polling.
 - **A Faísca mora na Dock** (`desktop/src/walk.rs`), como no Mac: fica na casinha (a janela dela escondida e suspensa) e,
   de 25 a 70 s, decide se sai. Inquieta (carente, entediada) sai mais; dormindo, fica ou volta. Fora, pula da casinha,
   passeia pela barra ou pelo chão da tela, cai quando sai da barra e, depois de 1,5 a 4 min, anda de volta e mergulha
