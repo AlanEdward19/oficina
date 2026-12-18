@@ -1393,6 +1393,13 @@ fn keep_front(pet: &Window, dock: &Window) {
 fn pet_floor(d: &DockWin, edge: Edge, dock_on: bool) -> (walk::Floor, Option<f64>) {
     let (ax, ay, aw, ah) = d.area;
     let mut floor = walk::Floor { bar: None, ground: ay + ah, left: ax, right: ax + aw };
+    // A Faísca afunda 3 pt no chão (`put_pet`): no Windows e no Mac isso cai em
+    // cima da barra do sistema; no Linux, sem painel embaixo, o chão é a borda
+    // da tela e o pé dela sumia.
+    #[cfg(target_os = "linux")]
+    {
+        floor.ground -= 3.0 * d.monitor.scale_factor();
+    }
     let mut door = None;
     if dock_on && edge == Edge::Bottom {
         if let Some((bar, home)) = d.geo.and_then(|g| Some((on_screen(d, g.0, edge)?, on_screen(d, g.1, edge)?))) {

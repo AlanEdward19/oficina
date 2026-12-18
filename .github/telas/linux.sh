@@ -25,7 +25,8 @@ measure() { # <rótulo> <segundos de medida>
     local b n rss pct
     b=$(awk '{print $14+$15}' /proc/$i/stat); n=$(cat /proc/$i/comm); rss=$(awk '/VmRSS/{print int($2/1024)}' /proc/$i/status)
     pct=$(echo "scale=2; 100*($b-${a[$i]:-0})/$hz/$2" | bc)
-    printf "%7s%%  %5s MB  %s\n" "$pct" "$rss" "$n" >> "$out/relatorio.txt"
+    # O pid separa as páginas: a do WebKit mais nova é a da ilha (nasce por último).
+    printf "%7s%%  %5s MB  %s (%s)\n" "$pct" "$rss" "$n" "$i" >> "$out/relatorio.txt"
     tot=$(echo "$tot+$pct" | bc)
   done
   echo "  total: $tot%" >> "$out/relatorio.txt"
@@ -118,7 +119,16 @@ sleep 15
 api http://127.0.0.1:7878/v1/agents > "$out/ilha-agentes.json"
 # A lista do gerenciador e o tipo da ilha, para conferir sem olhar a imagem.
 janelas > "$out/x11-ilha.txt" 2>&1
+# A Faísca andando também gasta: onde ela estava antes e depois de cada medida.
+pet_at() { xdotool search --name '^Faísca$' getwindowgeometry 2>/dev/null | grep Position | sed "s/^/  Faísca $1: /" >> "$out/relatorio.txt"; }
+pet_at antes
 measure ilha 30
+pet_at depois
+# A mesma ilha um minuto depois, com o agente ainda trabalhando: o que sobra é o
+# compasso de um segundo da ilha.
+sleep 60
+measure ilha-depois 30
+pet_at depois
 # Mouse em cima: a lista abre.
 xdotool mousemove 683 16; sleep 2
 import -window root "$out/ilha-aberta.png"
