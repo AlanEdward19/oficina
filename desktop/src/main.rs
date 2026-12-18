@@ -294,9 +294,98 @@ fn away_mark() -> PathBuf {
     data_dir().join("corpo")
 }
 
-/// Em casa ou na rede? Esperar a rede leva 2 s, então só espera quem já morou em
-/// outra ou pediu para procurar. Os outros abrem em casa na hora, e a busca segue
-/// por trás (o `true` que volta; ver `UserEvent::Found`).
+/// A ilha dos agentes: uma pílula no topo da tela com quem trabalha, quem
+/// espera aprovação e quem acabou. Só no computador que tem o core; a janela
+/// fica escondida até a página pedir um tamanho (ver `core/ui/ilha.html`).
+fn make_ilha(target: &tao::event_loop::EventLoopWindowTarget<UserEvent>, mode: &Mode, proxy: &tao::event_loop::EventLoopProxy<UserEvent>) -> Option<(Window, WebView)> {
+    let mut b = WindowBuilder::new()
+        .with_title("Agentes")
+        .with_decorations(false)
+        .with_transparent(true)
+        .with_always_on_top(true)
+        .with_resizable(false)
+        .with_focused(false)
+        // O WebView2 recusa janela que nasce escondida: nasce fora da tela e
+        // se esconde depois de montada.
+        .with_position(PhysicalPosition::new(-32000, -32000))
+        .with_inner_size(LogicalSize::new(240.0, 54.0));
+    #[cfg(windows)]
+    {
+        use tao::platform::windows::WindowBuilderExtWindows;
+        b = b.with_skip_taskbar(true).with_no_redirection_bitmap(true);
+    }
+    let win = b.build(target).ok()?;
+    #[cfg(windows)]
+    square_corners(&win);
+    let p = proxy.clone();
+    let view = WebViewBuilder::new_with_web_context(&mut web_context())
+        .with_transparent(true)
+        .with_initialization_script(mode.script())
+        .with_url(format!("{}/ui/ilha.html", mode.base()))
+        .with_ipc_handler(move |req| {
+            let _ = p.send_event(UserEvent::Ilha(req.body().clone()));
+        })
+        .attach(&win)
+        .ok()?;
+    set_shown(&win, false);
+    Some((win, view))
+}
+
+/// Ouve o `/v1/events` do core (um fio parado no `read`, sem custo) e avisa
+/// quando um agente começa a trabalhar, pede aprovação ou falha pela primeira vez.
+fn watch_agents(token: String, proxy: tao::event_loop::EventLoopProxy<UserEvent>) {
+    std::thread::spawn(move || {
+        loop {
+            // Ao conectar: alguém já está ativo?
+            if let Some(body) = http_get_auth(MAIN_PORT, "/v1/agents", &token)
+                && agents_active(&body)
+            {
+                let _ = proxy.send_event(UserEvent::Agents);
+            }
+            if let Ok(mut sock) = TcpStream::connect_timeout(&std::net::SocketAddr::from(([127, 0, 0, 1], MAIN_PORT)), Duration::from_secs(3)) {
+                let req = format!("GET /v1/events HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer {token}\r\nAccept: text/event-stream\r\n\r\n");
+                if sock.write_all(req.as_bytes()).is_ok() {
+                    let mut buf = [0u8; 8192];
+                    let mut carry = String::new();
+                    while let Ok(n) = sock.read(&mut buf) {
+                        if n == 0 {
+                            break;
+                        }
+                        carry.push_str(&String::from_utf8_lossy(&buf[..n]));
+                        while let Some(i) = carry.find('\n') {
+                            let line: String = carry.drain(..=i).collect();
+                            if line.contains("\"kind\":\"agent\"") && agents_active(&line) {
+                                let _ = proxy.send_event(UserEvent::Agents);
+                            }
+                        }
+                        // Um bloco sem fim de linha não cresce sem limite.
+                        if carry.len() > 1 << 20 {
+                            carry.clear();
+                        }
+                    }
+                }
+            }
+            std::thread::sleep(Duration::from_secs(3));
+        }
+    });
+}
+
+/// O texto (a lista ou um evento) tem agente que pede a ilha?
+fn agents_active(json: &str) -> bool {
+    json.contains("\"estado\":\"trabalhando\"")
+        || json.contains("\"estado\":\"aguardando_aprovacao\"")
+        || (json.contains("\"estado\":\"falhou\"") && json.contains("\"avisar\":true"))
+}
+
+fn http_get_auth(port: u16, path: &str, token: &str) -> Option<String> {
+    let mut s = TcpStream::connect_timeout(&std::net::SocketAddr::from(([127, 0, 0, 1], port)), Duration::from_secs(3)).ok()?;
+    s.set_read_timeout(Some(Duration::from_secs(5))).ok()?;
+    s.write_all(format!("GET {path} HTTP/1.1\r\nHost: 127.0.0.1\r\nAuthorization: Bearer {token}\r\nConnection: close\r\n\r\n").as_bytes()).ok()?;
+    let mut out = String::new();
+    s.read_to_string(&mut out).ok()?;
+    Some(out)
+}
+
 /// A ilha pede de novo o lugar dela (mudou o monitor ou a beira da Dock).
 fn ilha_again(ilha: &Option<(Window, WebView)>) {
     if let Some((_, view)) = ilha {
@@ -304,6 +393,9 @@ fn ilha_again(ilha: &Option<(Window, WebView)>) {
     }
 }
 
+/// Em casa ou na rede? Esperar a rede leva 2 s, então só espera quem já morou em
+/// outra ou pediu para procurar. Os outros abrem em casa na hora, e a busca segue
+/// por trás (o `true` que volta; ver `UserEvent::Found`).
 fn find_faisca(search: bool) -> Option<(Mode, bool)> {
     if !search && !away_mark().exists() {
         return start_home().map(|m| (m, true));
@@ -466,6 +558,8 @@ enum UserEvent {
     Pet(String),
     /// Mensagem da ilha dos agentes (topo da tela).
     Ilha(String),
+    /// Um agente começou a trabalhar ou pede atenção: a ilha precisa existir.
+    Agents,
     /// Mensagem da Dock de um monitor (índice em `docks`).
     Dock(usize, String),
     /// Ícone pronto: caminho do app e PNG em base64.
@@ -1419,39 +1513,14 @@ fn main() {
         .attach(&pet)
         .expect("pet");
 
-    // A ilha dos agentes: uma pílula no topo da tela com quem trabalha, quem
-    // espera aprovação e quem acabou. Só no computador que tem o core; a janela
-    // fica escondida até a página pedir um tamanho (ver `core/ui/ilha.html`).
-    let ilha: Option<(Window, WebView)> = matches!(mode, Mode::Home { .. }).then(|| {
-        let mut b = WindowBuilder::new()
-            .with_title("Agentes")
-            .with_decorations(false)
-            .with_transparent(true)
-            .with_always_on_top(true)
-            .with_resizable(false)
-            .with_focused(false)
-            .with_visible(false)
-            .with_inner_size(LogicalSize::new(240.0, 54.0));
-        #[cfg(windows)]
-        {
-            use tao::platform::windows::WindowBuilderExtWindows;
-            b = b.with_skip_taskbar(true).with_no_redirection_bitmap(true);
-        }
-        let win = b.build(&event_loop).ok()?;
-        #[cfg(windows)]
-        square_corners(&win);
-        let p = proxy.clone();
-        let view = WebViewBuilder::new_with_web_context(&mut web_context())
-            .with_transparent(true)
-            .with_initialization_script(mode.script())
-            .with_url(format!("{}/ui/ilha.html", mode.base()))
-            .with_ipc_handler(move |req| {
-                let _ = p.send_event(UserEvent::Ilha(req.body().clone()));
-            })
-            .attach(&win)
-            .ok()?;
-        Some((win, view))
-    }).flatten();
+    // A ilha dos agentes só existe enquanto tem o que mostrar: nasce quando um
+    // agente começa a trabalhar (ver `watch_agents`) e é desfeita um minuto
+    // depois de sumir, como a conversa.
+    let mut ilha: Option<(Window, WebView)> = None;
+    let mut ilha_gone: Option<Instant> = None;
+    if let Mode::Home { token } = &mode {
+        watch_agents(token.clone(), proxy.clone());
+    }
 
     // A página pediu para aparecer; com um app em tela cheia ela espera.
     let mut ilha_want = false;
@@ -1799,6 +1868,8 @@ fn main() {
         let next = docks.iter().filter_map(|d| d.leaving).fold(next, |a, t| a.min(t));
         let chat_gone = chat_closed.map(|t| t + Duration::from_secs(60));
         let next = chat_gone.map_or(next, |t| t.min(next));
+        let ilha_end = ilha_gone.map(|t| t + Duration::from_secs(60));
+        let next = ilha_end.map_or(next, |t| t.min(next));
         *flow = ControlFlow::WaitUntil(tray_until.map_or(next, |t| t.min(next)));
         match event {
             Event::NewEvents(StartCause::ResumeTimeReached { .. }) => {
@@ -1811,6 +1882,13 @@ fn main() {
                         if dock_data.visible {
                             set_taskbar_visible(false);
                         }
+                    }
+                }
+                // A ilha escondida há um minuto: o WebView dela sai da memória.
+                if ilha_end.is_some_and(|t| Instant::now() >= t) {
+                    ilha_gone = None;
+                    if ilha.as_ref().is_some_and(|(w, _)| !w.is_visible()) {
+                        ilha = None;
                     }
                 }
                 if chat_gone.is_some_and(|t| Instant::now() >= t) {
@@ -1971,7 +2049,14 @@ fn main() {
                     chat_closed = Some(Instant::now());
                 }
             }
+            Event::UserEvent(UserEvent::Agents) => {
+                if ilha.is_none() {
+                    ilha = make_ilha(target, &mode, &proxy);
+                }
+                ilha_gone = None;
+            }
             Event::UserEvent(UserEvent::Ilha(msg)) => {
+                ilha_gone = (msg == "ilha:hide").then(Instant::now);
                 if let Some((win, _)) = &ilha {
                     let size = msg.strip_prefix("ilha:size:").map(|r| r.split(':').collect::<Vec<_>>());
                     if msg == "ilha:chat" {
@@ -3063,6 +3148,16 @@ fn settings_tint(token: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ilha_nasce_so_com_agente_ativo() {
+        assert!(agents_active(r#"data: {"kind":"agent","agent":{"id":"a1","estado":"trabalhando"}}"#));
+        assert!(agents_active(r#"[{"id":"faisca","estado":"ocioso"},{"id":"a1","estado":"aguardando_aprovacao"}]"#));
+        assert!(agents_active(r#"{"estado":"falhou","falhas_seguidas":1,"avisar":true}"#));
+        // Falha repetida (regra de fadiga) e quem só terminou não acordam a ilha.
+        assert!(!agents_active(r#"{"estado":"falhou","falhas_seguidas":3,"avisar":false}"#));
+        assert!(!agents_active(r#"[{"id":"faisca","estado":"ocioso"},{"id":"a1","estado":"concluido"}]"#));
+    }
 
     #[test]
     fn a_propria_oficina_se_reconhece_pelo_endereco() {
