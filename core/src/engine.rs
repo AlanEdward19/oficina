@@ -68,6 +68,8 @@ pub struct Engine {
     pub voice: Voice,
     /// Registro de atividade: ferramentas que os agentes usam (`audit.rs`).
     pub audit: crate::audit::Audit,
+    /// Aprovações por nome de ação (`approvals.rs`).
+    pub approvals: crate::approvals::Approvals,
     /// Última vez que o PR do branch atual foi consultado no GitHub.
     pr_checked: Mutex<(String, u64, Option<context::FailingPr>)>,
 }
@@ -151,6 +153,7 @@ pub(crate) const STREAM_ARGS: [&str; 6] = [
 impl Engine {
     pub fn new(store: Arc<Store>, cfg: Config, paths: Paths) -> Arc<Self> {
         let audit = crate::audit::Audit::new(&paths.home);
+        let approvals = crate::approvals::Approvals::open(paths.home.join("aprovacoes.json"));
         let local = Semaphore::new(cfg.max_local_tasks.max(1));
         let mind = Arc::new(Mind::open(paths.home.join("mind.json"), store.tx.clone()));
         let convs = Conversations::open(paths.home.join("conversas.json"));
@@ -186,6 +189,7 @@ impl Engine {
             presence,
             voice: Voice::default(),
             audit,
+            approvals,
             pr_checked: Mutex::new((String::new(), 0, None)),
         })
     }
@@ -275,6 +279,11 @@ impl Engine {
 
     /// Só tarefas à espera de aprovação podem ser liberadas.
     pub fn approve(self: &Arc<Self>, id: &str) -> Option<Task> {
+        // Uma ação do agente esperando: "Aprovar" libera essa ação, uma vez.
+        if let Some(r) = self.approvals.pending_for(id) {
+            self.answer_approval(&r.id, true, "once", None).ok()?;
+            return self.store.get(id);
+        }
         let t = self.store.get(id)?;
         if t.status != Status::AwaitingApproval {
             return None;
@@ -385,6 +394,7 @@ impl Engine {
             return Some(t);
         }
         let task = self.store.update(id, |t| t.status = Status::Cancelled)?;
+        self.deny_pending(id);
         if let Some(a) = task.agent.as_deref() {
             self.mission_cancelled(a);
         }
@@ -419,6 +429,7 @@ impl Engine {
     pub(crate) fn finish(&self, id: &str, result: Result<Option<String>, String>) {
         let ok = result.is_ok();
         let done = self.store.update(id, |t| {
+            t.approval = None;
             if t.status == Status::Cancelled {
                 return;
             }
@@ -755,10 +766,10 @@ impl Engine {
                 }
                 self.store.update(id, |t| t.machine = Some(self.name.clone()));
                 let mut cmd = claude_cmd(&self.claude);
-                cmd.current_dir(self.paths.workspace())
-                    .args(STREAM_ARGS)
-                    .args(["--permission-mode", "acceptEdits", "--allowedTools"])
-                    .args(&self.cfg.allowed_tools);
+                cmd.current_dir(self.paths.workspace()).args(STREAM_ARGS);
+                let _asks = self.approval_run(id, &mut cmd);
+                let tools = self.cfg.allowed_tools.iter().filter(|t| !crate::approvals::rule_is_sensitive(t));
+                cmd.args(["--permission-mode", "acceptEdits", "--allowedTools"]).args(tools);
                 let result = self.stream(id, cmd, prompt, false).await;
                 self.finish(id, result.map(|o| Some(o.text)));
             }
@@ -858,7 +869,7 @@ impl Engine {
     }
 
     /// Quem pediu a tarefa, para o registro de atividade.
-    fn initiator(&self, t: &crate::store::Task) -> &'static str {
+    pub(crate) fn initiator(&self, t: &crate::store::Task) -> &'static str {
         let mission = t.agent.as_deref().and_then(|a| self.factory.agent(a)).is_some_and(|a| a.mission.as_ref().is_some_and(|m| m.status == "rodando"));
         if mission {
             "missao"
@@ -887,6 +898,7 @@ impl Engine {
             ferramenta,
             resultado: resultado.into(),
             quem: quem.clone(),
+            escopo: None,
         };
         for (tool_id, name) in used {
             self.audit.record(&entry(name.clone(), "usou"));

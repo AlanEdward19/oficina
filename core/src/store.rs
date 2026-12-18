@@ -72,6 +72,9 @@ pub struct Task {
     pub output: String,
     pub url: Option<String>,
     pub error: Option<String>,
+    /// A pergunta aberta: uma ação sensível do agente esperando a pessoa.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub approval: Option<crate::approvals::Request>,
     pub created_at: u64,
     pub updated_at: u64,
 }
@@ -114,7 +117,9 @@ impl Store {
             .and_then(|b| serde_json::from_slice(&b).ok())
             .unwrap_or_default();
         for t in &mut tasks {
-            if matches!(t.status, Status::Queued | Status::Running) {
+            // Uma pergunta aberta morreu com o processo do agente.
+            let asking = t.approval.take().is_some();
+            if asking || matches!(t.status, Status::Queued | Status::Running) {
                 t.status = Status::Failed;
                 t.error = Some("Interrompida: o core foi reiniciado.".into());
             }
@@ -146,6 +151,7 @@ impl Store {
             output: String::new(),
             url: None,
             error: None,
+            approval: None,
             created_at: now,
             updated_at: now,
         };
