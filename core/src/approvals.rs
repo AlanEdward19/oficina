@@ -11,7 +11,7 @@
 //! liberado continua negado, como antes.
 //!
 //! Respostas: uma vez, nesta conversa, sempre (agente + ação + projeto exatos,
-//! com prazo opcional) ou negar. A consulta são dois `HashMap`/`HashSet`: O(1).
+//! com prazo opcional) ou recusar. A consulta são dois `HashMap`/`HashSet`: O(1).
 //! Limitações em `docs/APROVACOES.md`.
 
 use serde::{Deserialize, Serialize};
@@ -67,7 +67,7 @@ fn depth(program: &str, first: &str) -> usize {
 }
 
 pub const SCOPES: [&str; 3] = ["once", "conversation", "always"];
-/// Quanto a pergunta espera por uma resposta antes de negar sozinha.
+/// Quanto a pergunta espera por uma resposta antes de recusar sozinha.
 pub const WAIT: std::time::Duration = std::time::Duration::from_secs(30 * 60);
 
 /// Uma ação sensível reconhecida.
@@ -264,7 +264,7 @@ pub struct Request {
     pub scopes: Vec<String>,
 }
 
-/// Liberado para sempre: agente + ação + projeto exatos.
+/// Aprovado para sempre: agente + ação + projeto exatos.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Grant {
     pub id: String,
@@ -345,7 +345,7 @@ impl Approvals {
         }
     }
 
-    /// Já liberado? Devolve o escopo que liberou ("always" ou "conversation").
+    /// Já liberado? Devolve o escopo que aprovou ("always" ou "conversation").
     pub fn allowed(&self, who: &Who, action: &str, now: u64) -> Option<&'static str> {
         let k = key(&who.agent_id, action, &who.project);
         if self.saved.lock().unwrap().get(&k).is_some_and(|g| g.until.is_none_or(|u| u > now)) {
@@ -385,7 +385,7 @@ impl Approvals {
         }
     }
 
-    /// As liberadas para sempre que ainda valem, mais nova primeiro.
+    /// As aprovadas para sempre que ainda valem, mais nova primeiro.
     pub fn saved(&self, now: u64) -> Vec<Grant> {
         let mut saved = self.saved.lock().unwrap();
         let before = saved.len();
@@ -491,13 +491,13 @@ impl Approvals {
 }
 
 /// A pergunta de uma tarefa inteira que espera aprovação (rodar no computador,
-/// criar agente, abrir issue, executar o plano da missão): só "uma vez".
+/// criar agente, abrir pedido de melhoria, executar o plano da missão): só "uma vez".
 pub fn task_request(t: &crate::store::Task, agent_id: &str, agent: &str) -> Option<Request> {
     use crate::store::Target;
     let action = match t.target {
         Target::Machine => "executar no computador",
         Target::NewAgent => "criar agente",
-        Target::Request => "abrir issue",
+        Target::Request => "abrir pedido de melhoria",
         Target::Agent => "executar o plano",
         _ => return None,
     };
@@ -584,7 +584,7 @@ impl Engine {
         });
     }
 
-    /// Uma linha na Atividade: liberou ou negou, com o escopo.
+    /// Uma linha na Atividade: aprovou ou recusou, com o escopo.
     fn record_approval(&self, task: &str, who: &Who, action: &str, resultado: &str, escopo: Option<&str>) {
         let quem = self.store.get(task).map_or("pessoa", |t| self.initiator(&t)).to_string();
         self.audit.record(&crate::audit::Entry {
@@ -611,7 +611,7 @@ impl Engine {
         let who = self.approval_who(&t);
         for a in acts {
             if let Some(scope) = self.approvals.allowed(&who, &a.name, now_ms()) {
-                self.record_approval(&task, &who, &a.name, "liberou", Some(scope));
+                self.record_approval(&task, &who, &a.name, "aprovou", Some(scope));
                 continue;
             }
             let (req, rx) = self.approvals.ask(who.clone(), &a, tool, now_ms());
@@ -623,7 +623,7 @@ impl Engine {
             self.sync_approval(&task);
             match answer {
                 Ok(Ok(ans)) if ans.allow => {}
-                Ok(Ok(_)) => return Some(Err(format!("A pessoa negou: {}. Não tente de novo nem por outro caminho; siga sem essa ação.", a.name))),
+                Ok(Ok(_)) => return Some(Err(format!("A pessoa recusou: {}. Não tente de novo nem por outro caminho; siga sem essa ação.", a.name))),
                 _ => return Some(Err(format!("Ninguém respondeu a tempo. {} não foi feito.", a.name))),
             }
         }
@@ -643,7 +643,7 @@ impl Engine {
         let answer = Answer { allow, scope: scope.into(), until: until.filter(|_| scope == "always") };
         if self.approvals.is_pending(id) {
             let (who, req) = self.approvals.answer(id, answer, now).map_err(|e| if e == "scope" { (400, "escopo não vale para esta pergunta") } else { (404, "pergunta não existe") })?;
-            self.record_approval(&who.task, &who, &req.action, if allow { "liberou" } else { "negou" }, Some(scope));
+            self.record_approval(&who.task, &who, &req.action, if allow { "aprovou" } else { "recusou" }, Some(scope));
             self.sync_approval(&who.task);
             return Ok(());
         }
@@ -656,7 +656,7 @@ impl Engine {
         }
         let who = self.approval_who(&t);
         let action = task_request(&t, &who.agent_id, &who.agent).map_or_else(|| "tarefa".to_string(), |r| r.action);
-        self.record_approval(id, &who, &action, if allow { "liberou" } else { "negou" }, Some(scope));
+        self.record_approval(id, &who, &action, if allow { "aprovou" } else { "recusou" }, Some(scope));
         if allow {
             self.approve(id).ok_or((409, "nada esperando aprovação"))?;
         } else {
@@ -824,7 +824,7 @@ mod tests {
         let (w, r) = a.answer(&req.id, Answer { allow: false, scope: "once".into(), until: None }, 6).unwrap();
         assert_eq!((w.agent_id.as_str(), r.action.as_str()), ("ana", "git push"));
         assert!(!rx.try_recv().unwrap().allow);
-        assert!(a.allowed(&who("ana", "/p/loja", None), "git push", 7).is_none(), "negar não libera nada");
+        assert!(a.allowed(&who("ana", "/p/loja", None), "git push", 7).is_none(), "recusar não aprova nada");
         assert_eq!(a.answer(&req.id, allow("once"), 7).unwrap_err(), "not_found");
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -928,8 +928,8 @@ mod tests {
     }
 
     #[tokio::test(flavor = "current_thread")]
-    async fn negar_fica_na_atividade() {
-        let c = casa("negar");
+    async fn recusar_fica_na_atividade() {
+        let c = casa("recusar");
         let e = &c.engine;
         let (task, nonce) = rodando(e, "Ana", &c.dir.join("loja"));
         let me = e.clone();
@@ -938,20 +938,20 @@ mod tests {
         let req = espera_pergunta(e, &task).await;
         e.answer_approval(&req.id, false, "once", None).unwrap();
         let verdict = call.await.unwrap().unwrap();
-        assert!(verdict.unwrap_err().contains("negou: rm"));
+        assert!(verdict.unwrap_err().contains("recusou: rm"));
         let log = e.audit.recent(None, 10);
-        assert_eq!((log[0].ferramenta.as_str(), log[0].resultado.as_str()), ("rm", "negou"));
+        assert_eq!((log[0].ferramenta.as_str(), log[0].resultado.as_str()), ("rm", "recusou"));
         assert_eq!(log[0].tarefa, task);
         assert!(log[0].agente.is_some());
 
-        // Cancelar com a pergunta aberta (Recusar ou Parar todos) também nega e registra.
+        // Parar com a pergunta aberta (Recusar antigo ou Parar todos) também recusa e registra.
         let me = e.clone();
         let call = tokio::spawn(async move { me.decide_tool(&nonce, "Bash", &push()).await });
         espera_pergunta(e, &task).await;
         e.cancel(&task);
         assert!(call.await.unwrap().unwrap().is_err());
         let log = e.audit.recent(None, 10);
-        assert_eq!((log[0].ferramenta.as_str(), log[0].resultado.as_str()), ("git push", "negou"));
+        assert_eq!((log[0].ferramenta.as_str(), log[0].resultado.as_str()), ("git push", "recusou"));
         let tk = e.store.get(&task).unwrap();
         assert_eq!((tk.status, tk.approval), (Status::Cancelled, None));
     }
@@ -971,7 +971,7 @@ mod tests {
         // Mesma combinação: passa sem perguntar, e a Atividade diz por quê.
         assert_eq!(e.decide_tool(&nonce, "Bash", &json!({ "command": "git -C . push -f" })).await, Some(Ok(())));
         let log = e.audit.recent(None, 1);
-        assert_eq!((log[0].resultado.as_str(), log[0].escopo.as_deref()), ("liberou", Some("always")));
+        assert_eq!((log[0].resultado.as_str(), log[0].escopo.as_deref()), ("aprovou", Some("always")));
 
         let pergunta = |nonce: String, tool: &'static str, input: Value| {
             let me = e.clone();
@@ -997,7 +997,7 @@ mod tests {
         assert_eq!((r.action.as_str(), r.project.as_deref()), ("git push", Some("site")));
         e.answer_approval(&r.id, false, "once", None).unwrap();
         assert!(call.await.unwrap().unwrap().is_err());
-        // Outro agente no projeto liberado: pergunta.
+        // Outro agente no projeto aprovado: pergunta.
         let (task_b, nonce_b) = rodando(e, "Bia", &c.dir.join("loja"));
         let call = pergunta(nonce_b, "Bash", push());
         let r = espera_pergunta(e, &task_b).await;
@@ -1079,7 +1079,7 @@ mod tests {
         assert_eq!(e.answer_approval(&t.id, true, "always", None), Err((400, "escopo não vale para esta pergunta")));
         e.answer_approval(&t.id, false, "once", None).unwrap();
         assert_eq!(e.store.get(&t.id).unwrap().status, Status::Cancelled);
-        assert_eq!(e.audit.recent(None, 1)[0].resultado, "negou");
+        assert_eq!(e.audit.recent(None, 1)[0].resultado, "recusou");
         assert_eq!(e.answer_approval(&t.id, true, "once", None), Err((409, "nada esperando aprovação")));
         assert_eq!(e.answer_approval("nao-existe", true, "once", None), Err((404, "pergunta não existe")));
         assert_eq!(e.answer_approval(&t.id, true, "para-sempre", None), Err((400, "escopo desconhecido")));

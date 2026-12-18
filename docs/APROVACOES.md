@@ -1,17 +1,17 @@
 # Aprovações por nome de ação
 
-Quando um agente da Oficina quer pagar, apagar, enviar, compartilhar, publicar ou fazer push, ele pergunta antes. A pergunta aparece na ilha dos agentes, e você responde de uma de quatro formas:
+Quando um agente da Oficina quer pagar, apagar, enviar, compartilhar, publicar ou fazer push, ele pede aprovação antes. A aprovação aparece na ilha dos agentes, e você responde de uma de quatro formas:
 
 | Resposta | Vale para |
 |---|---|
-| **Uma vez** | Só esse pedido. |
-| **Nesta conversa** | A mesma ação, do mesmo agente, no mesmo projeto, enquanto durar a conversa. Some quando o núcleo reinicia. |
-| **Sempre** | A combinação exata de agente + ação + projeto, com prazo opcional (por exemplo, até o fim de hoje). Fica guardada em `aprovacoes.json`. |
-| **Negar** | Nada é feito, e a recusa fica registrada na Atividade. |
+| **Aprovar uma vez** | Só esse pedido. |
+| **Aprovar nesta conversa** | A mesma ação, do mesmo agente, no mesmo projeto, enquanto durar a conversa. Some quando o núcleo reinicia. |
+| **Aprovar sempre** | A combinação exata de agente + ação + projeto, com prazo opcional (por exemplo, até o fim de hoje). Fica guardada em `aprovacoes.json`. |
+| **Recusar** | Nada é feito, e a recusa fica registrada na Atividade. |
 
-"Sempre" nunca se estende: outra ação, outro agente, outro projeto (até uma subpasta) ou outra ferramenta perguntam de novo. O que foi liberado para sempre aparece em **Ajustes › Atividade › Aprovações guardadas**, cada item com **Revogar**.
+"Sempre" nunca se estende: outra ação, outro agente, outro projeto (até uma subpasta) ou outra ferramenta pedem aprovação de novo. O que foi aprovado para sempre aparece em **Ajustes › Atividade › Aprovações guardadas**, cada item com **Revogar**.
 
-Toda resposta, e também "sem resposta", vira uma linha na Atividade (`/v1/activity`), com o nome da ação e o escopo. O conteúdo do comando nunca é guardado.
+Toda resposta (`aprovou`, `recusou`) e também `sem resposta` vira uma linha na Atividade (`/v1/activity`), com o nome da ação e o escopo. O conteúdo do comando nunca é guardado.
 
 ## Como a ação é reconhecida
 
@@ -41,17 +41,17 @@ Os agentes rodam o Claude Code em modo `-p` com uma lista de ferramentas liberad
 
 Além disso, qualquer regra sensível em `allowed_tools` (`config.json`) sai da lista antes de rodar. O que chega à ferramenta de aprovação e **não** é sensível continua negado, como era antes: um nome não reconhecido nunca vira permissão.
 
-A consulta ao que já foi liberado é uma busca numa tabela em memória (O(1)). O arquivo `aprovacoes.json` só é escrito quando você responde "Sempre" ou revoga.
+A consulta ao que já foi aprovado é uma busca numa tabela em memória (O(1)). O arquivo `aprovacoes.json` só é escrito quando você aprova para sempre ou revoga.
 
 ## API
 
 - A presença do agente (`GET /v1/agents`, evento `agent`) e a tarefa (evento `task`) trazem `approval: { id, action, category, tool, agent, agent_id, project, scopes }` enquanto a pergunta está aberta. `scopes` é `["once", "conversation", "always"]` (sem `conversation` quando a tarefa não tem conversa).
 - Responder: `POST /v1/approvals/{id}` com `{ "decision": "allow" | "deny", "scope": "once" | "conversation" | "always", "until": <ms, opcional> }`. O prazo é calculado pela tela, no fuso da pessoa.
-- Tarefas inteiras que esperam aprovação (rodar no computador, criar agente, abrir issue, executar o plano da missão) usam o mesmo caminho, com `id` da tarefa e só `scopes: ["once"]`.
+- Tarefas inteiras que esperam aprovação (executar no computador, criar agente, abrir pedido de melhoria, executar o plano da missão) usam o mesmo caminho, com `id` da tarefa e só `scopes: ["once"]`.
 - `GET /v1/approvals` devolve `{ pending, saved }`; `DELETE /v1/approvals/saved/{id}` revoga.
-- O caminho antigo continua: `POST /v1/tasks/{id}/approve` libera a ação aberta uma vez, e `POST /v1/tasks/{id}/cancel` nega e para a tarefa.
+- O caminho antigo continua: `POST /v1/tasks/{id}/approve` aprova a ação aberta uma vez, e `POST /v1/tasks/{id}/cancel` recusa e para a tarefa.
 
-Sem resposta em 30 minutos, a ação é negada sozinha e a Atividade registra "sem resposta". Se o núcleo reinicia com uma pergunta aberta, a tarefa vira falha.
+Sem resposta em 30 minutos, a ação é recusada sozinha e a Atividade registra "sem resposta". Se o núcleo reinicia com uma aprovação aberta, a tarefa vira falha.
 
 ## O que não é reconhecido, e por quê
 
@@ -60,8 +60,8 @@ Reconhecer pelo nome é previsível e não lê o que você escreveu, mas não en
 - **Comandos genéricos**: `curl -X POST`, `wget`, `python script.py`, `node deploy.js`, `make release`. O que eles fazem está nos argumentos ou no arquivo. Não estão na lista de liberados, então são negados (não perguntam).
 - **Shell dentro de shell**: `sh -c "git push"`, `bash -c`, `eval`, scripts `.sh`. A Oficina vê `sh`, não o que vai dentro. Também são negados por não estarem liberados.
 - **Opções que mudam o sentido**: `git branch -D`, `find -delete`, `git push` disfarçado por alias do git (`git p`). O nome é `git branch`, `find`, `git p`.
-- **Programas com subcomandos fora da tabela** (`gcloud`, `az`): entra só o nome do programa. Se o verbo não estiver no nome do programa, não pergunta, e o comando é negado se não estiver liberado.
+- **Programas com subcomandos fora da tabela** (`gcloud`, `az`): entra só o nome do programa. Se o verbo não estiver no nome do programa, não pede aprovação, e o comando é negado se não estiver liberado.
 - **Seus ajustes do Claude Code**: se `~/.claude/settings.json` libera um comando sensível que não está nas regras `ask` da Oficina (por exemplo `kubectl delete`), o Claude Code roda sem chamar a Oficina. As regras `ask` cobrem os comandos da lista `ASK_BASH`.
 - **Agentes na nuvem** (`--cloud`) e etapas só de leitura das missões: não passam por aqui. Na nuvem, quem controla as permissões é a sessão remota; nas etapas de leitura, tudo que não é leitura é negado.
-- **Falsos positivos**: nomes com a palavra, mas inofensivos (`npm remove`, `cargo clean`, `release_lock`), perguntam. É melhor perguntar a mais do que fazer sem avisar.
+- **Falsos positivos**: nomes com a palavra, mas inofensivos (`npm remove`, `cargo clean`, `release_lock`), pedem aprovação. É melhor pedir a mais do que fazer sem avisar.
 - **"Nesta conversa"** fica só na memória: reiniciar o núcleo esquece.
