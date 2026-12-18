@@ -45,6 +45,8 @@ pub struct Sample {
     pub net: Option<(f64, f64)>,
     /// Layout do teclado em uso, como "pt-BR" (só com o widget Layout na Dock).
     pub kbd: Option<String>,
+    /// Um app de outro está em tela cheia (vídeo, jogo): a ilha se esconde.
+    pub full: bool,
 }
 
 /// Mede de tempos em tempos. Guarda o que precisa entre uma medida e outra.
@@ -115,7 +117,7 @@ impl Sampler {
         } else if (cfg!(windows) || stale || self.kbd_last.is_none()) && !foreground_is_mine() {
             self.kbd_last = keyboard_layout().or(self.kbd_last.take());
         }
-        Sample { wins, names, cpu, mem: memory(), battery, trash, downloads, net, kbd: self.kbd_last.clone() }
+        Sample { wins, names, cpu, mem: memory(), battery, trash, downloads, net, kbd: self.kbd_last.clone(), full: front_full() }
     }
 
     fn trash(&mut self) -> u64 {
@@ -564,6 +566,36 @@ mod win {
         (!hkl.is_null()).then(|| super::lang_tag((hkl as usize & 0xFFFF) as u16))
     }
 
+    /// A janela da frente (de outro app) ocupa o monitor inteiro sem estar
+    /// maximizada: vídeo, jogo, apresentação.
+    pub fn front_full() -> bool {
+        use windows_sys::Win32::{
+            Foundation::RECT,
+            Graphics::Gdi::{GetMonitorInfoW, MONITORINFO},
+            UI::WindowsAndMessaging::{GetWindowRect, IsZoomed},
+        };
+        // SAFETY: só leitura de janela, classe e monitor.
+        unsafe {
+            let h = GetForegroundWindow();
+            if h.is_null() || pid(h) == std::process::id() || IsZoomed(h) != 0 {
+                return false;
+            }
+            let mut cls = [0u16; 64];
+            let n = GetClassNameW(h, cls.as_mut_ptr(), 64).max(0) as usize;
+            if matches!(String::from_utf16_lossy(&cls[..n]).as_str(), "Progman" | "WorkerW" | "Shell_TrayWnd" | "Shell_SecondaryTrayWnd") {
+                return false;
+            }
+            let mut r = RECT { left: 0, top: 0, right: 0, bottom: 0 };
+            let mut mi: MONITORINFO = std::mem::zeroed();
+            mi.cbSize = size_of::<MONITORINFO>() as u32;
+            if GetWindowRect(h, &mut r) == 0 || GetMonitorInfoW(MonitorFromWindow(h, MONITOR_DEFAULTTONEAREST), &mut mi) == 0 {
+                return false;
+            }
+            let m = mi.rcMonitor;
+            r.left <= m.left && r.top <= m.top && r.right >= m.right && r.bottom >= m.bottom
+        }
+    }
+
     pub fn foreground_is_mine() -> bool {
         // SAFETY: só leitura.
         let front = unsafe { GetForegroundWindow() };
@@ -681,6 +713,13 @@ pub fn lang_tag(id: u16) -> String {
 }
 #[cfg(not(windows))]
 fn foreground_is_mine() -> bool {
+    false
+}
+
+fn front_full() -> bool {
+    #[cfg(windows)]
+    return win::front_full();
+    #[cfg(not(windows))]
     false
 }
 
