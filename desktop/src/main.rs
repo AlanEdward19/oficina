@@ -39,6 +39,7 @@ mod winkey;
 #[cfg(windows)]
 mod com;
 mod audio;
+mod linux;
 
 use std::{
     fs,
@@ -370,9 +371,16 @@ fn make_ilha(target: &tao::event_loop::EventLoopWindowTarget<UserEvent>, mode: &
         use tao::platform::windows::WindowBuilderExtWindows;
         b = b.with_skip_taskbar(true).with_no_redirection_bitmap(true);
     }
+    // No GTK ela pode nascer escondida: assim já aparece como painel (ver `linux::float`).
+    #[cfg(target_os = "linux")]
+    {
+        b = b.with_visible(false);
+    }
     let win = b.build(target).ok()?;
     #[cfg(windows)]
     square_corners(&win);
+    #[cfg(target_os = "linux")]
+    linux::float(&win, linux::Role::Ilha);
     let p = proxy.clone();
     let view = WebViewBuilder::new_with_web_context(&mut web_context())
         .with_transparent(true)
@@ -788,8 +796,14 @@ fn square_corners(win: &Window) {
 fn monitor_area(m: &tao::monitor::MonitorHandle) -> (f64, f64, f64, f64) {
     let size = m.size();
     let origin = m.position();
-    let panel = if cfg!(windows) { 0.0 } else { 48.0 * m.scale_factor() };
-    (origin.x as f64, origin.y as f64, size.width as f64, size.height as f64 - panel)
+    // No Linux, sem os painéis do ambiente (`_NET_WORKAREA`).
+    #[cfg(target_os = "linux")]
+    return linux::monitor_area((origin.x, origin.y), (size.width, size.height), m.scale_factor());
+    #[cfg(not(target_os = "linux"))]
+    {
+        let panel = if cfg!(windows) { 0.0 } else { 48.0 * m.scale_factor() };
+        (origin.x as f64, origin.y as f64, size.width as f64, size.height as f64 - panel)
+    }
 }
 
 /// O mouse está sobre a barra de tarefas do Windows (a principal)?
@@ -965,11 +979,12 @@ fn place_dock(win: &Window, view: &WebView, area: (f64, f64, f64, f64), scale: f
         // SAFETY: a janela é nossa e está viva.
         unsafe { SetWindowPos(hwnd_of(win) as _, std::ptr::null_mut(), px, py, w, h, SWP_NOACTIVATE | SWP_NOZORDER) };
     }
+    #[cfg(target_os = "linux")]
+    linux::fit(win, LogicalSize::new(width, height));
+    #[cfg(not(any(windows, target_os = "linux")))]
+    win.set_inner_size(LogicalSize::new(width, height));
     #[cfg(not(windows))]
-    {
-        win.set_inner_size(LogicalSize::new(width, height));
-        win.set_outer_position(PhysicalPosition::new(px, py));
-    }
+    win.set_outer_position(PhysicalPosition::new(px, py));
     // Redimensionar a janela faz o WebView2 voltar a pintar a área nova opaca
     // (cinza): sem reaplicar o fundo transparente, essa borda aparece de novo.
     let _ = view.set_background_color((0, 0, 0, 0));
@@ -1281,6 +1296,8 @@ fn make_dock(target: &tao::event_loop::EventLoopWindowTarget<UserEvent>, i: usiz
         dock_builder = dock_builder.with_skip_taskbar(true).with_no_redirection_bitmap(true);
     }
     let win = dock_builder.build(target).expect("janela da Dock");
+    #[cfg(target_os = "linux")]
+    linux::float(&win, linux::Role::Bar);
     let scale = monitor.scale_factor();
     let (pw, ph) = (600.0 * scale, 150.0 * scale);
     win.set_outer_position(PhysicalPosition::new((area.0 + (area.2 - pw) / 2.0).round() as i32, (area.1 + area.3 - ph).round() as i32));
@@ -1312,6 +1329,8 @@ fn make_docks(target: &tao::event_loop::EventLoopWindowTarget<UserEvent>, mode: 
     let monitors: Vec<_> = target.available_monitors().collect();
     dock::BIG_ICONS.store(monitors.iter().any(|m| m.scale_factor() > 1.25), std::sync::atomic::Ordering::Relaxed);
     let main = target.primary_monitor().and_then(|p| monitors.iter().position(|m| m.position() == p.position())).unwrap_or(0);
+    #[cfg(target_os = "linux")]
+    linux::set_monitors(monitors.iter().map(|m| (m.position().x, m.position().y, m.size().width, m.size().height)).collect());
     monitors.into_iter().enumerate().map(|(i, m)| make_dock(target, i, m, i == main, mode, proxy)).collect()
 }
 
@@ -1647,6 +1666,8 @@ fn main() {
     // 2% a 20% de um núcleo. Pintando só o que mudou, a Dock fica leve. OFICINA_GPU=1
     // volta ao modo de composição.
     #[cfg(target_os = "linux")]
+    linux::early_env();
+    #[cfg(target_os = "linux")]
     if std::env::var_os("WEBKIT_DISABLE_COMPOSITING_MODE").is_none() && std::env::var_os("OFICINA_GPU").is_none() {
         // Antes de qualquer thread: ninguém mais lê o ambiente ainda.
         unsafe { std::env::set_var("WEBKIT_DISABLE_COMPOSITING_MODE", "1") };
@@ -1712,7 +1733,14 @@ fn main() {
         // composição do WebView2: fica opaca. Com WS_EX_NOREDIRECTIONBITMAP funciona.
         pet_builder = pet_builder.with_skip_taskbar(true).with_no_redirection_bitmap(true);
     }
+    // No GTK ela nasce escondida: fora da tela, o gerenciador de janelas a traria para o meio.
+    #[cfg(target_os = "linux")]
+    {
+        pet_builder = pet_builder.with_visible(false);
+    }
     let pet = pet_builder.build(&event_loop).expect("janela do pet");
+    #[cfg(target_os = "linux")]
+    linux::float(&pet, linux::Role::Bar);
     #[cfg(windows)]
     square_corners(&pet);
     // Fora da tela até ser escondida: quem escolhe onde ela aparece é o passeio.
@@ -1858,6 +1886,12 @@ fn main() {
         .thread()
         .clone()
     };
+    // No Linux, abrir, fechar ou trocar de janela acorda o medidor na hora (X11).
+    #[cfg(target_os = "linux")]
+    {
+        let t = sampler_thread.clone();
+        linux::watch(move |_| t.unpark());
+    }
     // Quem pede atenção: o Windows avisa (nada de olhar de tempos em tempos).
     let attention_marks: attention::Shared = Default::default();
     {
@@ -2381,6 +2415,9 @@ fn main() {
                                 _ => 0.0,
                             };
                             let x = if *place == "canto" { ax + aw - pw - dx - 6.0 * scale - if edge == Edge::Right { side } else { 0.0 } } else { ax + (aw - pw) / 2.0 - dx };
+                            #[cfg(target_os = "linux")]
+                            linux::fit(win, tao::dpi::PhysicalSize::new(pw as u32, ph as u32));
+                            #[cfg(not(target_os = "linux"))]
                             win.set_inner_size(tao::dpi::PhysicalSize::new(pw as u32, ph as u32));
                             win.set_outer_position(PhysicalPosition::new(x.round() as i32, y.round() as i32));
                         }

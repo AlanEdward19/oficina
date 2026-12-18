@@ -236,8 +236,14 @@ fn battery() -> Option<Battery> {
 }
 
 #[cfg(not(windows))]
-fn windows(_exes: &mut HashMap<u32, String>) -> Vec<Win> {
-    Vec::new()
+fn windows(exes: &mut HashMap<u32, String>) -> Vec<Win> {
+    #[cfg(target_os = "linux")]
+    return crate::linux::windows(exes);
+    #[cfg(not(target_os = "linux"))]
+    {
+        let _ = exes;
+        Vec::new()
+    }
 }
 
 #[cfg(not(windows))]
@@ -713,21 +719,29 @@ pub fn lang_tag(id: u16) -> String {
 }
 #[cfg(not(windows))]
 fn foreground_is_mine() -> bool {
+    #[cfg(target_os = "linux")]
+    return crate::linux::front_is_mine();
+    #[cfg(not(target_os = "linux"))]
     false
 }
 
 fn front_full() -> bool {
     #[cfg(windows)]
     return win::front_full();
-    #[cfg(not(windows))]
+    #[cfg(target_os = "linux")]
+    return crate::linux::front_full();
+    #[cfg(not(any(windows, target_os = "linux")))]
     false
 }
 
-/// Traz o app para a frente (ou minimiza, se já está). Nada a fazer fora do Windows.
+/// Traz o app para a frente (ou minimiza, se já está). No Linux, pelo
+/// gerenciador de janelas (X11).
 pub fn focus(hwnds: &[isize], was_front: bool) {
     #[cfg(windows)]
     win::focus(hwnds, was_front);
-    #[cfg(not(windows))]
+    #[cfg(target_os = "linux")]
+    crate::linux::focus(hwnds, was_front);
+    #[cfg(not(any(windows, target_os = "linux")))]
     let _ = (hwnds, was_front);
 }
 
@@ -735,7 +749,9 @@ pub fn focus(hwnds: &[isize], was_front: bool) {
 pub fn close(hwnds: &[isize]) -> bool {
     #[cfg(windows)]
     return win::close(hwnds);
-    #[cfg(not(windows))]
+    #[cfg(target_os = "linux")]
+    return crate::linux::close(hwnds);
+    #[cfg(not(any(windows, target_os = "linux")))]
     {
         let _ = hwnds;
         true
@@ -836,12 +852,16 @@ impl Follow {
 pub use win::{bring_front, foreground_is_mine, idle_secs, minimized};
 #[cfg(windows)]
 use win::show;
-/// A janela está minimizada (fora do Windows, nunca).
-#[cfg(not(windows))]
+#[cfg(target_os = "linux")]
+pub use crate::linux::minimized;
+#[cfg(target_os = "linux")]
+use crate::linux::show;
+/// A janela está minimizada (fora do Windows e do Linux, nunca).
+#[cfg(not(any(windows, target_os = "linux")))]
 pub fn minimized(_: isize) -> bool {
     false
 }
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "linux")))]
 fn show(_: isize, _: bool) {}
 
 // MARK: Lixeira
@@ -968,6 +988,12 @@ pub fn open_path(path: &str) {
     win::open(path, None);
     #[cfg(not(windows))]
     {
+        // Os menus da Dock pedem ajustes e o Explorador com os nomes do Windows.
+        #[cfg(target_os = "linux")]
+        if crate::linux::settings(path) {
+            return;
+        }
+        let path = if path.eq_ignore_ascii_case("explorer.exe") { home().map(|h| h.to_string_lossy().into_owned()).unwrap_or_default() } else { path.to_string() };
         let _ = std::process::Command::new("xdg-open").arg(path).spawn();
     }
 }

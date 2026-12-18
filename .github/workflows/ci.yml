@@ -21,6 +21,18 @@ jobs:
       - name: Autoteste das ferramentas do app
         run: cd app && .build/release/Oficina --testar-ferramentas
 
+  # O app de desktop no Linux: compila com o WebKitGTK e roda os testes (os do
+  # módulo linux/ e os que valem em todo sistema).
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Bibliotecas
+        run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev libxdo-dev
+      - name: Testes do app de desktop
+        shell: bash
+        run: bash scripts/piso-de-testes.sh desktop 75
+
   windows:
     runs-on: windows-latest
     steps:
@@ -30,7 +42,7 @@ jobs:
         run: bash scripts/piso-de-testes.sh core 153
       - name: Testes do app de desktop
         shell: bash
-        run: bash scripts/piso-de-testes.sh desktop 92
+        run: bash scripts/piso-de-testes.sh desktop 104
       - name: Testes do instalador
         shell: bash
         run: bash scripts/piso-de-testes.sh instalador 3
