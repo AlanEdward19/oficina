@@ -25,7 +25,7 @@ The core is Rust and the app is Swift, with no packages. You need macOS 14 or la
 
 Every push to `main` builds the app for macOS, Windows and Linux and publishes a release tagged `b<number>` (`.github/workflows/release.yml`; changes to only `.md` files or `docs/` don't make a build). The build number reaches the code as `OFICINA_BUILD`: the Windows/Linux app reads it at compile time and the Mac app from `OficinaBuild` in `Info.plist`. Only builds with a number look for a newer one: half a minute after opening and every 6 hours, one request to `api.github.com/repos/AlanEdward19/oficina/releases/latest`, with no user data. Desktop: `Oficina.update` in `core/ui/app.js` plus `update_link` in `desktop/src/main.rs`; Mac: `app/Sources/Oficina/Update.swift`. **Atualizar** opens the download of the new build; it never replaces the app by itself.
 
-CI runs the first three on every pull request. The end-to-end script uses a fake `claude`, so it spends no tokens. Architecture and decisions are in [docs/ARQUITETURA.md](docs/ARQUITETURA.md).
+CI runs the first three on every pull request. The end-to-end script uses a fake `claude`, so it spends no tokens. Each `cargo test` in CI also has a floor (`scripts/piso-de-testes.sh`, numbers in `.github/workflows/ci.yml`): if fewer tests pass than the floor, the job fails, so a deleted or filtered test can't make the suite pass by running nothing. Raise the floor when you add tests. Architecture and decisions are in [docs/ARQUITETURA.md](docs/ARQUITETURA.md).
 
 ## Code map
 
