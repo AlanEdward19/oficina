@@ -1524,6 +1524,7 @@ name = "oficina-desktop"
 version = "0.1.0"
 dependencies = [
  "global-hotkey",
+ "gtk",
  "miniz_oxide 0.8.9",
  "serde",
  "serde_json",
@@ -1533,6 +1534,7 @@ dependencies = [
  "windows-core",
  "windows-sys 0.61.2",
  "wry",
+ "x11rb",
 ]
 
 [[package]]
