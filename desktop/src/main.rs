@@ -16,6 +16,8 @@ mod attention;
 mod dock;
 mod filedrop;
 mod marks;
+mod kbdlock;
+mod stacks;
 mod startup;
 mod jump;
 mod lang;
@@ -141,6 +143,21 @@ fn rest_view(view: &WebView, rest: bool) {
         use wry::{MemoryUsageLevel, WebViewExtWindows};
         let _ = view.set_memory_usage_level(if rest { MemoryUsageLevel::Low } else { MemoryUsageLevel::Normal });
     }
+}
+
+/// Todo WebView da Oficina nasce daqui. No Windows, os argumentos do navegador
+/// são os mesmos em todos (o WebView2 recusa argumentos diferentes na mesma
+/// pasta) e as páginas, todas do mesmo núcleo, dividem um processo de página só
+/// (`--process-per-site`) em vez de um por janela.
+fn view_builder(context: &mut wry::WebContext) -> WebViewBuilder<'_> {
+    let b = WebViewBuilder::new_with_web_context(context);
+    #[cfg(windows)]
+    let b = {
+        use wry::WebViewBuilderExtWindows;
+        // Os três primeiros são os que o wry já põe sozinho.
+        b.with_additional_browser_args("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --process-per-site")
+    };
+    b
 }
 
 /// Onde o WebView2 guarda os dados das páginas. No Windows fica fixo em
@@ -392,7 +409,7 @@ fn make_ilha(target: &tao::event_loop::EventLoopWindowTarget<UserEvent>, mode: &
     #[cfg(target_os = "linux")]
     linux::float(&win, linux::Role::Ilha);
     let p = proxy.clone();
-    let view = WebViewBuilder::new_with_web_context(&mut web_context())
+    let view = view_builder(&mut web_context())
         .with_transparent(true)
         .with_initialization_script(mode.script())
         .with_url(mode.page("ilha.html"))
@@ -722,6 +739,8 @@ enum UserEvent {
     Attention,
     /// Arquivos soltos na Dock de um monitor: para onde e quais.
     DockDrop(usize, filedrop::Target, Vec<String>),
+    /// Uma chamada pronta para a página da Dock de um monitor (pilha de pasta, teclado destravado).
+    DockJs(usize, String),
     /// Um atalho global foi apertado.
     Hotkey(u32),
     Menu(tray_icon::menu::MenuId),
@@ -1242,11 +1261,12 @@ fn dock_marks(live: &mut serde_json::Value, d: &dock::Dock, sample: &system::Sam
     live["mins"] = serde_json::json!(mins);
 }
 
-/// Arquivos soltos na Dock. Verdadeiro se os apps fixados mudaram.
-fn dropped(_i: usize, to: filedrop::Target, files: Vec<String>, d: &mut dock::Dock, sample: &system::Sample, targets: &mut std::collections::HashMap<String, Option<String>>) -> bool {
+/// Arquivos soltos na Dock. Devolve se os apps fixados mudaram e o que a
+/// página precisa saber (pastas que viram pilha, arquivos da Prateleira).
+fn dropped(to: filedrop::Target, files: Vec<String>, d: &mut dock::Dock, sample: &system::Sample, targets: &mut std::collections::HashMap<String, Option<String>>) -> (bool, Option<String>) {
     let files: Vec<String> = files.into_iter().filter(|f| std::path::Path::new(f).exists()).collect();
     if files.is_empty() {
-        return false;
+        return (false, None);
     }
     match to {
         filedrop::Target::App { path } => {
@@ -1258,18 +1278,23 @@ fn dropped(_i: usize, to: filedrop::Target, files: Vec<String>, d: &mut dock::Do
                     system::launch_with(&path, &args);
                 }
             }
-            false
+            (false, None)
         }
         filedrop::Target::Lixeira => {
             filedrop::to_trash(files);
-            false
+            (false, None)
         }
         filedrop::Target::Pilha { path } => {
-            system::open_path(&path);
-            false
+            if stacks::of_look(&d.look).iter().any(|s| s.as_path() == std::path::Path::new(&path)) && std::path::Path::new(&path).is_dir() {
+                filedrop::to_folder(files.into_iter().filter(|f| !std::path::Path::new(&path).starts_with(f)).collect(), path);
+            }
+            (false, None)
         }
-        filedrop::Target::Prateleira => false,
+        filedrop::Target::Prateleira => (false, Some(format!("Dock.shelf({})", serde_json::json!(files.iter().take(30).collect::<Vec<_>>())))),
         filedrop::Target::Barra { at } => {
+            // Pasta solta na barra vira pilha (a página guarda).
+            let dirs: Vec<&String> = files.iter().filter(|f| std::path::Path::new(f).is_dir()).take(4).collect();
+            let js = (!dirs.is_empty()).then(|| format!("Dock.addPiles({})", serde_json::json!(dirs)));
             let mut changed = false;
             for (k, f) in files.iter().filter(|f| filedrop::pinnable(f)).take(8).enumerate() {
                 if pinned_here(d, f, targets) {
@@ -1282,7 +1307,7 @@ fn dropped(_i: usize, to: filedrop::Target, files: Vec<String>, d: &mut dock::Do
                 }
                 changed = true;
             }
-            changed
+            (changed, js)
         }
     }
 }
@@ -1351,7 +1376,7 @@ fn make_dock(target: &tao::event_loop::EventLoopWindowTarget<UserEvent>, i: usiz
     #[cfg(windows)]
     square_corners(&win);
     let p = proxy.clone();
-    let view: WebView = WebViewBuilder::new_with_web_context(&mut web_context())
+    let view: WebView = view_builder(&mut web_context())
         .with_transparent(true)
         .with_initialization_script(mode.script())
         .with_url(mode.page("dock.html"))
@@ -1828,12 +1853,15 @@ fn main() {
     let mut dock_peek_until: Option<Instant> = None;
     let mut docks: Vec<DockWin> = make_docks(&event_loop, &mode, &proxy);
     // A Faísca e a ilha depois da Dock: o primeiro WebView paga a partida do
-    // motor (perto de 1 s), e quem a pessoa espera ver primeiro é a Dock.
+    // motor (perto de 1 s), e quem a pessoa espera ver primeiro é a Dock. A
+    // página da Faísca só carrega quando a Dock avisa que está pronta (ou em 3 s):
+    // assim as duas não disputam o processador na abertura.
+    let mut pet_wait = Some((mode.page("pet.html"), Instant::now()));
     let p = proxy.clone();
-    let pet_view: WebView = WebViewBuilder::new_with_web_context(&mut web_context())
+    let pet_view: WebView = view_builder(&mut web_context())
         .with_transparent(true)
         .with_initialization_script(&mode.script())
-        .with_url(mode.page("pet.html"))
+        .with_url("about:blank")
         .with_ipc_handler(move |req| {
             let _ = p.send_event(UserEvent::Pet(req.body().clone()));
         })
@@ -2094,7 +2122,7 @@ fn main() {
     let open_chat = move |chat: &mut Option<(Window, WebView)>, target: &tao::event_loop::EventLoopWindowTarget<UserEvent>, show: bool| {
         if chat.is_none() {
             let Ok(win) = WindowBuilder::new().with_title(tr("Faísca")).with_visible(false).with_inner_size(LogicalSize::new(440.0, 640.0)).build(target) else { return };
-            let Ok(view) = WebViewBuilder::new_with_web_context(&mut web_context()).with_initialization_script(&chat_script).with_url(&chat_url).attach(&win) else { return };
+            let Ok(view) = view_builder(&mut web_context()).with_initialization_script(&chat_script).with_url(&chat_url).attach(&win) else { return };
             *chat = Some((win, view));
         }
         if let (true, Some((win, view))) = (show, chat.as_ref()) {
@@ -2243,6 +2271,11 @@ fn main() {
                         if dock_data.visible {
                             set_taskbar_visible(false);
                         }
+                    }
+                }
+                if pet_wait.as_ref().is_some_and(|(_, at)| at.elapsed() >= Duration::from_secs(3)) {
+                    if let Some((url, _)) = pet_wait.take() {
+                        let _ = pet_view.load_url(&url);
                     }
                 }
                 // A sobreposição de captura sumiu sem aviso: confere de carona neste acordar.
@@ -2728,6 +2761,9 @@ fn main() {
                 let mut changed = false;
                 match cmd {
                     "ready" => {
+                        if let Some((url, _)) = pet_wait.take() {
+                            let _ = pet_view.load_url(&url);
+                        }
                         if let (false, Some(d)) = (media_last.is_empty(), docks.get(i)) {
                             let _ = d.view.evaluate_script(&format!("Dock.media({media_last})"));
                         }
@@ -3244,6 +3280,8 @@ fn main() {
                             if let Some(t) = &tray {
                                 let _ = t.set_tooltip(Some(tr("Faísca (botão direito: menu)")));
                             }
+                            // Já carrega no idioma novo; não precisa esperar a Dock.
+                            pet_wait = None;
                             let _ = pet_view.load_url(&mode.page("pet.html"));
                             for d in &docks {
                                 let _ = d.view.load_url(&mode.page("dock.html"));
@@ -3283,6 +3321,40 @@ fn main() {
                         }
                         if let Some(d) = docks.get(i) {
                             let _ = d.view.evaluate_script(&format!("Dock.startup({}, {})", serde_json::json!(path), startup::is_on(path, &exe)));
+                        }
+                    }
+                    // O conteúdo de uma pilha de pastas (ou de uma subpasta dela).
+                    "pilha" => {
+                        let req = serde_json::from_str::<serde_json::Value>(arg).unwrap_or_default();
+                        let path = std::path::PathBuf::from(req["path"].as_str().unwrap_or(""));
+                        if stacks::allowed(&path, &stacks::of_look(&dock_data.look)) {
+                            let n = req["n"].as_u64().unwrap_or(60).min(200) as usize;
+                            if let Some(l) = stacks::list(&path, stacks::Sort::parse(req["sort"].as_str().unwrap_or("")), n) {
+                                let files: Vec<dock::App> = l.items.iter().filter(|e| !e.dir).take(24).map(|e| dock::App { name: e.name.clone(), path: e.path.clone() }).collect();
+                                let _ = proxy.send_event(UserEvent::DockJs(i, format!("Dock.pile({})", serde_json::to_string(&l).unwrap_or_default())));
+                                load_icons(files.into_iter().filter(|a| !dock_icons.contains_key(&a.path)).collect(), proxy.clone());
+                            }
+                        }
+                    }
+                    // "Travar o teclado": "0" destrava; senão os segundos.
+                    "kbdlock" => {
+                        if arg == "0" {
+                            kbdlock::unlock();
+                        } else {
+                            let p = proxy.clone();
+                            let on = kbdlock::lock(kbdlock::secs(arg), move || {
+                                let _ = p.send_event(UserEvent::DockJs(i, "Dock.kbdlock(false)".into()));
+                            });
+                            if let Some(d) = docks.get(i) {
+                                let _ = d.view.evaluate_script(&format!("Dock.kbdlock({})", on || kbdlock::locked()));
+                            }
+                        }
+                    }
+                    // As pastas que podem virar pilha (Downloads, Documentos…).
+                    "pilhas" => {
+                        let list: Vec<serde_json::Value> = stacks::known().into_iter().map(|(k, p)| serde_json::json!({ "key": k, "path": p })).collect();
+                        if let Some(d) = docks.get(i) {
+                            let _ = d.view.evaluate_script(&format!("Dock.known({})", serde_json::json!(list)));
                         }
                     }
                     // Uma janela minimizada na Dock: volta só ela.
@@ -3358,7 +3430,11 @@ fn main() {
                 let _ = proxy.send_event(UserEvent::Live(Box::new(sample.clone())));
             }
             Event::UserEvent(UserEvent::DockDrop(i, to, paths)) => {
-                if dropped(i, to, paths, &mut dock_data, &sample, &mut targets) {
+                let (pinned, js) = dropped(to, paths, &mut dock_data, &sample, &mut targets);
+                if let (Some(js), Some(d)) = (js, docks.get(i)) {
+                    let _ = d.view.evaluate_script(&js);
+                }
+                if pinned {
                     dock_data.save(&data_dir());
                     let apps = render_all(&docks, &dock_data, &dock_icons);
                     load_icons(apps.into_iter().filter(|a| !dock_icons.contains_key(&a.path)).collect(), proxy.clone());
@@ -3440,6 +3516,11 @@ fn main() {
             Event::UserEvent(UserEvent::DockGithub(json)) => {
                 for d in &docks {
                     let _ = d.view.evaluate_script(&format!("Dock.github({json})"));
+                }
+            }
+            Event::UserEvent(UserEvent::DockJs(i, js)) => {
+                if let Some(d) = docks.get(i) {
+                    let _ = d.view.evaluate_script(&js);
                 }
             }
             Event::UserEvent(UserEvent::DockStack(i, list)) => {

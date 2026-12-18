@@ -456,6 +456,17 @@ Roda no core, num ciclo de 500 ms (0,03% de CPU), e fica em `mind.json`.
   - *Opções…* no menu do app: "Abrir ao iniciar" (Windows: o `.lnk` vai para a pasta Inicializar, programa e app da Loja
     ganham entrada em `HKCU\…\Run`; vale ligado qualquer entrada que aponte para o mesmo programa, e desligar tira todas;
     Linux: o `.desktop` vai para `~/.config/autostart`), "Mostrar no Explorador" e "Ícone…".
+  - *Pilhas de pasta* (`stacks.rs`; na página, `// MARK: Pilhas de pasta, Prateleira e Travar o teclado`): ficam em
+    `look.stacks` (`path`, `name`, `sort`, `face`, `view`). A pasta só é lida quando a pessoa abre a pilha (até 60 itens,
+    ordem natural ou por data) ou, com "Mostrar como: Pilha", uma vez para desenhar a capa; nada vigia a pasta. O app só
+    lista uma pasta que esteja em `look.stacks` ou dentro dela (`stacks::allowed`). Leque só com a Dock embaixo e até 12
+    itens; senão grade, com subpastas. "Pilha de pasta…" no menu da barra oferece as pastas do sistema
+    (`SHGetKnownFolderPath`; no Linux, `user-dirs.dirs`); uma pasta solta na barra também vira pilha. Arquivo solto numa
+    pilha é movido para ela (copiado se for de outro disco), com desfazer.
+  - *Prateleira*: guarda só os caminhos (`look.shelf`, até 30). Abrir, mostrar na pasta, tirar ou esvaziar não mexe nos
+    arquivos. A página não consegue arrastar um arquivo de volta para fora.
+  - *Travar o teclado* (`kbdlock.rs`, só Windows): um `WH_KEYBOARD_LL` engole as teclas por 15 a 60 s numa thread que
+    espera parada no `GetMessage` até o `SetTimer` ou o clique no cadeado. Ctrl+Alt+Del continua valendo.
 - **Fechar janelas** manda WM_CLOSE. App que pergunta antes ("Fechar todas as abas?") vem para a frente se estava
   minimizado; app de administrador recusa o pedido e a Dock avisa. App aberto sem estar fixado pode sair da Dock
   ("Não mostrar na Dock", em `hidden_apps`; volta em Ajustes › Windows).
