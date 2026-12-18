@@ -8,6 +8,8 @@ const html = fs.readFileSync(path.join(ui, "ilha.html"), "utf8");
 const m = html.match(/\/\* logica:inicio[^\n]*\n([\s\S]*?)\/\* logica:fim \*\//);
 assert(m, "marcadores da lógica sumiram de ilha.html");
 global.window = global;
+// t.js lê o idioma da página; sem catálogo, não mexe em mais nada do DOM.
+global.document = { documentElement: { lang: "pt-BR" } };
 eval(fs.readFileSync(path.join(ui, "t.js"), "utf8"));
 const L = new Function(m[1] + "\nreturn Logica;")();
 

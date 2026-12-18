@@ -76,10 +76,15 @@ const Logica = (() => {
   const ORDER = { aguardando_aprovacao: 0, falhou: 1, trabalhando: 2, concluido: 3 };
   const kind = a => ({ aguardando_aprovacao: "wait", falhou: "fail", concluido: "done" }[a.estado] || "work");
 
+  /// Valores que chegam do núcleo e passam por tv(): as etapas da missão e as
+  /// ações de tarefa inteira (comandos como "git push" ficam como estão).
+  const VALORES = [texto("Investigar"), texto("Propor"), texto("Executar"), texto("Verificar"),
+    texto("executar no computador"), texto("criar agente"), texto("abrir pedido de melhoria"), texto("executar o plano")];
+
   /// O estado em palavras. Missão: a etapa e em qual das 4 ela está.
   function word(a) {
     if (a.estado === "trabalhando") {
-      if (a.etapa) return a.progresso != null ? t("{0} · {1} de 4", t(a.etapa), Math.min(4, Math.round(a.progresso * 4) + 1)) : t(a.etapa);
+      if (a.etapa) return a.progresso != null ? t("{0} · {1} de 4", tv(a.etapa), Math.min(4, Math.round(a.progresso * 4) + 1)) : tv(a.etapa);
       return a.id === "faisca" ? t("pensando") : t("trabalhando");
     }
     if (a.estado === "aguardando_aprovacao") return t("espera você");
@@ -159,14 +164,14 @@ const Logica = (() => {
   /// O que o pedido quer, em palavras: "Quer usar Bash: git push" ou "Pede para criar agente".
   function asks(ap) {
     if (!ap || !ap.action) return null;
-    return ap.tool ? { lead: t("Quer usar {0}:", ap.tool), code: t(ap.action) } : { lead: t("Pede para {0}", t(ap.action)), code: "" };
+    return ap.tool ? { lead: t("Quer usar {0}:", ap.tool), code: ap.action } : { lead: t("Pede para {0}", tv(ap.action)), code: "" };
   }
 
   /// As outras formas de aprovar (além de "uma vez"), só as que o núcleo oferece.
   function scopes(ap, nome, now) {
     const out = [];
     if (!ap || !Array.isArray(ap.scopes)) return out;
-    const who = ap.agent || nome, what = t(ap.action || "");
+    const who = ap.agent || nome, what = tv(ap.action || "");
     if (ap.scopes.includes("conversation")) out.push({ scope: "conversation", text: t("Aprovar nesta conversa") });
     if (ap.scopes.includes("always")) {
       out.push({ scope: "always", until: endOfDay(now), text: ap.project ? t("Hoje, sempre que {0} pedir {1} em {2}", who, what, ap.project) : t("Hoje, sempre que {0} pedir {1}", who, what) });
