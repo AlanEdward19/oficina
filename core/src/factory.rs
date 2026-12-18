@@ -496,7 +496,7 @@ impl Engine {
         let effort = if a.effort != AUTO { Some(a.effort.as_str()) } else { choice.map(|c| c.effort).filter(|_| model != "haiku") };
         self.store.update(task, |t| t.model = Some(model.to_string()));
         let mut cmd = claude_cmd(&self.claude);
-        cmd.current_dir(dir).args(STREAM_ARGS).args(["--model", model]);
+        cmd.current_dir(&dir).args(STREAM_ARGS).args(["--model", model]);
         if let Some(effort) = effort {
             cmd.args(["--effort", effort]);
         }
@@ -508,7 +508,16 @@ impl Engine {
         if let Some(s) = &a.session {
             cmd.args(["--resume", s]);
         }
-        match self.stream(task, cmd, prompt, false).await {
+        // Só quem pode escrever ganha ponto de restauração (`undo.rs`).
+        if !read_only && !self.checkpoint(task, &dir).await {
+            self.finish(task, Err("Cancelada.".into()));
+            return None;
+        }
+        let streamed = self.stream(task, cmd, prompt, false).await;
+        if !read_only {
+            self.checkpoint_end(task).await;
+        }
+        match streamed {
             Ok(out) => {
                 self.factory.update(&a.id, |x| x.session = out.session.clone());
                 self.finish(task, Ok(Some(out.text.clone())));
