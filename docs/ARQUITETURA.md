@@ -94,6 +94,7 @@ Autenticação por `Authorization: Bearer <token>`, exceto `health`. Escuta só 
 | `GET/POST /v1/settings`, `GET /v1/factory` | Ajustes da assistente; agentes e equipes |
 | `POST /v1/agents`, `DELETE /v1/agents/{id}`, `POST …/missions`, `POST …/team` | Agentes e missões |
 | `GET /v1/agents` | Presença: a Faísca e cada agente com `estado` (ocioso, trabalhando, aguardando_aprovacao, concluido, falhou), `tarefa_id`, `etapa`, `progresso`, `cor`, `icone`, `falhas_seguidas` e `avisar` (regra de fadiga: só a primeira falha depois de um sucesso pede atenção; as seguintes ficam no contador) (`core/src/crew.rs`) |
+| `GET /v1/activity?quem=&limite=` | Registro de atividade: cada ferramenta que um agente usou (`usou`) ou que voltou com erro (`falhou`), com a tarefa, o agente e quem pediu (`pessoa`, `faisca`, `missao`, `repasse`). Só o nome da ação, nunca o conteúdo. Fica em `atividade.jsonl`, que vira `atividade.1.jsonl` aos 2 MB (`core/src/audit.rs`) |
 | `POST /v1/teams`, `DELETE /v1/teams/{id}` | Equipes |
 | `GET /v1/meetings`, `POST /v1/meetings`, `GET/DELETE /v1/meetings/{id}` | Reuniões transcritas |
 | `POST /v1/meetings/{id}/segments`, `…/end`, `…/summarize` | Falas, fim e resumo (o resumo gasta tokens) |
@@ -233,6 +234,8 @@ Roda no core, num ciclo de 500 ms (0,03% de CPU), e fica em `mind.json`.
   do ícone da bandeja; devolve a barra de tarefas e desliga o `oficinad` pelo `POST /v1/quit`, que guarda tudo antes de
   sair. Antes o core ficava ligado depois de "Sair". Se o app cair, a barra de tarefas volta. "Iniciar com o Windows", no
   menu, escreve em `HKCU\…\Run`. Clique no ícone da bandeja abre a conversa.
+- **Atividade** (Ajustes da Dock, só em casa): a lista do `/v1/activity`, mais nova primeiro, com filtro por quem
+  pediu (você, Faísca, missões, repasses). Falhas em vermelho.
 - **Leve parado.** Com a Dock à vista, o medidor (janelas, processador, bateria) olha a cada 1,5 s; com ela escondida, a
   cada 6 s; desligada, a cada 20 s, e acorda na hora quando ela reaparece. Os dados do WebView2 ficam em
   `%LOCALAPPDATA%\Oficina\WebView2`, não ao lado do executável (que pode estar numa pasta só de leitura).

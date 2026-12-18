@@ -38,7 +38,7 @@ These are real gaps today. Each one points to the issue that tracks it.
 |---|---|
 | The API token is a plain file in the user data folder, not in the system keychain or credential store. | [#11](https://github.com/AlanEdward19/oficina/issues/11) |
 | Approvals are per task. There is no approval by action name with a scope ("may push to this repository"). | [#17](https://github.com/AlanEdward19/oficina/issues/17) |
-| There is no audit log that records who started each action before it runs. | [#13](https://github.com/AlanEdward19/oficina/issues/13) |
+| The activity log (`atividade.jsonl`, Dock settings › Atividade) records each tool an agent uses and who asked, but as the CLI reports it, not before it runs, and it cannot block an action. | [#13](https://github.com/AlanEdward19/oficina/issues/13) |
 | Devices use a bearer token each; there is no per-device signed credential (HMAC) or output filter. | [#28](https://github.com/AlanEdward19/oficina/issues/28) |
 | Some core code still uses `unwrap`/`expect`, which can stop the daemon instead of returning an error. | [#16](https://github.com/AlanEdward19/oficina/issues/16) |
 | State files have no verified backup, rollback or versioned schema. | [#22](https://github.com/AlanEdward19/oficina/issues/22) |
