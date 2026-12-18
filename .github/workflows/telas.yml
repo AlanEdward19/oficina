@@ -5,11 +5,14 @@ on:
   push:
     branches: ['claude/**']
     paths: ['desktop/**', 'core/**', 'app/**', '.github/telas/**', '.github/workflows/telas.yml']
+# Só leitura: estes jobs testam e guardam artefatos, não escrevem no repositório.
+permissions:
+  contents: read
 jobs:
   windows:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Pacote para Windows
         shell: bash
         # Build 0: o app acha a release mais nova e mostra o aviso de Atualizar.
@@ -18,7 +21,7 @@ jobs:
       - name: Prints e medida
         shell: pwsh
         run: ./.github/telas/windows.ps1 -App build/Oficina-Windows -Out telas
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: telas-windows
@@ -27,13 +30,13 @@ jobs:
   mac:
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Oficina.app
         env: { OFICINA_BUILD: '0' }
         run: bash scripts/build.sh
       - name: Prints e medida
         run: bash .github/telas/mac.sh build/Oficina.app telas
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: telas-mac
@@ -42,7 +45,7 @@ jobs:
   linux:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Bibliotecas
         run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev libxdo-dev xvfb imagemagick bc
       - name: Oficina para Linux
@@ -52,7 +55,7 @@ jobs:
           mkdir -p build/linux && cp core/target/release/oficinad desktop/target/release/Oficina build/linux/
       - name: Prints e medida
         run: bash .github/telas/linux.sh build/linux telas
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()
         with:
           name: telas-linux

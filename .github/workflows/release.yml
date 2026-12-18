@@ -18,12 +18,12 @@ jobs:
   mac:
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Oficina.app
         run: |
           bash scripts/build.sh
           ditto -c -k --keepParent build/Oficina.app build/Oficina-macOS.zip
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: mac
           path: build/Oficina-macOS.zip
@@ -31,14 +31,14 @@ jobs:
   windows:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Oficina para Windows
         shell: bash
         run: |
           bash scripts/build-windows.sh
           test -f build/Oficina-Windows.zip
           test -f build/Oficina-Instalador.exe
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: windows
           path: |
@@ -49,7 +49,7 @@ jobs:
     # O Ubuntu mais antigo com WebKitGTK 4.1: o binário roda nas distros de 2022 para cá.
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Bibliotecas
         run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev libxdo-dev
       - name: Oficina para Linux
@@ -71,7 +71,7 @@ jobs:
           Para a Faísca morar aqui, instale o Claude Code e faça login (claude).
           TXT
           tar -C build -czf build/Oficina-Linux.tar.gz Oficina-Linux
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: linux
           path: build/Oficina-Linux.tar.gz
@@ -80,7 +80,7 @@ jobs:
     needs: [mac, windows, linux]
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
           path: pacotes
           merge-multiple: true
