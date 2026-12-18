@@ -128,6 +128,21 @@ fn rest_view(view: &WebView, rest: bool) {
     }
 }
 
+/// Todo WebView da Oficina nasce daqui. No Windows, os argumentos do navegador
+/// são os mesmos em todos (o WebView2 recusa argumentos diferentes na mesma
+/// pasta) e as páginas, todas do mesmo núcleo, dividem um processo de página só
+/// (`--process-per-site`) em vez de um por janela.
+fn view_builder(context: &mut wry::WebContext) -> WebViewBuilder<'_> {
+    let b = WebViewBuilder::new_with_web_context(context);
+    #[cfg(windows)]
+    let b = {
+        use wry::WebViewBuilderExtWindows;
+        // Os três primeiros são os que o wry já põe sozinho.
+        b.with_additional_browser_args("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --process-per-site")
+    };
+    b
+}
+
 /// Onde o WebView2 guarda os dados das páginas. No Windows fica fixo em
 /// %LOCALAPPDATA%\Oficina\WebView2: sem isso ele cria `Oficina.exe.WebView2` ao
 /// lado do executável, o que falha numa pasta só de leitura e recomeça do zero
@@ -370,7 +385,7 @@ fn make_ilha(target: &tao::event_loop::EventLoopWindowTarget<UserEvent>, mode: &
     #[cfg(windows)]
     square_corners(&win);
     let p = proxy.clone();
-    let view = WebViewBuilder::new_with_web_context(&mut web_context())
+    let view = view_builder(&mut web_context())
         .with_transparent(true)
         .with_initialization_script(mode.script())
         .with_url(format!("{}/ui/ilha.html", mode.base()))
@@ -1157,7 +1172,7 @@ fn make_dock(target: &tao::event_loop::EventLoopWindowTarget<UserEvent>, i: usiz
     #[cfg(windows)]
     square_corners(&win);
     let p = proxy.clone();
-    let view: WebView = WebViewBuilder::new_with_web_context(&mut web_context())
+    let view: WebView = view_builder(&mut web_context())
         .with_transparent(true)
         .with_initialization_script(mode.script())
         .with_url(format!("{}/ui/dock.html", mode.base()))
@@ -1608,7 +1623,7 @@ fn main() {
     // assim as duas não disputam o processador na abertura.
     let mut pet_wait = Some((format!("{}/ui/pet.html", mode.base()), Instant::now()));
     let p = proxy.clone();
-    let pet_view: WebView = WebViewBuilder::new_with_web_context(&mut web_context())
+    let pet_view: WebView = view_builder(&mut web_context())
         .with_transparent(true)
         .with_initialization_script(&mode.script())
         .with_url("about:blank")
@@ -1848,7 +1863,7 @@ fn main() {
     let open_chat = move |chat: &mut Option<(Window, WebView)>, target: &tao::event_loop::EventLoopWindowTarget<UserEvent>, show: bool| {
         if chat.is_none() {
             let Ok(win) = WindowBuilder::new().with_title("Faísca").with_visible(false).with_inner_size(LogicalSize::new(440.0, 640.0)).build(target) else { return };
-            let Ok(view) = WebViewBuilder::new_with_web_context(&mut web_context()).with_initialization_script(&chat_script).with_url(&chat_url).attach(&win) else { return };
+            let Ok(view) = view_builder(&mut web_context()).with_initialization_script(&chat_script).with_url(&chat_url).attach(&win) else { return };
             *chat = Some((win, view));
         }
         if let (true, Some((win, view))) = (show, chat.as_ref()) {
