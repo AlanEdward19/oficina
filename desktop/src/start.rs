@@ -102,6 +102,25 @@ pub fn user() -> String {
     std::env::var("USERNAME").or_else(|_| std::env::var("USER")).unwrap_or_default()
 }
 
+/// A janela que estava na frente quando o Iniciar abriu, para perguntar à Faísca
+/// sobre ela. `before`: a que a tecla Windows ou o atalho tirou da frente; sem
+/// ela, a da frente agora ou, se a frente é a própria Dock (clicaram nela), a
+/// última de outro app. Área de trabalho e barra de tarefas não contam.
+#[cfg(windows)]
+pub fn front(before: Option<isize>, sample: &crate::system::Sample) -> Option<crate::frente::Front> {
+    use crate::{frente, system};
+    let w = match before {
+        Some(h) => sample.wins.iter().find(|w| w.hwnd == frente::root(h))?,
+        None if system::foreground_is_mine() => sample.wins.iter().find(|w| w.front)?,
+        None => {
+            let h = frente::root(frente::foreground());
+            sample.wins.iter().find(|w| w.hwnd == h)?
+        }
+    };
+    let app = sample.names.get(&w.exe).cloned().unwrap_or_else(|| system::app_name(&w.path));
+    Some(frente::Front { hwnd: w.hwnd, app, title: frente::title(w.hwnd), blind: frente::blind(w.hwnd) })
+}
+
 /// Endereços do próprio Windows que o menu pode abrir.
 pub fn settings_uri(uri: &str) -> bool {
     (uri.starts_with("ms-settings:") || uri == "ms-availablenetworks:") && uri.bytes().all(|b| b.is_ascii_alphanumeric() || b"-:".contains(&b))
