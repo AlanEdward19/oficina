@@ -100,6 +100,7 @@ Autenticação por `Authorization: Bearer <token>`, exceto `health`. Escuta só 
 | `GET /v1/agents` | Presença: a Faísca e cada agente com `estado` (ocioso, trabalhando, aguardando_aprovacao, concluido, falhou), `tarefa_id`, `etapa`, `progresso`, `cor`, `icone`, `falhas_seguidas`, `avisar` (regra de fadiga: só a primeira falha depois de um sucesso pede atenção; as seguintes ficam no contador) e, esperando aprovação, `approval: { id, action, agent, project, scopes }` (`core/src/crew.rs`) |
 | `GET /v1/activity?quem=&limite=` | Registro de atividade: cada ferramenta que um agente usou (`usou`) ou que voltou com erro (`falhou`), as respostas às aprovações (`aprovou`, `recusou`, `sem resposta`, com `escopo`), com a tarefa, o agente e quem pediu (`pessoa`, `faisca`, `missao`, `repasse`). Só o nome da ação, nunca o conteúdo. Fica em `atividade.jsonl`, que vira `atividade.1.jsonl` aos 2 MB (`core/src/audit.rs`) |
 | `POST /v1/teams`, `DELETE /v1/teams/{id}` | Equipes |
+| `GET/POST /v1/routines`, `PUT/DELETE /v1/routines/{id}`, `POST …/pause`, `…/resume`, `…/run` | Rotinas: agente ou equipe com hora marcada. `GET ?de=&ate=` (ms) traz as vezes de cada uma no intervalo; `run` (Rodar agora) responde 409 com o motivo quando recusa (`core/src/routines.rs`) |
 | `GET /v1/meetings`, `POST /v1/meetings`, `GET/DELETE /v1/meetings/{id}` | Reuniões transcritas |
 | `POST /v1/meetings/{id}/segments`, `…/end`, `…/summarize` | Falas, fim e resumo (o resumo gasta tokens) |
 | `POST /v1/mind/initiatives/{id}/never` | "Nunca neste app" na pergunta da chamada |
@@ -133,6 +134,28 @@ Autenticação por `Authorization: Bearer <token>`, exceto `health`. Escuta só 
   ferramentas de leitura; Executar espera aprovação; cada etapa termina com veredito e evidência, e um
   "concluído" sem evidência para a missão. No máximo 4 missões andando ao mesmo tempo (rodando ou esperando
   aprovação); a quinta é recusada com o motivo (`MAX_MISSIONS`). A ideia dos playbooks vem do Waymark público.
+
+## Rotinas
+
+- **O que é:** agente (ou equipe) + instrução + projeto + horário: todo dia, dias úteis, toda semana (dias escolhidos) ou
+  uma vez. Guardadas em `rotinas.json` (`core/src/routines.rs`), no máximo 40. Sem "Pode alterar arquivos", o agente
+  roda só com as ferramentas de leitura das missões (`dontAsk`); o projeto escolhido vira a pasta de trabalho daquela rodada.
+- **Um timer só, sem conferir de tempos em tempos.** O agendador calcula o próximo disparo de todas e dorme até ele.
+  Acorda antes quando uma rotina muda, ou quando o relógio pula: o ciclo da mente, que já existe, compara o relógio da
+  parede com o monotônico (suspensão, hora trocada) e relê o fuso uma vez por minuto (`clock_check`).
+- **Hora local de verdade.** A hora vale no fuso do computador. Hora que não existe no horário de verão (o relógio pula)
+  roda logo depois do pulo, na mesma hora "deslocada"; hora que acontece duas vezes roda só na primeira.
+- **Disparo perdido** (PC desligado ou dormindo): roda uma vez ao voltar, se ainda for o mesmo dia; senão, pula e fica
+  anotado na rotina e na Atividade. Pausar e retomar não acumula disparos.
+- **Limites.** Rotina rodando conta no mesmo limite das missões (`MAX_MISSIONS`, 4 trabalhos ao mesmo tempo). Agente
+  ocupado, rodada anterior ainda em andamento ou limite cheio: pula com o motivo. Regra de fadiga: 3 falhas seguidas
+  pausam a rotina sozinha, com o motivo; cancelar não conta e um sucesso zera.
+- **Onde aparece.** Quem roda é o agente de sempre, na conversa dele (a tarefa se chama "Rotina · …"), então a ilha
+  mostra pela presença (`/v1/agents`). Na Atividade, as ferramentas usadas têm `quem: rotina`; criar, editar, pausar,
+  disparar, pular e terminar viram linhas com a ferramenta `Rotina`.
+- **Na Dock** (a Agenda, que abre pelo relógio; `calendarPanel`): os dias com rotina ganham um traço; clicar num dia lista as rotinas
+  dele (as próximas e a que já rodou, com o resultado); clicar numa abre os detalhes com Rodar agora, Pausar, Editar e
+  Apagar. "Nova rotina…" abre um formulário curto. Datas e horas saem do `Intl`, no idioma da pessoa.
 
 ## Uso do Claude
 
@@ -384,14 +407,32 @@ Roda no core, num ciclo de 500 ms (0,03% de CPU), e fica em `mind.json`.
   vale o arquivo mais novo cujas Tarefas apontam para o executável. Um arquivo da lista abre com o próprio app;
   programas e scripts da lista de um app da Loja não entram (abrir pelo Windows os rodaria). A página pede ao
   abrir o menu (`jump:`) e devolve só o número da ação (`jumpdo:`).
-- **Ilha dos agentes** (Windows e Linux): uma pílula escura no topo do monitor principal (`core/ui/ilha.html`, numa
-  janela sem moldura). Ela só existe enquanto tem o que mostrar: o app ouve o `/v1/events` num fio parado no `read` e cria a ilha quando um agente começa a trabalhar, pede aprovação ou falha pela primeira vez; escondida há 1 min, o WebView dela sai da memória (como a conversa). A página lê `GET /v1/agents` ao conectar e de novo a cada evento
-  `agent` do `/v1/events`; o resto do SSE passa reto. Mostra quem trabalha (com a etapa e o progresso da missão), quem
-  espera aprovação (a ilha abre sozinha 6 s) e quem terminou (15 s) ou falhou (90 s). A ordem é aprovação, erro, trabalhando, terminou; até 3 rostos na pílula e "+K" para o resto. Clicar na pílula fixa a lista aberta (Esc ou outro clique fecha); a lista tem rótulos para leitor de tela. Quando o monitor principal ou a beira da Dock mudam, a ilha pede o lugar de novo (`Ilha.again()`). Com o mouse em cima abre a lista
-  com Aprovar, Recusar, Parar e Abrir conversa, que chamam `/v1/tasks/{id}/approve|cancel` direto. Some com um app em
-  tela cheia que não esteja só maximizado (vídeo, jogo). Ajustes › Windows: no topo, no canto (em cima, à direita, ao lado da Dock se ela mora nessa beira), logo acima da Dock ou desligada
-  (guardado no `localStorage` da página, que a ilha ouve pelo evento `storage`). Nada anima sem parar: o pontinho de
-  quem trabalha troca de brilho no compasso de 1 s, que só roda com a ilha à vista.
+- **Ilha dos agentes** (Windows e Linux): uma faixa escura pendurada no topo do monitor principal, como o notch do Mac
+  (`core/ui/ilha.html`, numa janela sem moldura). Ela só existe enquanto tem o que mostrar: o app ouve o `/v1/events` num fio parado no `read` e cria a ilha quando um agente começa a trabalhar, pede aprovação ou falha pela primeira vez; escondida há 1 min, o WebView dela sai da memória (como a conversa). A página lê `GET /v1/agents` ao conectar e de novo a cada evento
+  `agent` do `/v1/events` (uma rajada vira uma leitura só); o resto do SSE passa reto. Linguagem Bench: cada agente é
+  um monograma (a inicial na cor dele, a mesma cor do Mac, pelo nome) e a Faísca é a silhueta dela; o estado vem em
+  palavras ("pensando", "espera você", "falhou", "pronto"), com cor só em quem espera ou falhou; uma ação preenchida
+  (o Aprovar do primeiro pedido) e o resto em texto. Mostra quem trabalha (com a etapa da missão, "Investigar · 1 de 4"),
+  quem espera aprovação (a ilha abre sozinha 6 s) e quem terminou (15 s) ou falhou (90 s). A ordem é aprovação, erro,
+  trabalhando, terminou; até 3 monogramas na barra e "+K" para o resto. Ao lado do nome, discreto, o custo: quanto do
+  limite de 5 horas o agente gastou (`uso` em `/v1/agents`, ver `custo.rs`). Clicar na barra fixa a lista aberta (Esc ou
+  outro clique fecha); a barra e cada linha têm rótulo para leitor de tela, e as mudanças são anunciadas numa região
+  `status` (só quando alguém muda de estado). Quando o monitor principal ou a beira da Dock mudam, a ilha pede o lugar de
+  novo (`Ilha.again()`). Com o mouse em cima abre a lista com Aprovar, Recusar, Parar e Abrir conversa
+  (`/v1/tasks/{id}/approve|cancel`). Quando o pedido traz `approval: { id, action, agent, project, scopes }` (#17),
+  "Mais opções" oferece "Aprovar nesta conversa", "Hoje, sempre que <agente> pedir <ação> em <projeto>" (`always` com
+  `until` no fim do dia no fuso da pessoa, que só a tela sabe) e "Sempre que…"; a resposta vai para
+  `POST /v1/approvals/{id}` com `{ decision, scope, until? }` (Recusar: `deny` com `once`). Só aparecem os escopos que o
+  núcleo oferece; tarefa inteira (`["once"]`) fica sem menu. `action` passa por `t()`.
+  **Modo foco:** com um app em tela cheia que não esteja só maximizado (vídeo, jogo), o app esconde a ilha e avisa a
+  página (`Ilha.focus(true)`; ela pergunta ao montar com `ilha:ready`). O mesmo vale para o widget Foco da Dock, que
+  guarda o fim do foco em `localStorage` (`oficina.foco`); aí a página pede `ilha:wait` (some sem ser desfeita). Durante o
+  foco nada aparece, mas as mudanças ficam guardadas; na volta, a ilha abre 10 s com um resumo ("Enquanto você estava
+  em tela cheia: Bia terminou e Faísca espera aprovação."). Ajustes › Windows: no topo, no canto (em cima, à direita, ao
+  lado da Dock se ela mora nessa beira), logo acima da Dock ou desligada (guardado no `localStorage` da página, que a ilha
+  ouve pelo evento `storage`). Nada anima sem parar e não há compasso: um despertador só, para a hora em que alguém sai
+  da ilha. A lógica pura (fila, palavras, resumo) é testada em `core/tests/ilha.test.js`, que roda no `cargo test` do core.
+  Tela cheia num monitor esconde a ilha mesmo que ela esteja em outro (o teste é da janela da frente).
 - **Linux** (`desktop/src/linux/`; o `main.rs` só chama daqui): a mesma Dock, a ilha e os menus próprios.
   - **X11 primeiro.** Numa sessão Wayland com XWayland, o app roda pelo X11 (`GDK_BACKEND=x11`, em `linux::early_env`):
     no Wayland puro um app não escolhe onde a janela fica nem fica sempre no topo, e a Dock e a ilha iam para onde o
@@ -438,6 +479,17 @@ Roda no core, num ciclo de 500 ms (0,03% de CPU), e fica em `mind.json`.
   - *Opções…* no menu do app: "Abrir ao iniciar" (Windows: o `.lnk` vai para a pasta Inicializar, programa e app da Loja
     ganham entrada em `HKCU\…\Run`; vale ligado qualquer entrada que aponte para o mesmo programa, e desligar tira todas;
     Linux: o `.desktop` vai para `~/.config/autostart`), "Mostrar no Explorador" e "Ícone…".
+  - *Pilhas de pasta* (`stacks.rs`; na página, `// MARK: Pilhas de pasta, Prateleira e Travar o teclado`): ficam em
+    `look.stacks` (`path`, `name`, `sort`, `face`, `view`). A pasta só é lida quando a pessoa abre a pilha (até 60 itens,
+    ordem natural ou por data) ou, com "Mostrar como: Pilha", uma vez para desenhar a capa; nada vigia a pasta. O app só
+    lista uma pasta que esteja em `look.stacks` ou dentro dela (`stacks::allowed`). Leque só com a Dock embaixo e até 12
+    itens; senão grade, com subpastas. "Pilha de pasta…" no menu da barra oferece as pastas do sistema
+    (`SHGetKnownFolderPath`; no Linux, `user-dirs.dirs`); uma pasta solta na barra também vira pilha. Arquivo solto numa
+    pilha é movido para ela (copiado se for de outro disco), com desfazer.
+  - *Prateleira*: guarda só os caminhos (`look.shelf`, até 30). Abrir, mostrar na pasta, tirar ou esvaziar não mexe nos
+    arquivos. A página não consegue arrastar um arquivo de volta para fora.
+  - *Travar o teclado* (`kbdlock.rs`, só Windows): um `WH_KEYBOARD_LL` engole as teclas por 15 a 60 s numa thread que
+    espera parada no `GetMessage` até o `SetTimer` ou o clique no cadeado. Ctrl+Alt+Del continua valendo.
 - **Fechar janelas** manda WM_CLOSE. App que pergunta antes ("Fechar todas as abas?") vem para a frente se estava
   minimizado; app de administrador recusa o pedido e a Dock avisa. App aberto sem estar fixado pode sair da Dock
   ("Não mostrar na Dock", em `hidden_apps`; volta em Ajustes › Windows).

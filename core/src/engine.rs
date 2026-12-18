@@ -58,7 +58,7 @@ pub struct Engine {
     pub clean: Cleaner,
     local: Semaphore,
     running: Mutex<HashMap<String, i32>>,
-    usage: Mutex<Usage>,
+    pub(crate) usage: Mutex<Usage>,
     scanner: Arc<Mutex<Scanner>>,
     refreshing: AtomicBool,
     pub mind: Arc<Mind>,
@@ -68,10 +68,14 @@ pub struct Engine {
     pub voice: Voice,
     /// Registro de atividade: ferramentas que os agentes usam (`audit.rs`).
     pub audit: crate::audit::Audit,
+    /// Tokens por tarefa, para o custo de cada agente na ilha (`custo.rs`).
+    pub costs: crate::custo::Custos,
     /// Pontos de restauração das tarefas que escrevem (`undo.rs`).
     pub points: Arc<crate::undo::Points>,
     /// Aprovações por nome de ação (`approvals.rs`).
     pub approvals: crate::approvals::Approvals,
+    /// Agentes com hora marcada (`routines.rs`).
+    pub routines: crate::routines::Routines,
     /// Última vez que o PR do branch atual foi consultado no GitHub.
     pr_checked: Mutex<(String, u64, Option<context::FailingPr>)>,
 }
@@ -157,6 +161,7 @@ impl Engine {
         let audit = crate::audit::Audit::new(&paths.home);
         let points = Arc::new(crate::undo::Points::open(&paths.home));
         let approvals = crate::approvals::Approvals::open(paths.home.join("aprovacoes.json"));
+        let routines = crate::routines::Routines::open(paths.home.join("rotinas.json"));
         let local = Semaphore::new(cfg.max_local_tasks.max(1));
         let mind = Arc::new(Mind::open(paths.home.join("mind.json"), store.tx.clone()));
         let convs = Conversations::open(paths.home.join("conversas.json"));
@@ -165,6 +170,7 @@ impl Engine {
         let meetings = Meetings::open(paths.home.join("reunioes"));
         let hardware = Hardware::open(paths.home.join("hardware"));
         let presence = Presences::open(paths.home.join("presenca.json"), usage::now());
+        let paths_home_costs = paths.home.join("custos.json");
         // Tarefas de antes das conversas vão para uma conversa própria.
         if let Some(first) = store.has_orphans() {
             let c = convs.create(Some("Conversas anteriores"), Some(first));
@@ -193,7 +199,9 @@ impl Engine {
             voice: Voice::default(),
             points,
             audit,
+            costs: crate::custo::Custos::open(paths_home_costs, usage::now() * 1000),
             approvals,
+            routines,
             pr_checked: Mutex::new((String::new(), 0, None)),
         })
     }
@@ -881,6 +889,8 @@ impl Engine {
         let mission = t.agent.as_deref().and_then(|a| self.factory.agent(a)).is_some_and(|a| a.mission.as_ref().is_some_and(|m| m.status == "rodando"));
         if mission {
             "missao"
+        } else if self.routines.owns(&t.id, t.conversation.as_deref()) {
+            "rotina"
         } else if t.target == Target::Agent && t.text.is_empty() {
             "repasse"
         } else if t.prompt.is_some() {
@@ -949,6 +959,9 @@ impl Engine {
         let mut asked: HashMap<String, String> = HashMap::new();
         while let Ok(Some(line)) = lines.next_line().await {
             self.audit_line(id, &line, &mut asked);
+            if let Some(n) = crate::custo::tokens_of(&line) {
+                self.costs.add(id, n, usage::now() * 1000);
+            }
             match route::parse_line(&line) {
                 CliEvent::Delta(d) => {
                     text.push_str(&d);
@@ -992,6 +1005,13 @@ impl Engine {
             None if status.is_ok_and(|s| s.success()) => Ok(RunOut { text, session }),
             None => Err(if stderr.is_empty() { crate::lang::tr("O claude terminou com erro.") } else { tail(&stderr) }),
         }
+    }
+
+    /// Quanto da sessão já foi usado (%) e os tokens locais da janela, do
+    /// último uso lido (sem ler de novo: quem lê é a Dock ou o painel).
+    pub(crate) fn session_use(&self) -> (Option<f64>, u64) {
+        let u = self.usage.lock().unwrap();
+        (u.limits.iter().find(|l| l.kind == "session").map(|l| l.percent), u.local.session)
     }
 
     /// Responde na hora com o que tem; a atualização chega depois por evento.

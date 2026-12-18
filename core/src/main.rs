@@ -6,6 +6,7 @@ mod body;
 mod config;
 mod conv;
 mod crew;
+mod custo;
 mod engine;
 mod factory;
 mod hardware;
@@ -18,6 +19,7 @@ mod platform;
 mod presence;
 mod route;
 mod router;
+mod routines;
 mod store;
 mod undo;
 mod usage;
@@ -31,7 +33,7 @@ use axum::{
         IntoResponse, Response,
         sse::{Event, KeepAlive, Sse},
     },
-    routing::{delete, get, post},
+    routing::{delete, get, post, put},
 };
 use engine::Engine;
 use futures_util::stream::{self, Stream};
@@ -651,6 +653,53 @@ async fn mission_start(State(app): State<App>, Path(id): Path<String>, Json(m): 
     }
 }
 
+/// Rotinas (`routines.rs`). `?de=&ate=` (ms) traz também as vezes de cada uma nesse intervalo.
+async fn routines_list(State(app): State<App>, uri: axum::http::Uri) -> impl IntoResponse {
+    let (mut de, mut ate) = (None, None);
+    for (k, v) in uri.query().unwrap_or("").split('&').filter_map(|p| p.split_once('=')) {
+        match k {
+            "de" => de = v.parse().ok(),
+            "ate" => ate = v.parse().ok(),
+            _ => {}
+        }
+    }
+    Json(app.engine.routines_view(de, ate))
+}
+
+async fn routine_create(State(app): State<App>, Json(s): Json<routines::RoutineSpec>) -> Response {
+    match app.engine.create_routine(s) {
+        Ok(r) => (StatusCode::CREATED, Json(r)).into_response(),
+        Err(e) => (StatusCode::BAD_REQUEST, e).into_response(),
+    }
+}
+
+async fn routine_edit(State(app): State<App>, Path(id): Path<String>, Json(s): Json<routines::RoutineSpec>) -> Response {
+    match app.engine.edit_routine(&id, s) {
+        Ok(r) => Json(r).into_response(),
+        Err(e) => (StatusCode::BAD_REQUEST, e).into_response(),
+    }
+}
+
+async fn routine_delete(State(app): State<App>, Path(id): Path<String>) -> StatusCode {
+    if app.engine.delete_routine(&id) { StatusCode::NO_CONTENT } else { StatusCode::NOT_FOUND }
+}
+
+async fn routine_pause(State(app): State<App>, Path(id): Path<String>) -> Response {
+    app.engine.pause_routine(&id, true).map_or(StatusCode::NOT_FOUND.into_response(), |r| Json(r).into_response())
+}
+
+async fn routine_resume(State(app): State<App>, Path(id): Path<String>) -> Response {
+    app.engine.pause_routine(&id, false).map_or(StatusCode::NOT_FOUND.into_response(), |r| Json(r).into_response())
+}
+
+/// "Rodar agora": roda mesmo pausada, mas recusa se o agente está ocupado ou no limite.
+async fn routine_run(State(app): State<App>, Path(id): Path<String>) -> Response {
+    match app.engine.fire_routine(&id, routines::Fire::Now) {
+        Ok(task) => Json(serde_json::json!({ "tarefa": task })).into_response(),
+        Err(e) => (StatusCode::CONFLICT, e).into_response(),
+    }
+}
+
 #[derive(Deserialize)]
 struct TeamBody {
     name: String,
@@ -1101,6 +1150,8 @@ async fn main() {
     tokio::spawn(engine.clone().crew_loop());
     let mind_ref = engine.mind.clone();
     let ticking = engine.mind.clone();
+    let clock = engine.clone();
+    tokio::spawn(engine.clone().routines_loop());
     tokio::spawn(async move {
         // 1 s acordada; 3 s dormindo ou com você longe. A rede avança pelo
         // tempo real, então o ritmo não muda o comportamento.
@@ -1108,6 +1159,8 @@ async fn main() {
             let pause = if ticking.calm() { 3000 } else { 1000 };
             tokio::time::sleep(std::time::Duration::from_millis(pause)).await;
             ticking.tick();
+            // O mesmo ciclo nota relógio que pulou (suspensão) ou fuso novo e acorda as rotinas.
+            clock.routines.clock_check();
         }
     });
     // O que você está fazendo: projeto, git e PR, a cada 2 minutos.
@@ -1169,6 +1222,11 @@ async fn main() {
         .route("/v1/agents/{id}", delete(agent_delete))
         .route("/v1/agents/{id}/missions", post(mission_start))
         .route("/v1/agents/{id}/team", post(agent_team))
+        .route("/v1/routines", get(routines_list).post(routine_create))
+        .route("/v1/routines/{id}", put(routine_edit).delete(routine_delete))
+        .route("/v1/routines/{id}/pause", post(routine_pause))
+        .route("/v1/routines/{id}/resume", post(routine_resume))
+        .route("/v1/routines/{id}/run", post(routine_run))
         .route("/v1/teams", post(team_create))
         .route("/v1/teams/{id}", delete(team_delete))
         .route("/v1/conversations", get(conversations).post(conversation_create))

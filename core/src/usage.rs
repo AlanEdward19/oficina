@@ -47,6 +47,8 @@ pub struct Local {
     pub week: u64,
     pub models: Vec<ModelUse>,
     pub active_sessions: usize,
+    /// Tokens das últimas 5 horas (a janela do limite da sessão), por hora cheia.
+    pub session: u64,
     /// Projetos em que você atuou com o Claude Code, do mais recente ao mais antigo.
     pub projects: Vec<ProjectUse>,
 }
@@ -384,7 +386,8 @@ impl Scanner {
     fn summary(&self, now: u64) -> Local {
         let day_start = local_day_start(now);
         let week_start = now.saturating_sub(WEEK);
-        let (mut today, mut week) = (0, 0);
+        let (mut today, mut week, mut session) = (0, 0, 0);
+        let session_hour = (now.saturating_sub(5 * 3600) / 3600) as u32;
         let mut by_model = vec![0u64; self.models.len()];
         let (week_hour, day_hour) = ((week_start / 3600) as u32, (day_start / 3600) as u32);
         for (&(hour, model), &tokens) in self.buckets.iter().filter(|((h, _), _)| *h >= week_hour) {
@@ -392,6 +395,9 @@ impl Scanner {
             by_model[model as usize] += tokens;
             if hour >= day_hour {
                 today += tokens;
+            }
+            if hour >= session_hour {
+                session += tokens;
             }
         }
         let mut grouped: HashMap<String, u64> = HashMap::new();
@@ -410,6 +416,7 @@ impl Scanner {
             week,
             models,
             active_sessions: self.active,
+            session,
             projects: self.projects_summary(day_hour, week_hour),
         }
     }
