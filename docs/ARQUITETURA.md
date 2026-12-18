@@ -369,13 +369,13 @@ Roda no core, num ciclo de 500 ms (0,03% de CPU), e fica em `mind.json`.
     reconhecem pelo nome do programa: o `.desktop` diz `/snap/bin/firefox` e o processo roda de outra pasta. O ícone é
     o PNG do tema `hicolor` ou de `pixmaps`; ícone só em SVG fica com a letra.
   - **Menus próprios**: Iniciar (apps dos `.desktop`, recentes do `recently-used.xbel`, nome do `/etc/passwd`, energia
-    por `loginctl`/`systemctl`), central (volume pelo `pactl`, ajustes pelo `gnome-control-center`, `systemsettings` ou
+    por `loginctl`/`systemctl`), central (volume pelo `pactl`, configurações do sistema pelo `gnome-control-center`, `systemsettings` ou
     `xfce4-settings-manager`) e calendário. O que só o Windows tem (Projetar, Avisos, Painel do Windows, abrir como
     administrador) não aparece.
   - **Não funciona no Linux**: no Wayland puro (sem XWayland), lista de janelas e lugar fixo da Dock e da ilha; com
     XWayland, a lista só vê os apps que rodam por ele. Só no Windows: recorte de cliques (`hit:`), prévia das janelas,
     Jump List, bandeja, a tecla Super abrindo o Iniciar, área de trabalho reservada (`workarea.rs`), papel de parede no
-    vidro e o app da frente para a mente.
+    vidro e o app da frente para a Mente.
 - **Fechar janelas** manda WM_CLOSE. App que pergunta antes ("Fechar todas as abas?") vem para a frente se estava
   minimizado; app de administrador recusa o pedido e a Dock avisa. App aberto sem estar fixado pode sair da Dock
   ("Não mostrar na Dock", em `hidden_apps`; volta em Ajustes › Windows).
