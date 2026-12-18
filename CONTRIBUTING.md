@@ -42,6 +42,7 @@ CI runs the first three on every pull request, plus `python3 scripts/textos.py` 
 | Agents, teams, missions and settings | `core/src/factory.rs` and `app/Sources/Oficina/Factory.swift` |
 | What agents ask before doing (pay, delete, send, share, publish, push) | `core/src/approvals.rs`; limits in `docs/APROVACOES.md` |
 | Automatic model choice | `core/src/router.rs` |
+| Undoing what an agent did (restore points) | `core/src/undo.rs`; screen in `core/ui/dock.html` (`loadUndo`) |
 | Shared screen pieces (pet preview, monogram, models) | `app/Sources/Oficina/Theme.swift` |
 | Disk cleaning | `core/src/clean.rs` and `app/Sources/Oficina/Clean.swift` |
 | Menu bar panel and tools | `app/Sources/Oficina/Tools.swift` |
