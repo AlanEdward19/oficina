@@ -2554,6 +2554,7 @@ const ICO = {
   gear: svg('<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>'),
   folder: svg('<path d="M3.5 7.5a2 2 0 0 1 2-2h3.6l2 2.2h7.4a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2z"/>'),
   power: svg('<path d="M12 3.5v8M7 6.6a7.5 7.5 0 1 0 10 0"/>'),
+  spark: svg('<path d="M12 3.5l1.9 5.1 5.1 1.9-5.1 1.9L12 17.5l-1.9-5.1L5 10.5l5.1-1.9z"/><path d="M18.5 15.5l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z"/>'),
   web: svg('<circle cx="12" cy="12" r="8.2"/><path d="M3.8 12h16.4M12 3.8c4.5 4.6 4.5 11.8 0 16.4M12 3.8c-4.5 4.6-4.5 11.8 0 16.4"/>'),
   wifi: svg('<path d="M4 10a11.5 11.5 0 0 1 16 0M7 13.4a7.2 7.2 0 0 1 10 0"/><circle cx="12" cy="17" r="1.2" fill="currentColor"/>'),
   blue: svg('<path d="M7 8l10 8-5 4V4l5 4-10 8"/>'),
@@ -2621,9 +2622,13 @@ function paintStart() {
     const pick = (list, f, n) => list.map(a => [f(a), a]).filter(x => x[0] > 0).sort((a, b) => b[0] - a[0]).slice(0, n).map(x => x[1]);
     const apps = pick(st.apps, a => rank(a.name), 7), sets = q.length > 1 ? pick(WINSET, x => rank(x[0], x[2]), 4) : [], files = q.length > 1 ? pick(st.recent, f => rank(f.name), 4) : [];
     const typed = $("sq").value.trim();
-    html = (apps.length ? `<h3>Apps</h3>${apps.map(a => startTile(a, "rowpick approw")).join("")}` : "")
+    // Perguntar à Faísca: em primeiro quando parece pergunta (várias palavras, "?" ou nenhum app achado).
+    const askRow = C.mode === "casa" ? `<h3>Faísca</h3><div class="rowpick approw" data-go data-ask="${esc(typed)}"><span class="ic line">${ICO.spark}</span><span class="nm">Perguntar à Faísca: “${esc(typed)}”</span></div>` : "";
+    const question = /\?$|\s\S+\s/.test(typed) || !apps.length;
+    html = (question ? askRow : "") + (apps.length ? `<h3>Apps</h3>${apps.map(a => startTile(a, "rowpick approw")).join("")}` : "")
       + (sets.length ? `<h3>Configurações do Windows</h3>${sets.map(x => `<div class="rowpick approw" data-go data-set="${x[1]}"><span class="ic line">${ICO.gear}</span><span class="nm">${x[0]}</span></div>`).join("")}` : "")
       + (files.length ? `<h3>Arquivos recentes</h3>${files.map(f => startTile(f, "rowpick approw doc")).join("")}` : "")
+      + (question ? "" : askRow)
       + `<h3>Na internet</h3><div class="rowpick approw" data-go data-web="${esc(typed)}"><span class="ic line">${ICO.web}</span><span class="nm">Pesquisar “${esc(typed)}”</span></div>`;
   } else if (S.startAll) {
     let last = "";
@@ -2658,9 +2663,19 @@ function startKeys(e) {
   to.classList.add("sel");
   to.scrollIntoView({ block: "nearest" });
 }
+/// A pergunta vai para a conversa de sempre com a Faísca, e a janela dela abre.
+async function askFaisca(text) {
+  try {
+    const r = await post("/v1/messages", { text, conversation: localStorage.getItem("conversa") || null });
+    const t = r.ok ? await r.json() : null;
+    if (t && t.conversation) localStorage.setItem("conversa", t.conversation);
+  } catch (_) {}
+  ipc("faisca");
+}
 function startGo(it) {
-  const { path, set, web } = it.dataset;
-  if (set) ipc("winset:ms-settings:" + set);
+  const { path, set, web, ask } = it.dataset;
+  if (ask) askFaisca(ask);
+  else if (set) ipc("winset:ms-settings:" + set);
   else if (web) ipc("url:https://www.google.com/search?q=" + encodeURIComponent(web));
   else if (it.classList.contains("doc")) ipc("file:" + path);
   else ipc("open:" + path);
