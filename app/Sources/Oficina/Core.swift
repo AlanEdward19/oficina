@@ -265,6 +265,9 @@ final class Core: ObservableObject {
             if let p = ev.presence { presence = p }
         case "voice":
             if let v = ev.voice { onVoice(v) }
+        case "agent":
+            // Presença dos agentes (GET /v1/agents): o Mac ainda lê da fábrica.
+            break
         case "delta":
             guard let id = ev.id, let text = ev.text,
                   let i = tasks.firstIndex(where: { $0.id == id }) else { return }

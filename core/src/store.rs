@@ -82,6 +82,8 @@ pub enum Event {
     Mind { mind: crate::mind::Brief },
     Presence { presence: crate::presence::PresenceView },
     Voice { voice: crate::body::VoiceJob },
+    /// Um agente mudou de estado (ver `crew.rs`).
+    Agent { agent: crate::crew::AgentPresence },
 }
 
 pub struct Store {

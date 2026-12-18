@@ -288,6 +288,13 @@ struct Stage {
     floor: u8,
 }
 
+pub const STAGE_COUNT: usize = STAGES.len();
+
+/// O nome da etapa `i` da missão.
+pub fn stage_name(i: usize) -> Option<&'static str> {
+    STAGES.get(i).map(|s| s.name)
+}
+
 const STAGES: [Stage; 4] = [
     Stage { name: "Investigar", instruction: "Investigue o objetivo no projeto. Não altere nada.", read_only: true, approval: false, bias: -0.5, floor: 0 },
     Stage { name: "Propor", instruction: "Proponha um plano curto e concreto para o objetivo. Não altere nada.", read_only: true, approval: false, bias: 0.0, floor: 0 },
