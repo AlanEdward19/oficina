@@ -89,12 +89,13 @@ Autenticação por `Authorization: Bearer <token>`, exceto `health`. Escuta só 
 | `POST /v1/messages` | `{text, target?: auto\|chat\|cloud\|machine, machine?}` |
 | `GET /v1/tasks`, `GET /v1/tasks/{id}` | Estado |
 | `POST /v1/tasks/{id}/approve`, `/cancel` | Aprovar ou cancelar |
+| `GET /v1/approvals`, `POST /v1/approvals/{id}`, `DELETE /v1/approvals/saved/{id}` | Aprovações por nome de ação: perguntas abertas e liberadas para sempre; responder com `{decision, scope, until?}` (uma vez, nesta conversa, sempre para agente + ação + projeto, ou negar). O agente pergunta pelo `--permission-prompt-tool`, um MCP do núcleo em `POST /mcp/{senha}` que só é chamado quando a ação não está liberada (`core/src/approvals.rs`, [APROVACOES.md](APROVACOES.md)) |
 | `GET /v1/usage`, `POST /v1/usage/refresh` | Limites e tokens; responde na hora e atualiza em segundo plano |
 | `GET/POST /v1/conversations`, `GET/DELETE /v1/conversations/{id}`, `POST …/rename` | Conversas e histórico |
 | `GET/POST /v1/settings`, `GET /v1/factory` | Ajustes da assistente; agentes e equipes |
 | `POST /v1/agents`, `DELETE /v1/agents/{id}`, `POST …/missions`, `POST …/team` | Agentes e missões |
-| `GET /v1/agents` | Presença: a Faísca e cada agente com `estado` (ocioso, trabalhando, aguardando_aprovacao, concluido, falhou), `tarefa_id`, `etapa`, `progresso`, `cor`, `icone`, `falhas_seguidas` e `avisar` (regra de fadiga: só a primeira falha depois de um sucesso pede atenção; as seguintes ficam no contador) (`core/src/crew.rs`) |
-| `GET /v1/activity?quem=&limite=` | Registro de atividade: cada ferramenta que um agente usou (`usou`) ou que voltou com erro (`falhou`), com a tarefa, o agente e quem pediu (`pessoa`, `faisca`, `missao`, `repasse`). Só o nome da ação, nunca o conteúdo. Fica em `atividade.jsonl`, que vira `atividade.1.jsonl` aos 2 MB (`core/src/audit.rs`) |
+| `GET /v1/agents` | Presença: a Faísca e cada agente com `estado` (ocioso, trabalhando, aguardando_aprovacao, concluido, falhou), `tarefa_id`, `etapa`, `progresso`, `cor`, `icone`, `falhas_seguidas`, `avisar` (regra de fadiga: só a primeira falha depois de um sucesso pede atenção; as seguintes ficam no contador) e, esperando aprovação, `approval: { id, action, agent, project, scopes }` (`core/src/crew.rs`) |
+| `GET /v1/activity?quem=&limite=` | Registro de atividade: cada ferramenta que um agente usou (`usou`) ou que voltou com erro (`falhou`), as respostas às aprovações (`liberou`, `negou`, `sem resposta`, com `escopo`), com a tarefa, o agente e quem pediu (`pessoa`, `faisca`, `missao`, `repasse`). Só o nome da ação, nunca o conteúdo. Fica em `atividade.jsonl`, que vira `atividade.1.jsonl` aos 2 MB (`core/src/audit.rs`) |
 | `POST /v1/teams`, `DELETE /v1/teams/{id}` | Equipes |
 | `GET/POST /v1/routines`, `PUT/DELETE /v1/routines/{id}`, `POST …/pause`, `…/resume`, `…/run` | Rotinas: agente ou equipe com hora marcada. `GET ?de=&ate=` (ms) traz as vezes de cada uma no intervalo; `run` (Rodar agora) responde 409 com o motivo quando recusa (`core/src/routines.rs`) |
 | `GET /v1/meetings`, `POST /v1/meetings`, `GET/DELETE /v1/meetings/{id}` | Reuniões transcritas |
@@ -149,7 +150,7 @@ Autenticação por `Authorization: Bearer <token>`, exceto `health`. Escuta só 
 - **Onde aparece.** Quem roda é o agente de sempre, na conversa dele (a tarefa se chama "Rotina · …"), então a ilha
   mostra pela presença (`/v1/agents`). Na Atividade, as ferramentas usadas têm `quem: rotina`; criar, editar, pausar,
   disparar, pular e terminar viram linhas com a ferramenta `Rotina`.
-- **Na Dock** (calendário do relógio, `calendarPanel`): os dias com rotina ganham um traço; clicar num dia lista as rotinas
+- **Na Dock** (a Agenda, que abre pelo relógio; `calendarPanel`): os dias com rotina ganham um traço; clicar num dia lista as rotinas
   dele (as próximas e a que já rodou, com o resultado); clicar numa abre os detalhes com Rodar agora, Pausar, Editar e
   Apagar. "Nova rotina…" abre um formulário curto. Datas e horas saem do `Intl`, no idioma da pessoa.
 
@@ -258,7 +259,8 @@ Roda no core, num ciclo de 500 ms (0,03% de CPU), e fica em `mind.json`.
   sair. Antes o core ficava ligado depois de "Sair". Se o app cair, a barra de tarefas volta. "Iniciar com o Windows", no
   menu, escreve em `HKCU\…\Run`. Clique no ícone da bandeja abre a conversa.
 - **Atividade** (Ajustes da Dock, só em casa): a lista do `/v1/activity`, mais nova primeiro, com filtro por quem
-  pediu (você, Faísca, missões, repasses). Falhas em vermelho. A lista aberta da ilha termina em "Ver atividade", que traz a
+  pediu (você, Faísca, missões, repasses). Falhas e recusas em vermelho. Abaixo, "Aprovações guardadas": o que foi
+  liberado para sempre, cada uma com "Revogar". A lista aberta da ilha termina em "Ver atividade", que traz a
   Dock e abre essa aba (`Dock.settings(tab)`). Com dois ou mais agentes trabalhando, ao lado aparece "Parar todos (N)",
   que cancela as tarefas de todos de uma vez.
 - **O core volta sozinho.** O app confere a cada 5 s se o `oficinad` que ele ligou ainda está vivo e, se caiu, liga

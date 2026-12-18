@@ -541,6 +541,7 @@ impl Engine {
             ferramenta: "Rotina".into(),
             resultado: resultado.into(),
             quem: quem.into(),
+            escopo: None,
         });
     }
 

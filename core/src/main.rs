@@ -1,4 +1,5 @@
 mod agents;
+mod approvals;
 mod audit;
 mod clean;
 mod body;
@@ -493,6 +494,85 @@ async fn activity(State(app): State<App>, uri: axum::http::Uri) -> impl IntoResp
         }
     }
     Json(app.engine.audit.recent(quem.as_deref(), limite.min(1000)))
+}
+
+/// Aprovações: as perguntas abertas e o que foi liberado para sempre.
+async fn approvals_list(State(app): State<App>) -> impl IntoResponse {
+    let a = &app.engine.approvals;
+    Json(serde_json::json!({ "pending": a.pending_list(), "saved": a.saved(approvals::now_ms()) }))
+}
+
+#[derive(Deserialize)]
+struct Decision {
+    /// allow ou deny.
+    decision: String,
+    #[serde(default = "once")]
+    scope: String,
+    /// Prazo do "sempre", em ms (a tela calcula "hoje" no fuso da pessoa).
+    #[serde(default)]
+    until: Option<u64>,
+}
+
+fn once() -> String {
+    "once".into()
+}
+
+/// `POST /v1/approvals/{id}` com `{ "decision": "allow"|"deny", "scope": "once"|"conversation"|"always" }`.
+async fn approval_answer(State(app): State<App>, Path(id): Path<String>, Json(d): Json<Decision>) -> Response {
+    let allow = match d.decision.as_str() {
+        "allow" => true,
+        "deny" => false,
+        _ => return (StatusCode::BAD_REQUEST, "decision: allow ou deny").into_response(),
+    };
+    match app.engine.answer_approval(&id, allow, &d.scope, d.until) {
+        Ok(()) => StatusCode::NO_CONTENT.into_response(),
+        Err((code, why)) => (StatusCode::from_u16(code).unwrap_or(StatusCode::BAD_REQUEST), why).into_response(),
+    }
+}
+
+async fn approval_revoke(State(app): State<App>, Path(id): Path<String>) -> StatusCode {
+    if app.engine.approvals.revoke(&id) { StatusCode::NO_CONTENT } else { StatusCode::NOT_FOUND }
+}
+
+/// O MCP que o agente usa como `--permission-prompt-tool` (JSON-RPC por HTTP).
+/// A senha no caminho vale só enquanto aquela execução roda e diz de quem é
+/// o pedido: o agente não escolhe em nome de quem pergunta.
+async fn mcp(State(app): State<App>, Path(nonce): Path<String>, Json(msg): Json<serde_json::Value>) -> Response {
+    use serde_json::json;
+    if app.engine.approvals.run_task(&nonce).is_none() {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    // Notificação (sem id): nada a responder.
+    let Some(id) = msg.get("id").cloned() else { return StatusCode::ACCEPTED.into_response() };
+    let params = &msg["params"];
+    let result = match msg["method"].as_str().unwrap_or("") {
+        "initialize" => json!({
+            "protocolVersion": params["protocolVersion"].as_str().unwrap_or("2025-06-18"),
+            "capabilities": { "tools": {} },
+            "serverInfo": { "name": "oficina", "version": env!("CARGO_PKG_VERSION") },
+        }),
+        "ping" => json!({}),
+        "tools/list" => json!({ "tools": [{
+            "name": "aprovar",
+            "description": "Pergunta à pessoa se o agente pode fazer uma ação sensível.",
+            "inputSchema": { "type": "object", "properties": {
+                "tool_name": { "type": "string" }, "input": { "type": "object" }, "tool_use_id": { "type": "string" },
+            }, "required": ["tool_name", "input"] },
+        }] }),
+        "tools/call" if params["name"] == "aprovar" => {
+            let args = &params["arguments"];
+            let tool = args["tool_name"].as_str().unwrap_or("");
+            let input = args.get("input").or_else(|| args.get("tool_input")).cloned().unwrap_or_else(|| json!({}));
+            let verdict = app.engine.decide_tool(&nonce, tool, &input).await.unwrap_or_else(|| Err("A execução já terminou.".into()));
+            let text = match verdict {
+                Ok(()) => json!({ "behavior": "allow", "updatedInput": input }),
+                Err(message) => json!({ "behavior": "deny", "message": message }),
+            };
+            json!({ "content": [{ "type": "text", "text": text.to_string() }] })
+        }
+        _ => return Json(json!({ "jsonrpc": "2.0", "id": id, "error": { "code": -32601, "message": "método desconhecido" } })).into_response(),
+    };
+    Json(json!({ "jsonrpc": "2.0", "id": id, "result": result })).into_response()
 }
 
 /// Tudo o que o painel da fábrica mostra.
@@ -1051,6 +1131,9 @@ async fn main() {
         .route("/v1/clean/map", post(clean_map))
         .route("/v1/agents", post(agent_create).get(agents_view))
         .route("/v1/activity", get(activity))
+        .route("/v1/approvals", get(approvals_list))
+        .route("/v1/approvals/{id}", post(approval_answer))
+        .route("/v1/approvals/saved/{id}", delete(approval_revoke))
         .route("/v1/agents/{id}", delete(agent_delete))
         .route("/v1/agents/{id}/missions", post(mission_start))
         .route("/v1/agents/{id}/team", post(agent_team))
@@ -1102,6 +1185,7 @@ async fn main() {
     let router = Router::new()
         .route("/v1/health", get(health))
         .route("/ui/{file}", get(ui))
+        .route("/mcp/{nonce}", post(mcp))
         .merge(private)
         .with_state(app);
 
