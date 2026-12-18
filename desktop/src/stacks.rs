@@ -127,6 +127,7 @@ pub fn of_look(look: &serde_json::Value) -> Vec<PathBuf> {
 
 /// No Linux, as pastas do usuário vêm de `~/.config/user-dirs.dirs`
 /// (`XDG_DOWNLOAD_DIR="$HOME/Downloads"`).
+#[cfg_attr(windows, allow(dead_code))]
 pub fn xdg_dir(text: &str, key: &str, home: &Path) -> Option<PathBuf> {
     let line = text.lines().map(str::trim).find(|l| l.starts_with(key) && l[key.len()..].trim_start().starts_with('='))?;
     let v = line.split_once('=')?.1.trim().trim_matches('"');
