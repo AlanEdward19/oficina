@@ -37,6 +37,11 @@ pub fn float(win: &tao::window::Window, role: Role) {
 pub fn fit(win: &tao::window::Window, size: impl Into<tao::dpi::Size>) {
     let (w, h): (i32, i32) = size.into().to_logical::<f64>(win.scale_factor()).cast::<i32>().into();
     let g = win.gtk_window();
+    // Mesmo tamanho: nada a fazer. Refazer as dicas faria o GTK medir e pintar
+    // a página de novo.
+    if g.is_resizable() && g.size() == (w, h) {
+        return;
+    }
     let hints = gtk::gdk::Geometry::new(w, h, w, h, 0, 0, 0, 0, 0.0, 0.0, gtk::gdk::Gravity::NorthWest);
     g.set_resizable(true);
     g.set_geometry_hints(None::<&gtk::Window>, Some(&hints), gtk::gdk::WindowHints::MIN_SIZE | gtk::gdk::WindowHints::MAX_SIZE);

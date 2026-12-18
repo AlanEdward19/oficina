@@ -17,6 +17,7 @@
 
 use crate::engine::Engine;
 use crate::factory::MAX_MISSIONS;
+use crate::lang::{tr, trf};
 use crate::router::Need;
 use crate::store::{Status, Target};
 use serde::{Deserialize, Serialize};
@@ -131,11 +132,11 @@ pub fn local_to_utc(local: i64, tz: &dyn Fn(i64) -> i64) -> i64 {
 impl When {
     pub fn check(&self) -> Result<(), String> {
         if self.hora > 23 || self.minuto > 59 {
-            return Err("Hora inválida.".into());
+            return Err(tr("Hora inválida."));
         }
         match self.tipo {
-            Kind::Semanal if self.dias.is_empty() || self.dias.iter().any(|d| *d > 6) => Err("Escolha pelo menos um dia da semana.".into()),
-            Kind::UmaVez if self.data.as_deref().and_then(parse_date).is_none() => Err("Escolha uma data válida.".into()),
+            Kind::Semanal if self.dias.is_empty() || self.dias.iter().any(|d| *d > 6) => Err(tr("Escolha pelo menos um dia da semana.")),
+            Kind::UmaVez if self.data.as_deref().and_then(parse_date).is_none() => Err(tr("Escolha uma data válida.")),
             _ => Ok(()),
         }
     }
@@ -265,7 +266,7 @@ pub struct Plan {
 /// Cabe mais um trabalho? Missões andando e rotinas rodando dividem o mesmo limite.
 pub fn room(missions: usize, routines: usize) -> Result<(), String> {
     if missions + routines >= MAX_MISSIONS {
-        return Err(format!("Já há {} trabalhos em andamento (o limite é {MAX_MISSIONS}).", missions + routines));
+        return Err(trf("Já há {0} trabalhos em andamento (o limite é {1}).", &[&(missions + routines), &MAX_MISSIONS]));
     }
     Ok(())
 }
@@ -289,7 +290,7 @@ impl Routine {
         }
         if self.falhas_seguidas >= MAX_FAILS && !self.pausada {
             self.pausada = true;
-            self.motivo = Some(format!("Pausada depois de {MAX_FAILS} falhas seguidas."));
+            self.motivo = Some(trf("Pausada depois de {0} falhas seguidas.", &[&MAX_FAILS]));
             return true;
         }
         false
@@ -381,7 +382,7 @@ impl Routines {
     fn insert(&self, r: Routine) -> Result<(), String> {
         let mut l = self.list.lock().unwrap();
         if l.len() >= MAX_ROUTINES {
-            return Err(format!("Já há {MAX_ROUTINES} rotinas (o limite). Apague uma antes."));
+            return Err(trf("Já há {0} rotinas (o limite). Apague uma antes.", &[&MAX_ROUTINES]));
         }
         l.push(r);
         self.save(&l);
@@ -429,7 +430,7 @@ impl Routines {
                             ts: now as u64 * 1000,
                             tarefa: None,
                             resultado: "pulada".into(),
-                            motivo: Some("O computador estava desligado ou dormindo na hora, e o dia já tinha passado.".into()),
+                            motivo: Some(tr("O computador estava desligado ou dormindo na hora, e o dia já tinha passado.")),
                             atrasada: false,
                         });
                     }
@@ -548,21 +549,21 @@ impl Engine {
     fn check_spec(&self, spec: &RoutineSpec) -> Result<(Option<String>, Option<String>, String, Option<String>, When), String> {
         let instrucao: String = spec.instrucao.trim().chars().take(2000).collect();
         if instrucao.is_empty() {
-            return Err("Diga o que o agente deve fazer.".into());
+            return Err(tr("Diga o que o agente deve fazer."));
         }
         let agente = spec.agente.clone().filter(|a| !a.is_empty());
         let equipe = spec.equipe.clone().filter(|e| !e.is_empty());
         match (&agente, &equipe) {
             (Some(a), None) if self.factory.agent(a).is_some() => {}
             (None, Some(e)) if self.factory.team(e).is_some() => {}
-            (None, None) => return Err("Escolha um agente ou uma equipe.".into()),
-            _ => return Err("Esse agente ou equipe não existe.".into()),
+            (None, None) => return Err(tr("Escolha um agente ou uma equipe.")),
+            _ => return Err(tr("Esse agente ou equipe não existe.")),
         }
-        let quando = spec.quando.clone().ok_or("Escolha quando a rotina roda.")?;
+        let quando = spec.quando.clone().ok_or_else(|| tr("Escolha quando a rotina roda."))?;
         quando.check()?;
         let projeto = spec.projeto.clone().map(|p| p.trim().to_string()).filter(|p| !p.is_empty());
         if projeto.as_deref().is_some_and(|p| !std::path::Path::new(p).is_dir()) {
-            return Err("Essa pasta de projeto não existe.".into());
+            return Err(tr("Essa pasta de projeto não existe."));
         }
         Ok((agente, equipe, instrucao, projeto, quando))
     }
@@ -571,7 +572,7 @@ impl Engine {
         let (agente, equipe, instrucao, projeto, quando) = self.check_spec(&spec)?;
         let now = wall_ms() as i64 / 1000;
         if quando.next_after(now, &system_zone).is_none() {
-            return Err("Essa data já passou.".into());
+            return Err(tr("Essa data já passou."));
         }
         let r = Routine {
             id: new_id(),
@@ -598,7 +599,7 @@ impl Engine {
         let (agente, equipe, instrucao, projeto, quando) = self.check_spec(&spec)?;
         let now = wall_ms() as i64 / 1000;
         if quando.next_after(now, &system_zone).is_none() {
-            return Err("Essa data já passou.".into());
+            return Err(tr("Essa data já passou."));
         }
         let r = self
             .routines
@@ -613,7 +614,7 @@ impl Engine {
                 r.base = now;
                 r.encerrada = false;
             })
-            .ok_or("Essa rotina não existe.")?;
+            .ok_or_else(|| tr("Essa rotina não existe."))?;
         self.note(id, r.agente.clone(), "editou", "pessoa");
         Ok(r)
     }
@@ -642,7 +643,7 @@ impl Engine {
     /// Dispara uma rotina: na hora, atrasada ou por "Rodar agora". Recusa às
     /// claras (agente ocupado, limite) e anota tudo na Atividade.
     pub fn fire_routine(self: &Arc<Self>, id: &str, how: Fire) -> Result<String, String> {
-        let r = self.routines.get(id).ok_or("Essa rotina não existe.")?;
+        let r = self.routines.get(id).ok_or_else(|| tr("Essa rotina não existe."))?;
         let quem = if how == Fire::Now { "pessoa" } else { "rotina" };
         // Pular anota na rotina só o que o agendador pulou e se nada dela está rodando:
         // "Rodar agora" recusado responde na hora, sem apagar a rodada em andamento.
@@ -661,32 +662,32 @@ impl Engine {
             let Some(a) = self.factory.agent(aid) else {
                 self.routines.update(id, |x| {
                     x.pausada = true;
-                    x.motivo = Some("O agente desta rotina foi apagado.".into());
+                    x.motivo = Some(tr("O agente desta rotina foi apagado."));
                 });
                 self.note(id, None, "pausou", "rotina");
-                return Err("O agente desta rotina foi apagado.".into());
+                return Err(tr("O agente desta rotina foi apagado."));
             };
             (a.conversation.clone(), vec![a])
         } else {
             let Some(t) = r.equipe.as_deref().and_then(|e| self.factory.team(e)) else {
                 self.routines.update(id, |x| {
                     x.pausada = true;
-                    x.motivo = Some("A equipe desta rotina foi apagada.".into());
+                    x.motivo = Some(tr("A equipe desta rotina foi apagada."));
                 });
                 self.note(id, None, "pausou", "rotina");
-                return Err("A equipe desta rotina foi apagada.".into());
+                return Err(tr("A equipe desta rotina foi apagada."));
             };
             let members: Vec<_> = self.factory.agents().into_iter().filter(|a| a.team.as_deref() == Some(t.id.as_str())).collect();
             if members.is_empty() {
-                return skip("A equipe ainda não tem agentes.".into());
+                return skip(tr("A equipe ainda não tem agentes."));
             }
             (t.conversation.clone(), members)
         };
         if running {
-            return skip("A rodada anterior ainda não terminou.".into());
+            return skip(tr("A rodada anterior ainda não terminou."));
         }
         if let Some(a) = members.iter().find(|a| matches!(self.agent_status(a), "trabalhando" | "aguardando")) {
-            return skip(format!("{} estava ocupado.", a.name));
+            return skip(trf("{0} estava ocupado.", &[&a.name]));
         }
         let missions = self.factory.agents().iter().filter(|a| a.mission.as_ref().is_some_and(|m| m.status == "rodando" || m.status == "aguardando")).count();
         if let Err(e) = room(missions, self.routines.in_flight()) {

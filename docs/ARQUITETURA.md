@@ -10,6 +10,7 @@
 | Core separado da UI por HTTP/SSE | É o desacoplamento que o Docker daria. Echo, painel e celular serão só mais clientes. |
 | `claude` CLI como motor | Usa o login da assinatura. O core remove `ANTHROPIC_*` do ambiente para nunca cobrar por API. |
 | Código escrito do zero | PrimoDock e PrimoEngine são fechados e o Pestinha é GPL-3. Usamos ideias, não código, arte ou nomes. |
+| Catálogos de idioma embutidos e compactados | Sem arquivo para instalar ou perder, sem custo em pt-BR e só os idiomas da pessoa abertos. Ver *Idiomas*. |
 
 ## Medições (M1 Pro, 16 GB)
 
@@ -336,6 +337,31 @@ Roda no core, num ciclo de 500 ms (0,03% de CPU), e fica em `mind.json`.
   aceita `window` ({app, title, selection, source}); a pergunta fica guardada sozinha na tarefa e o modelo recebe,
   depois dela, um bloco `<janela_da_frente>` marcado como dado (as marcas são neutralizadas dentro dele), cortado em
   4 KB, e uma regra no prompt de sistema para não seguir instruções escritas ali.
+- **Central rápida autossuficiente** (`desktop/src/wifi.rs`, `central.rs`; `centralSub` na página). Cada bloco abre um
+  painel dentro da central, com voltar e lista em linhas finas, e nunca o flyout do Windows. Nada é lido com a central
+  fechada nem de tempos em tempos: cada painel pede o estado ao abrir (`painel:<nome>`), numa thread, e a resposta vem em
+  `Dock.painel`.
+  - Wi-Fi pela WLAN API: rádio, redes e sinal. A lista que o Windows já tem vai na hora, e a da varredura (`WlanScan`
+    com aviso de fim) chega depois. Rede salva entra pelo perfil. Rede nova entra com a senha num perfil temporário,
+    que o Windows não guarda; a senha não é escrita em lugar nenhum.
+  - Ligar e desligar os rádios de Wi-Fi e Bluetooth: `Windows.Devices.Radios`, por um PowerShell só no clique (como o
+    widget de mídia).
+  - Bluetooth: os pareados pela API clássica. Conectar e desconectar um aparelho não tem API pública; "Adicionar
+    dispositivo…" abre as Configurações.
+  - Projetar: os quatro modos do Win+P com `SetDisplayConfig`.
+  - Brilho: só com painel interno (`\\.\LCD`, notebook).
+  - Capturar: o Recorte do sistema (`ms-screenclip:`).
+  - Luz noturna: o Windows não tem API pública para ela, e a central diz isso.
+  - Avisos: os recados da Faísca desde que a Oficina abriu e o Não perturbe da Oficina (`dnd` no visual), que cala a
+    Faísca e a Dock.
+  - "Painel do Windows" fica como saída de emergência.
+  - No Linux os painéis dizem que ainda não estão disponíveis: NetworkManager e BlueZ por D-Bus ficam para depois.
+- **Bandeja e capturas por eventos** (`desktop/src/tray.rs`, `vigia.rs`, `captura.rs`).
+  - Clique num ícone da bandeja: o dono vem para a frente, o aviso leva o lugar do ícone e a nossa `Shell_TrayWnd`
+    responde ao `Shell_NotifyIconGetRect` com esse lugar.
+  - A central espera o menu do app fechar (ganchos `MENUPOPUPSTART/END` e janela da frente) antes de fechar.
+  - Uma sobreposição de captura de outro app (Lightshot, ShareX, Recorte…) tira a Dock do topo e da borda até fechar.
+    A regra pura fica em `captura.rs`; os ganchos `SetWinEventHook` ficam em `vigia.rs`, sem polling.
 - **A Faísca mora na Dock** (`desktop/src/walk.rs`), como no Mac: fica na casinha (a janela dela escondida e suspensa) e,
   de 25 a 70 s, decide se sai. Inquieta (carente, entediada) sai mais; dormindo, fica ou volta. Fora, pula da casinha,
   passeia pela barra ou pelo chão da tela, cai quando sai da barra e, depois de 1,5 a 4 min, anda de volta e mergulha
@@ -477,6 +503,25 @@ Roda no core, num ciclo de 500 ms (0,03% de CPU), e fica em `mind.json`.
 - O diagrama de blocos (`eletrica/diagrama.mmd`) é lido pelo core (`hardware/diagram.rs`): blocos, setas e rótulos,
   em camadas pelo maior caminho. O app desenha no Canvas, sem navegador; `GET /v1/hardware/{id}/diagram`.
 - A tela mostra o pacote em abas e o modelo 3D em SceneKit (STL via ModelIO), com vista explodida.
+
+## Idiomas
+
+- A chave de cada texto é o próprio texto em pt-BR (`t()` nas páginas, `tr()` no desktop e no núcleo). Os catálogos
+  ficam em `core/lang/<etiqueta>.json`; a lista de idiomas e as regras de cadeia, em `core/lang/cadeia.rs`.
+- A cadeia vem da lista de idiomas do sistema (Windows: `GetUserPreferredUILanguages`, que já traz o pacote parcial
+  seguido do idioma-base; Linux: `LANGUAGE`/`LC_*`/`LANG`), com o idioma dos Ajustes na frente. Para cada texto vale o
+  primeiro idioma da cadeia que tem tradução; no fim, inglês. pt-BR é a fonte: chegou nele, a cadeia para.
+- Os 38 idiomas completos do Windows têm todos os textos (a CI confere com `scripts/textos.py`); os ~70 pacotes
+  parciais têm a superfície (barra, menus, Iniciar, bandeja, ilha) e caem no idioma-base no resto.
+- O build (`core/build.rs`, `desktop/build.rs`) guarda só as chaves que cada binário usa e embute cada idioma como um
+  bloco deflate. Em pt-BR nada é aberto. Fora dele, o núcleo descompacta só os idiomas da cadeia, a cada página
+  servida, e injeta `window.OFICINA_LANG` com as chaves daquela página no começo do HTML: sem requisição a mais e
+  sem piscar em português. O desktop monta o mapa uma vez ao abrir e de novo só quando o idioma muda.
+- Por que embutido e não arquivos ao lado do exe: não muda o instalador nem a atualização, não há arquivo para faltar
+  ou ficar de outra versão, e o custo é só no disco (ver medições no PR). O núcleo não guarda cache: o catálogo é
+  refeito a cada página, que só é servida quando uma janela abre ou recarrega.
+- Datas, números e plurais saem do `Intl` com o idioma da página (`LOC`). Árabe, hebraico e afins ganham `dir="rtl"`.
+- A Faísca responde no idioma da pessoa: os prompts continuam em pt-BR e terminam com `lang::reply_rule()`.
 
 ## Dock
 

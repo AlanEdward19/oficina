@@ -30,6 +30,9 @@ pub struct Settings {
     pub eyes: String,
     pub antenna: bool,
     pub size: f64,
+    /// Idioma escolhido nos Ajustes (etiqueta BCP 47). Vazio: o do sistema.
+    /// Vale para as telas e para o idioma em que a Faísca responde.
+    pub language: String,
 }
 
 impl Default for Settings {
@@ -44,6 +47,7 @@ impl Default for Settings {
             eyes: "tall".into(),
             antenna: true,
             size: 1.0,
+            language: String::new(),
         }
     }
 }
@@ -77,6 +81,7 @@ impl Settings {
             self.eyes = d.eyes;
         }
         self.size = self.size.clamp(0.7, 1.4);
+        self.language = crate::lang::normalize(&self.language).unwrap_or_default();
         self
     }
 }
@@ -177,6 +182,7 @@ impl Factory {
     pub fn open(path: PathBuf) -> Self {
         let mut saved: Saved = fs::read(&path).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
         saved.settings = saved.settings.sanitized();
+        crate::lang::set_pref(&saved.settings.language);
         Self { state: Mutex::new(saved), path }
     }
 
@@ -196,6 +202,7 @@ impl Factory {
     pub fn set_settings(&self, new: Settings) -> Settings {
         let mut s = self.state.lock().unwrap();
         s.settings = new.sanitized();
+        crate::lang::set_pref(&s.settings.language);
         self.save(&s);
         s.settings.clone()
     }
@@ -365,7 +372,7 @@ pub const MAX_MISSIONS: usize = 4;
 pub fn mission_room(agents: &[Agent]) -> Result<(), String> {
     let busy = agents.iter().filter(|a| a.mission.as_ref().is_some_and(|m| m.status == "rodando" || m.status == "aguardando")).count();
     if busy >= MAX_MISSIONS {
-        return Err(format!("Já há {busy} missões em andamento (o limite é {MAX_MISSIONS}). Espere uma terminar ou pare uma antes."));
+        return Err(crate::lang::trf("Já há {0} missões em andamento (o limite é {1}). Espere uma terminar ou pare uma antes.", &[&busy, &MAX_MISSIONS]));
     }
     Ok(())
 }
@@ -383,14 +390,14 @@ impl Engine {
     pub fn create_agent(&self, spec: AgentSpec) -> Result<Agent, String> {
         let name: String = spec.name.trim().trim_start_matches('@').chars().filter(|c| c.is_alphanumeric() || *c == '-' || *c == '_').take(24).collect();
         if name.is_empty() {
-            return Err("O agente precisa de um nome (letras e números).".into());
+            return Err(crate::lang::tr("O agente precisa de um nome (letras e números)."));
         }
         if self.factory.agent_by_name(&name).is_some() {
-            return Err(format!("Já existe um agente chamado {name}."));
+            return Err(crate::lang::trf("Já existe um agente chamado {0}.", &[&name]));
         }
         let role: String = spec.role.trim().chars().take(1500).collect();
         if role.is_empty() {
-            return Err("Descreva o papel do agente.".into());
+            return Err(crate::lang::tr("Descreva o papel do agente."));
         }
         let conv = self.convs.create(Some(&name), None);
         let id = format!("a{:x}", crate::conv::next_id());
@@ -423,7 +430,7 @@ impl Engine {
     pub fn create_team(&self, name: &str, members: &[String]) -> Result<Team, String> {
         let name: String = name.trim().chars().take(30).collect();
         if name.is_empty() {
-            return Err("A equipe precisa de um nome.".into());
+            return Err(crate::lang::tr("A equipe precisa de um nome."));
         }
         let conv = self.convs.create(Some(&format!("# {name}")), None);
         let id = format!("e{:x}", crate::conv::next_id());
@@ -466,7 +473,7 @@ impl Engine {
     /// Roda um turno do agente: no Mac por `--resume`, na nuvem por `--cloud`.
     pub(crate) async fn run_agent(self: &Arc<Self>, task: &str, agent: &str, prompt: &str, need: Need<'_>, read_only: bool) -> Option<String> {
         let Some(a) = self.factory.agent(agent) else {
-            self.finish(task, Err("Esse agente não existe mais.".into()));
+            self.finish(task, Err(crate::lang::tr("Esse agente não existe mais.")));
             return None;
         };
         let lane = self.brains.lock().unwrap().entry(a.id.clone()).or_default().clone();
@@ -489,7 +496,7 @@ impl Engine {
         if self.is_hardware_dir(&dir) {
             tools.extend(crate::hardware::tools(read_only));
         }
-        let role = format!("Você é o agente {}. Seu papel: {}", a.name, a.role);
+        let role = format!("Você é o agente {}. Seu papel: {} {}", a.name, a.role, crate::lang::reply_rule());
         let choice = (a.model == AUTO || a.effort == AUTO).then(|| self.router.choose(&a.id, need));
         let model = choice.filter(|_| a.model == AUTO).map_or(a.model.as_str(), |c| c.model);
         // Haiku responde bem sem ajuste de esforço; só os maiores recebem o nível.
@@ -544,7 +551,7 @@ impl Engine {
                     Ok(url) => {
                         self.factory.update(&a.id, |x| x.session = cloud_session(&url));
                         self.store.update(task, |t| t.url = Some(url));
-                        Ok(Some("Agente iniciado na nuvem. Acompanhe pelo link.".to_string()))
+                        Ok(Some(crate::lang::tr("Agente iniciado na nuvem. Acompanhe pelo link.")))
                     }
                     Err(e) => Err(e),
                 }
@@ -562,13 +569,13 @@ impl Engine {
                                 let u = u.to_string();
                                 self.store.update(task, |t| t.url = Some(u));
                             }
-                            Ok(Some("Mensagem entregue ao agente na nuvem.".to_string()))
+                            Ok(Some(crate::lang::tr("Mensagem entregue ao agente na nuvem.")))
                         } else {
-                            Err(v["error"].as_str().unwrap_or("A nuvem recusou a mensagem.").to_string())
+                            Err(v["error"].as_str().map(String::from).unwrap_or_else(|| crate::lang::tr("A nuvem recusou a mensagem.")))
                         }
                     }
                     Ok(Err(e)) => Err(e.to_string()),
-                    Err(_) => Err("A nuvem demorou demais para responder.".to_string()),
+                    Err(_) => Err(crate::lang::tr("A nuvem demorou demais para responder.")),
                 }
             }
         };
@@ -582,7 +589,7 @@ impl Engine {
     pub(crate) async fn run_team(self: &Arc<Self>, task: &str, team: &Team, text: &str) {
         let members: Vec<Agent> = self.factory.agents().into_iter().filter(|a| a.team.as_deref() == Some(team.id.as_str())).collect();
         let Some(first) = members.first() else {
-            self.finish(task, Err("Esta equipe ainda não tem agentes.".into()));
+            self.finish(task, Err(crate::lang::tr("Esta equipe ainda não tem agentes.")));
             return;
         };
         let names: Vec<String> = members.iter().map(|a| a.name.clone()).collect();
@@ -650,16 +657,16 @@ Só mencione alguém se precisar dele.\n\nMensagens recentes:\n{}\n\nAgora: {mes
     pub fn start_mission(self: &Arc<Self>, agent: &str, goal: &str) -> Result<Agent, String> {
         let goal = goal.trim();
         if goal.is_empty() {
-            return Err("Descreva o objetivo da missão.".into());
+            return Err(crate::lang::tr("Descreva o objetivo da missão."));
         }
-        let a = self.factory.agent(agent).ok_or("Esse agente não existe.")?;
+        let a = self.factory.agent(agent).ok_or(crate::lang::tr("Esse agente não existe."))?;
         if a.mission.as_ref().is_some_and(|m| m.status == "rodando" || m.status == "aguardando") {
-            return Err(format!("{} já está numa missão.", a.name));
+            return Err(crate::lang::trf("{0} já está numa missão.", &[&a.name]));
         }
         mission_room(&self.factory.agents())?;
         let updated = self.factory.update(agent, |x| {
             x.mission = Some(Mission { goal: goal.to_string(), stage: 0, status: "rodando".into(), ..Default::default() });
-        }).ok_or("Esse agente não existe.")?;
+        }).ok_or(crate::lang::tr("Esse agente não existe."))?;
         let (me, id) = (self.clone(), agent.to_string());
         tokio::spawn(async move { me.advance_mission(&id).await });
         Ok(updated)
