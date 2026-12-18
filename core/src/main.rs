@@ -1,4 +1,5 @@
 mod agents;
+mod audit;
 mod clean;
 mod body;
 mod config;
@@ -477,6 +478,20 @@ async fn clean_map(State(app): State<App>, Json(q): Json<CleanMap>) -> Response 
 /// o evento `agent` só avisa que um mudou).
 async fn agents_view(State(app): State<App>) -> impl IntoResponse {
     Json(app.engine.crew())
+}
+
+/// O registro de atividade (`audit.rs`): ferramentas usadas, mais nova primeiro.
+/// `?quem=missao` filtra por quem pediu; `?limite=50` (até 1000, padrão 200).
+async fn activity(State(app): State<App>, uri: axum::http::Uri) -> impl IntoResponse {
+    let (mut quem, mut limite) = (None, 200);
+    for (k, v) in uri.query().unwrap_or("").split('&').filter_map(|p| p.split_once('=')) {
+        match k {
+            "quem" if !v.is_empty() => quem = Some(v.to_string()),
+            "limite" => limite = v.parse().unwrap_or(200),
+            _ => {}
+        }
+    }
+    Json(app.engine.audit.recent(quem.as_deref(), limite.min(1000)))
 }
 
 /// Tudo o que o painel da fábrica mostra.
@@ -982,6 +997,7 @@ async fn main() {
         .route("/v1/clean/trash", get(clean_trash))
         .route("/v1/clean/map", post(clean_map))
         .route("/v1/agents", post(agent_create).get(agents_view))
+        .route("/v1/activity", get(activity))
         .route("/v1/agents/{id}", delete(agent_delete))
         .route("/v1/agents/{id}/missions", post(mission_start))
         .route("/v1/agents/{id}/team", post(agent_team))

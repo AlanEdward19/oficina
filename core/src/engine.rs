@@ -65,6 +65,8 @@ pub struct Engine {
     pub hardware: Hardware,
     pub presence: Presences,
     pub voice: Voice,
+    /// Registro de atividade: ferramentas que os agentes usam (`audit.rs`).
+    pub audit: crate::audit::Audit,
     /// Última vez que o PR do branch atual foi consultado no GitHub.
     pr_checked: Mutex<(String, u64, Option<context::FailingPr>)>,
 }
@@ -147,6 +149,7 @@ pub(crate) const STREAM_ARGS: [&str; 6] = [
 
 impl Engine {
     pub fn new(store: Arc<Store>, cfg: Config, paths: Paths) -> Arc<Self> {
+        let audit = crate::audit::Audit::new(&paths.home);
         let local = Semaphore::new(cfg.max_local_tasks.max(1));
         let mind = Arc::new(Mind::open(paths.home.join("mind.json"), store.tx.clone()));
         let convs = Conversations::open(paths.home.join("conversas.json"));
@@ -181,6 +184,7 @@ impl Engine {
             hardware,
             presence,
             voice: Voice::default(),
+            audit,
             pr_checked: Mutex::new((String::new(), 0, None)),
         })
     }
@@ -830,6 +834,47 @@ impl Engine {
         Ok(())
     }
 
+    /// Quem pediu a tarefa, para o registro de atividade.
+    fn initiator(&self, t: &crate::store::Task) -> &'static str {
+        let mission = t.agent.as_deref().and_then(|a| self.factory.agent(a)).is_some_and(|a| a.mission.as_ref().is_some_and(|m| m.status == "rodando"));
+        if mission {
+            "missao"
+        } else if t.target == Target::Agent && t.text.is_empty() {
+            "repasse"
+        } else if t.prompt.is_some() {
+            "faisca"
+        } else {
+            "pessoa"
+        }
+    }
+
+    /// Anota as ferramentas pedidas e as que voltaram com erro numa linha do CLI.
+    fn audit_line(&self, id: &str, line: &str, asked: &mut HashMap<String, String>) {
+        let (used, failed) = crate::audit::tools_in(line);
+        if used.is_empty() && failed.is_empty() {
+            return;
+        }
+        let Some(t) = self.store.get(id) else { return };
+        let quem = self.initiator(&t).to_string();
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis() as u64);
+        let entry = |ferramenta: String, resultado: &str| crate::audit::Entry {
+            ts: now,
+            tarefa: id.to_string(),
+            agente: t.agent.clone(),
+            ferramenta,
+            resultado: resultado.into(),
+            quem: quem.clone(),
+        };
+        for (tool_id, name) in used {
+            self.audit.record(&entry(name.clone(), "usou"));
+            asked.insert(tool_id, name);
+        }
+        for tool_id in failed {
+            let name = asked.get(&tool_id).cloned().unwrap_or_else(|| "ferramenta".into());
+            self.audit.record(&entry(name, "falhou"));
+        }
+    }
+
     pub(crate) async fn stream(
         &self,
         id: &str,
@@ -858,7 +903,9 @@ impl Engine {
         let mut lines = BufReader::new(child.stdout.take().expect("stdout")).lines();
         let mut holdback = Holdback::default();
         let (mut text, mut session, mut result) = (String::new(), None, None);
+        let mut asked: HashMap<String, String> = HashMap::new();
         while let Ok(Some(line)) = lines.next_line().await {
+            self.audit_line(id, &line, &mut asked);
             match route::parse_line(&line) {
                 CliEvent::Delta(d) => {
                     text.push_str(&d);
