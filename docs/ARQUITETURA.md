@@ -266,7 +266,9 @@ Roda no core, num ciclo de 500 ms (0,03% de CPU), e fica em `mind.json`.
   mouse nela, quem está embaixo dele não sai do lugar: a barra inteira se desloca (`setHold`) e só volta ao centro quando
   o mouse sai. Cliques em apps não valem nos primeiros 450 ms, nem, com o mouse parado, nos 450 ms seguintes.
 - **Menus próprios** (`desktop/src/start.rs`, `audio.rs`; `openStart`, `centralPanel` e `calendarPanel` na página). Iniciar
-  com busca (apps, inclusive da Loja, configurações do Windows e arquivos recentes), fixados, todos os apps e energia;
+  com busca (apps, inclusive da Loja, configurações do Windows e arquivos recentes, e "Perguntar à Faísca", que vai
+  primeiro quando o texto parece pergunta: termina em "?", tem três palavras ou mais, ou não acha app; manda para a
+  conversa de sempre, a mesma `conversa` do `localStorage` que a janela dela usa, e abre a janela), fixados, todos os apps e energia;
   central com volume, música, atalhos e bandeja; calendário com a agenda. A tecla Windows sozinha
   abre o Iniciar da Faísca (`winkey.rs`): um gancho de teclado vê se ela desceu e subiu sem outra no meio e não guarda
   nada; Win+E, Win+L e os outros atalhos seguem para o Windows. Com "Menus do Windows" ou a Dock escondida, o gancho nem
