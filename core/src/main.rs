@@ -6,6 +6,7 @@ mod body;
 mod config;
 mod conv;
 mod crew;
+mod custo;
 mod engine;
 mod factory;
 mod hardware;

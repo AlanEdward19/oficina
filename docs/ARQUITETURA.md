@@ -407,14 +407,32 @@ Roda no core, num ciclo de 500 ms (0,03% de CPU), e fica em `mind.json`.
   vale o arquivo mais novo cujas Tarefas apontam para o executável. Um arquivo da lista abre com o próprio app;
   programas e scripts da lista de um app da Loja não entram (abrir pelo Windows os rodaria). A página pede ao
   abrir o menu (`jump:`) e devolve só o número da ação (`jumpdo:`).
-- **Ilha dos agentes** (Windows e Linux): uma pílula escura no topo do monitor principal (`core/ui/ilha.html`, numa
-  janela sem moldura). Ela só existe enquanto tem o que mostrar: o app ouve o `/v1/events` num fio parado no `read` e cria a ilha quando um agente começa a trabalhar, pede aprovação ou falha pela primeira vez; escondida há 1 min, o WebView dela sai da memória (como a conversa). A página lê `GET /v1/agents` ao conectar e de novo a cada evento
-  `agent` do `/v1/events`; o resto do SSE passa reto. Mostra quem trabalha (com a etapa e o progresso da missão), quem
-  espera aprovação (a ilha abre sozinha 6 s) e quem terminou (15 s) ou falhou (90 s). A ordem é aprovação, erro, trabalhando, terminou; até 3 rostos na pílula e "+K" para o resto. Clicar na pílula fixa a lista aberta (Esc ou outro clique fecha); a lista tem rótulos para leitor de tela. Quando o monitor principal ou a beira da Dock mudam, a ilha pede o lugar de novo (`Ilha.again()`). Com o mouse em cima abre a lista
-  com Aprovar, Recusar, Parar e Abrir conversa, que chamam `/v1/tasks/{id}/approve|cancel` direto. Some com um app em
-  tela cheia que não esteja só maximizado (vídeo, jogo). Ajustes › Windows: no topo, no canto (em cima, à direita, ao lado da Dock se ela mora nessa beira), logo acima da Dock ou desligada
-  (guardado no `localStorage` da página, que a ilha ouve pelo evento `storage`). Nada anima sem parar: o pontinho de
-  quem trabalha troca de brilho no compasso de 1 s, que só roda com a ilha à vista.
+- **Ilha dos agentes** (Windows e Linux): uma faixa escura pendurada no topo do monitor principal, como o notch do Mac
+  (`core/ui/ilha.html`, numa janela sem moldura). Ela só existe enquanto tem o que mostrar: o app ouve o `/v1/events` num fio parado no `read` e cria a ilha quando um agente começa a trabalhar, pede aprovação ou falha pela primeira vez; escondida há 1 min, o WebView dela sai da memória (como a conversa). A página lê `GET /v1/agents` ao conectar e de novo a cada evento
+  `agent` do `/v1/events` (uma rajada vira uma leitura só); o resto do SSE passa reto. Linguagem Bench: cada agente é
+  um monograma (a inicial na cor dele, a mesma cor do Mac, pelo nome) e a Faísca é a silhueta dela; o estado vem em
+  palavras ("pensando", "espera você", "falhou", "pronto"), com cor só em quem espera ou falhou; uma ação preenchida
+  (o Aprovar do primeiro pedido) e o resto em texto. Mostra quem trabalha (com a etapa da missão, "Investigar · 1 de 4"),
+  quem espera aprovação (a ilha abre sozinha 6 s) e quem terminou (15 s) ou falhou (90 s). A ordem é aprovação, erro,
+  trabalhando, terminou; até 3 monogramas na barra e "+K" para o resto. Ao lado do nome, discreto, o custo: quanto do
+  limite de 5 horas o agente gastou (`uso` em `/v1/agents`, ver `custo.rs`). Clicar na barra fixa a lista aberta (Esc ou
+  outro clique fecha); a barra e cada linha têm rótulo para leitor de tela, e as mudanças são anunciadas numa região
+  `status` (só quando alguém muda de estado). Quando o monitor principal ou a beira da Dock mudam, a ilha pede o lugar de
+  novo (`Ilha.again()`). Com o mouse em cima abre a lista com Aprovar, Recusar, Parar e Abrir conversa
+  (`/v1/tasks/{id}/approve|cancel`). Quando o pedido traz `approval: { id, action, agent, project, scopes }` (#17),
+  "Mais opções" oferece "Aprovar nesta conversa", "Hoje, sempre que <agente> pedir <ação> em <projeto>" (`always` com
+  `until` no fim do dia no fuso da pessoa, que só a tela sabe) e "Sempre que…"; a resposta vai para
+  `POST /v1/approvals/{id}` com `{ decision, scope, until? }` (Recusar: `deny` com `once`). Só aparecem os escopos que o
+  núcleo oferece; tarefa inteira (`["once"]`) fica sem menu. `action` passa por `t()`.
+  **Modo foco:** com um app em tela cheia que não esteja só maximizado (vídeo, jogo), o app esconde a ilha e avisa a
+  página (`Ilha.focus(true)`; ela pergunta ao montar com `ilha:ready`). O mesmo vale para o widget Foco da Dock, que
+  guarda o fim do foco em `localStorage` (`oficina.foco`); aí a página pede `ilha:wait` (some sem ser desfeita). Durante o
+  foco nada aparece, mas as mudanças ficam guardadas; na volta, a ilha abre 10 s com um resumo ("Enquanto você estava
+  em tela cheia: Bia terminou e Faísca espera aprovação."). Ajustes › Windows: no topo, no canto (em cima, à direita, ao
+  lado da Dock se ela mora nessa beira), logo acima da Dock ou desligada (guardado no `localStorage` da página, que a ilha
+  ouve pelo evento `storage`). Nada anima sem parar e não há compasso: um despertador só, para a hora em que alguém sai
+  da ilha. A lógica pura (fila, palavras, resumo) é testada em `core/tests/ilha.test.js`, que roda no `cargo test` do core.
+  Tela cheia num monitor esconde a ilha mesmo que ela esteja em outro (o teste é da janela da frente).
 - **Linux** (`desktop/src/linux/`; o `main.rs` só chama daqui): a mesma Dock, a ilha e os menus próprios.
   - **X11 primeiro.** Numa sessão Wayland com XWayland, o app roda pelo X11 (`GDK_BACKEND=x11`, em `linux::early_env`):
     no Wayland puro um app não escolhe onde a janela fica nem fica sempre no topo, e a Dock e a ilha iam para onde o

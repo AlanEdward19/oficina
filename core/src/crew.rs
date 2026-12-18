@@ -31,9 +31,10 @@ pub struct AgentPresence {
     /// De 0 a 1, pelas etapas da missão.
     pub progresso: Option<f32>,
     pub conversa: Option<String>,
-    /// Identidade visual: cor (hex) e um emoji pelo papel.
+    /// Identidade visual: a cor (hex) e o monograma (a inicial do nome), os
+    /// mesmos do Mac (`AgentAvatar` em `Theme.swift`). Sem emoji.
     pub cor: String,
-    pub icone: String,
+    pub monograma: String,
     /// Quando o estado mudou (ms).
     pub ts: u64,
     /// Quantas tarefas seguidas falharam (um sucesso zera; cancelar não conta).
@@ -41,6 +42,10 @@ pub struct AgentPresence {
     /// Regra de fadiga: só a primeira falha depois de um sucesso pede atenção.
     /// As seguintes ficam no contador, sem aviso novo.
     pub avisar: bool,
+    /// Tokens que as tarefas dele gastaram na janela da sessão (5 h).
+    pub tokens: u64,
+    /// Quanto do limite da sessão ele gastou (%), se o limite já foi lido.
+    pub uso: Option<f32>,
     /// O que espera a pessoa: `{ id, action, agent, project, scopes }`.
     /// Responda com `POST /v1/approvals/{id}`.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -54,39 +59,20 @@ pub fn fail_streak(tasks: &[&Task]) -> u32 {
     done.iter().take_while(|t| t.status == Status::Failed).count() as u32
 }
 
-const COLORS: [&str; 8] = ["#ff9f0a", "#30d158", "#0a84ff", "#bf5af2", "#ff375f", "#64d2ff", "#ffd60a", "#ac8e68"];
+/// As cores dos agentes, as mesmas do Mac (`agentHues` em `Theme.swift`).
+const COLORS: [&str; 8] = ["#ff7a59", "#ff5c8a", "#b56cff", "#5b8cff", "#22b8cf", "#20c997", "#94d82d", "#fcc419"];
+/// A cor da Faísca (o corpo dela, como no pet).
+pub const FAISCA_COLOR: &str = "#ff9e29";
 
-/// A cor de um agente: sempre a mesma para o mesmo id.
-pub fn color(id: &str) -> &'static str {
-    let h = id.bytes().fold(2166136261u32, |h, b| (h ^ b as u32).wrapping_mul(16777619));
-    COLORS[h as usize % COLORS.len()]
+/// A cor de um agente pelo nome: sempre a mesma, aqui e no Mac.
+pub fn color(name: &str) -> &'static str {
+    let h = name.to_lowercase().bytes().fold(2166136261u32, |h, b| (h ^ b as u32).wrapping_mul(16777619));
+    COLORS[(h >> 3) as usize % COLORS.len()]
 }
 
-/// Um emoji que diz o papel do agente.
-pub fn icon(role: &str) -> &'static str {
-    let r = role.to_lowercase();
-    let has = |words: &[&str]| words.iter().any(|w| r.contains(w));
-    if has(&["test", "qa", "qualidade"]) {
-        "🧪"
-    } else if has(&["design", "ux", "ui ", "interface", "visual"]) {
-        "🎨"
-    } else if has(&["dado", "data", "anál", "anal", "métric", "metric"]) {
-        "📊"
-    } else if has(&["doc", "escrit", "texto", "redat", "conteúdo"]) {
-        "📝"
-    } else if has(&["segur", "secur", "audit"]) {
-        "🛡️"
-    } else if has(&["hardware", "firmware", "eletr", "circuit"]) {
-        "🔧"
-    } else if has(&["front", "web", "site", "página"]) {
-        "🖥️"
-    } else if has(&["back", "api", "servid", "server", "banco"]) {
-        "⚙️"
-    } else if has(&["pesquis", "research", "investig"]) {
-        "🔎"
-    } else {
-        "🤖"
-    }
+/// O monograma: a inicial do nome, em maiúscula.
+pub fn monogram(name: &str) -> String {
+    name.trim().chars().find(|c| c.is_alphanumeric()).map(|c| c.to_uppercase().collect()).unwrap_or_else(|| "?".into())
 }
 
 fn short(text: &str) -> String {
@@ -124,11 +110,13 @@ pub fn derive(id: &str, nome: &str, papel: &str, mission: Option<&Mission>, task
         etapa: live.and_then(|m| crate::factory::stage_name(m.stage)).map(String::from),
         progresso: live.map(|m| m.stage as f32 / crate::factory::STAGE_COUNT as f32),
         conversa: task.and_then(|t| t.conversation.clone()),
-        cor: if id == FAISCA { COLORS[0].into() } else { color(id).into() },
-        icone: if id == FAISCA { "✨".into() } else { icon(papel).into() },
+        cor: if id == FAISCA { FAISCA_COLOR.into() } else { color(nome).into() },
+        monograma: monogram(nome),
         ts: task.map(|t| t.updated_at).unwrap_or(0),
         falhas_seguidas,
         avisar: estado == "aguardando_aprovacao" || (estado == "falhou" && falhas_seguidas == 1),
+        tokens: 0,
+        uso: None,
         approval: task.filter(|_| estado == "aguardando_aprovacao").and_then(|t| t.approval.clone().or_else(|| crate::approvals::task_request(t, id, nome))),
     }
 }
@@ -162,7 +150,17 @@ fn now_ms() -> u64 {
 impl crate::engine::Engine {
     /// A foto de todos agora.
     pub fn crew(&self) -> Vec<AgentPresence> {
-        all(&self.factory.agents(), &self.store.list(), now_ms())
+        let (tasks, now) = (self.store.list(), now_ms());
+        let mut out = all(&self.factory.agents(), &tasks, now);
+        // O custo de cada um: os tokens das tarefas dele na janela da sessão.
+        let (percent, window) = self.session_use();
+        let from = now.saturating_sub(crate::custo::SESSION_MS);
+        for p in &mut out {
+            let mine = tasks.iter().filter(|t| t.agent.as_deref().unwrap_or(FAISCA) == p.id).map(|t| t.id.as_str());
+            p.tokens = self.costs.since(mine, from);
+            p.uso = crate::custo::share(p.tokens, window, percent);
+        }
+        out
     }
 
     /// Escuta as tarefas e avisa (`agent`) quando o estado de alguém muda.
@@ -224,7 +222,7 @@ mod tests {
         let p = derive("a1", "Ana", "Testes", None, &[&done, &run, &wait], now);
         assert_eq!((p.estado, p.tarefa_id.as_deref()), ("aguardando_aprovacao", Some("t3")));
         assert_eq!(p.tarefa.as_deref(), Some("pedido t3"));
-        assert_eq!(p.icone, "🧪");
+        assert_eq!((p.monograma.as_str(), p.uso), ("A", None));
         let p = derive("a1", "Ana", "", None, &[&done, &run], now);
         assert_eq!(p.estado, "trabalhando");
         let p = derive("a1", "Ana", "", None, &[&done], now);
@@ -282,7 +280,10 @@ mod tests {
     fn cor_e_a_mesma_para_o_mesmo_agente() {
         assert_eq!(color("a12"), color("a12"));
         assert!(COLORS.contains(&color("qualquer")));
-        assert_eq!(icon("Revisor de segurança"), "🛡️");
-        assert_eq!(icon("faz tudo"), "🤖");
+        // Pelo nome, sem diferença de maiúsculas, como no Mac.
+        assert_eq!(color("Bia"), color("bia"));
+        assert_eq!(monogram(" bia"), "B");
+        assert_eq!(monogram("élcio"), "É");
+        assert_eq!(monogram("@@"), "?");
     }
 }
