@@ -1,153 +1,270 @@
 <!doctype html>
 <html lang="pt-BR"><head><meta charset="utf-8"><title>Ilha</title>
 <style>
-  /* A ilha dos agentes: uma pílula escura no topo da tela que mostra quem está
-     trabalhando, quem espera sua aprovação e quem acabou. Só aparece quando há
-     o que mostrar; com o mouse em cima, abre a lista com as ações. */
-  html, body { margin: 0; background: transparent; overflow: hidden; font: 13px/1.3 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; color: #f5f5f7; user-select: none; -webkit-user-select: none; }
-  #isle { position: absolute; left: 50%; top: 6px; transform: translateX(-50%); min-width: 200px; max-width: 420px; background: rgba(10,10,12,.94); border-radius: 19px;
-    box-shadow: 0 0 0 .5px rgba(255,255,255,.14), 0 4px 10px rgba(0,0,0,.35); overflow: hidden; transition: border-radius .22s, opacity .2s; }
-  #isle.open { border-radius: 22px; width: 380px; }
+  /* A ilha dos agentes: quem trabalha, quem espera você e quem acabou. Só existe
+     quando há o que mostrar; com o mouse em cima (ou um clique), abre a lista.
+     Linguagem Bench: uma superfície escura, hierarquia por tipografia e fios
+     finos, cor só no que pede atenção, uma ação preenchida. Nada anima sozinho:
+     só transições curtas quando algo muda. */
+  :root { --bg: #0c0c0e; --line: rgba(255,255,255,.1); --text: #f2f2f4; --dim: rgba(242,242,244,.6); --faint: rgba(242,242,244,.42); --wait: #ffb340; --fail: #ff6b61; }
+  html, body { margin: 0; background: transparent; overflow: hidden; font: 13px/1.35 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; color: var(--text); user-select: none; -webkit-user-select: none; font-variant-numeric: tabular-nums; }
+  /* No topo: pendurada na beira da tela, como o notch do Mac. */
+  #isle { position: absolute; left: 50%; top: 0; transform: translateX(-50%); width: max-content; min-width: 220px; max-width: 440px; background: var(--bg);
+    border-radius: 0 0 12px 12px; box-shadow: 0 0 0 .5px rgba(255,255,255,.12); overflow: hidden; transition: opacity .16s; }
+  #isle.open { width: 380px; }
   #isle.gone { opacity: 0; }
-  /* Acima da Dock: a pílula fica embaixo e abre para cima. */
-  html.dock #isle { top: auto; bottom: 6px; }
-  html.dock .list { border-top: 0; border-bottom: .5px solid rgba(255,255,255,.1); }
-  html.dock #isle { display: flex; flex-direction: column-reverse; }
-  /* No canto: presa à direita, abre para a esquerda e para baixo. */
+  /* No canto: em cima, à direita. */
   html.canto #isle { left: auto; right: 6px; transform: none; }
-  .bar { display: flex; align-items: center; gap: 9px; height: 36px; padding: 0 14px 0 8px; cursor: default; white-space: nowrap; }
-  .stack { display: flex; flex-shrink: 0; }
-  .ic { width: 24px; height: 24px; border-radius: 12px; display: grid; place-items: center; font-size: 13px; flex-shrink: 0; background: color-mix(in srgb, var(--c) 30%, #1c1c1f); box-shadow: 0 0 0 1.5px rgba(10,10,12,.94); }
-  .stack .ic + .ic { margin-left: -8px; }
-  .more { font-size: 11px; font-weight: 600; color: rgba(245,245,247,.75); background: #2a2a2e; }
-  .label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 600; letter-spacing: -.005em; }
-  .label small { font-weight: 400; color: rgba(245,245,247,.62); margin-left: 6px; }
-  .dot { width: 7px; height: 7px; border-radius: 4px; background: var(--c, #30d158); flex-shrink: 0; transition: opacity .5s; }
-  .dot.dim { opacity: .35; }
-  .wait .dot { background: #ff9f0a; }
-  .fail .dot { background: #ff453a; }
-  .done .dot { background: #30d158; }
-  .list { display: none; padding: 2px 8px 8px; border-top: .5px solid rgba(255,255,255,.1); }
-  .list .actlink { display: flex; justify-content: flex-end; gap: 4px; padding-top: 4px; }
-  #isle.open .list { display: block; max-height: 480px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.2) transparent; }
-  .row { display: grid; grid-template-columns: 24px 1fr; gap: 2px 10px; padding: 9px 6px; }
-  .row + .row { box-shadow: 0 -.5px 0 rgba(255,255,255,.08); }
-  .row .ic { grid-row: span 3; margin-top: 1px; }
-  .who { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
-  .who b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .state { font-size: 11px; color: rgba(245,245,247,.6); white-space: nowrap; }
-  .state.wait { color: #ffb340; } .state.fail { color: #ff6961; } .state.done { color: #4cd964; }
-  .task { color: rgba(245,245,247,.72); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .prog { height: 3px; border-radius: 2px; background: rgba(255,255,255,.1); margin-top: 4px; overflow: hidden; }
-  .prog i { display: block; height: 100%; background: var(--c); border-radius: 2px; transition: width .4s; }
-  .acts { display: flex; gap: 6px; margin-top: 6px; }
-  button { font: inherit; font-size: 12px; font-weight: 600; border: 0; border-radius: 8px; padding: 5px 11px; cursor: pointer; color: #f5f5f7; background: rgba(255,255,255,.1); transition: background .15s; }
-  button:hover { background: rgba(255,255,255,.18); }
-  button.go { background: #f5f5f7; color: #111; }
-  button.go:hover { background: #fff; }
-  button.link { background: none; color: rgba(245,245,247,.62); padding: 5px 6px; }
-  button.link:hover { color: #fff; background: none; }
-  button:disabled { opacity: .5; cursor: default; }
-  .foot { display: flex; justify-content: flex-end; padding: 4px 6px 0; }
-  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+  /* Acima da Dock: solta, abre para cima. */
+  html.dock #isle { top: auto; bottom: 6px; border-radius: 12px; display: flex; flex-direction: column-reverse; }
+  html.dock .list { border-top: 0; border-bottom: .5px solid var(--line); }
+
+  .bar { display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 12px 0 10px; white-space: nowrap; cursor: default; outline: none; }
+  .bar:focus-visible { box-shadow: inset 0 0 0 1.5px rgba(255,255,255,.5); border-radius: inherit; }
+  .marks { display: flex; gap: 3px; flex-shrink: 0; }
+  /* Monograma: a inicial na cor do agente, num quadrado de fio fino. */
+  .mono { width: 18px; height: 18px; box-sizing: border-box; flex-shrink: 0; display: grid; place-items: center; border-radius: 4px; color: var(--c);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 45%, transparent); font: 650 11px/1 "Segoe UI Variable Display", "Segoe UI", system-ui, sans-serif; letter-spacing: 0; }
+  svg.mono { box-shadow: none; border-radius: 0; }
+  .more { color: var(--faint); font-size: 11px; align-self: center; margin-left: 2px; }
+  .line { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--dim); }
+  .line b { color: var(--text); font-weight: 600; }
+  .word { color: var(--dim); }
+  .word.wait { color: var(--wait); } .word.fail { color: var(--fail); }
+  .sep { color: var(--faint); }
+  .use { color: var(--faint); font-size: 11.5px; flex-shrink: 0; }
+
+  .list { display: none; border-top: .5px solid var(--line); }
+  #isle.open .list { display: block; max-height: 460px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.2) transparent; }
+  .recap { padding: 10px 14px; color: var(--text); border-bottom: .5px solid var(--line); line-height: 1.45; }
+  .recap small { display: block; color: var(--faint); font-size: 11.5px; }
+  .row { display: grid; grid-template-columns: 18px 1fr; column-gap: 10px; padding: 10px 14px 10px 10px; }
+  .row + .row { border-top: .5px solid var(--line); }
+  .row > .mono { margin-top: 1px; }
+  .row.new { animation: in .18s ease-out; }
+  @keyframes in { from { opacity: 0; transform: translateY(-3px); } }
+  .head { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+  .head b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .head .word { font-size: 12px; white-space: nowrap; }
+  .head .use { margin-left: auto; }
+  .task { color: var(--dim); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ask { font-size: 12px; color: var(--dim); margin-top: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ask code { font: 400 11.5px/1.3 "Cascadia Mono", Consolas, monospace; color: var(--text); }
+  .acts { display: flex; align-items: center; gap: 2px; margin: 7px 0 0 -7px; }
+  button { font: inherit; font-size: 12px; font-weight: 600; border: 0; border-radius: 6px; padding: 4px 7px; cursor: pointer; color: var(--dim); background: none; transition: color .12s, background .12s; }
+  button:hover { color: var(--text); background: rgba(255,255,255,.07); }
+  button:focus-visible { outline: 1.5px solid rgba(255,255,255,.5); outline-offset: 0; }
+  button.go { background: var(--text); color: #111; padding: 4px 12px; margin-right: 4px; }
+  button.go:hover { background: #fff; color: #000; }
+  button:disabled { opacity: .45; cursor: default; }
+  .scopes { margin: 4px 0 0 -7px; display: flex; flex-direction: column; align-items: flex-start; }
+  .scopes button { font-weight: 400; color: var(--text); text-align: left; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .foot { display: flex; justify-content: flex-end; gap: 2px; padding: 4px 8px 6px; border-top: .5px solid var(--line); }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 </style></head>
 <body>
-<div id="isle" class="gone" role="region" aria-label="Agentes"><div class="bar" id="bar" role="button" tabindex="0" aria-expanded="false" aria-live="polite"></div><div class="list" id="list" role="list"></div></div>
+<div id="isle" class="gone" role="region"><div class="bar" id="bar" role="button" tabindex="0" aria-expanded="false"></div><div class="list" id="list" role="list"></div></div>
+<div id="say" class="sr" role="status" aria-live="polite"></div>
 <script src="t.js"></script>
 <script>
 "use strict";
+/* logica:inicio — funções puras, testadas em core/tests/ilha.test.js */
+const Logica = (() => {
+  // Quanto tempo "pronto" e "falhou" ficam na ilha depois da mudança.
+  const SHOW_DONE = 15000, SHOW_FAIL = 90000;
+  const ORDER = { aguardando_aprovacao: 0, falhou: 1, trabalhando: 2, concluido: 3 };
+  const kind = a => ({ aguardando_aprovacao: "wait", falhou: "fail", concluido: "done" }[a.estado] || "work");
+
+  /// O estado em palavras. Missão: a etapa e em qual das 4 ela está.
+  function word(a) {
+    if (a.estado === "trabalhando") {
+      if (a.etapa) return a.progresso != null ? t("{0} · {1} de 4", t(a.etapa), Math.min(4, Math.round(a.progresso * 4) + 1)) : t(a.etapa);
+      return a.id === "faisca" ? t("pensando") : t("trabalhando");
+    }
+    if (a.estado === "aguardando_aprovacao") return t("espera você");
+    if (a.estado === "concluido") return t("pronto");
+    if (a.estado === "falhou") return a.falhas_seguidas > 1 ? t("falhou {0} vezes seguidas", a.falhas_seguidas) : t("falhou");
+    return "";
+  }
+
+  /// Quem aparece: quem trabalha ou espera, e quem acabou há pouco. Pedido de
+  /// aprovação nunca some sem decisão; falha repetida não volta a pedir atenção.
+  function visible(all, now) {
+    return all.filter(a => a.estado === "trabalhando" || a.estado === "aguardando_aprovacao"
+      || (a.estado === "concluido" && now - a.ts < SHOW_DONE) || (a.estado === "falhou" && a.avisar !== false && now - a.ts < SHOW_FAIL))
+      .sort((a, b) => ORDER[a.estado] - ORDER[b.estado] || b.ts - a.ts);
+  }
+
+  /// Falhas repetidas: não abrem a ilha, mas aparecem na lista aberta.
+  const quiet = (all, now) => all.filter(a => a.estado === "falhou" && a.avisar === false && now - a.ts < SHOW_FAIL);
+
+  /// Daqui a quanto tempo alguém sai da ilha (ms), para um só despertador.
+  function nextChange(all, now) {
+    const due = all.map(a => a.estado === "concluido" ? a.ts + SHOW_DONE : a.estado === "falhou" ? a.ts + SHOW_FAIL : 0).filter(d => d > now);
+    return due.length ? Math.min(...due) - now + 50 : null;
+  }
+
+  /// O custo, discreto: quanto do limite da sessão ele gastou.
+  function use(a) {
+    if (a.uso == null || !(a.uso > 0)) return null;
+    return { text: a.uso < 1 ? "<1%" : `${Math.round(a.uso)}%`, label: t("Gastou {0}% do limite de 5 horas", a.uso < 1 ? "<1" : Math.round(a.uso)) };
+  }
+
+  /// A linha da ilha fechada: quem pede atenção primeiro.
+  function headline(list) {
+    const wait = list.filter(a => a.estado === "aguardando_aprovacao");
+    const work = list.filter(a => a.estado === "trabalhando");
+    const fail = list.filter(a => a.estado === "falhou");
+    const others = n => n ? t("{0} trabalhando", n) : "";
+    if (wait.length > 1) return { lead: t("{0} pedidos", wait.length), word: t("esperam você"), kind: "wait", rest: others(work.length) };
+    if (wait.length) return { lead: wait[0].nome, word: word(wait[0]), kind: "wait", rest: others(work.length), who: wait[0] };
+    if (fail.length && !work.length) return { lead: fail[0].nome, word: word(fail[0]), kind: "fail", rest: fail[0].tarefa || "", who: fail[0] };
+    if (work.length > 1) return { lead: t("{0} agentes", work.length), word: t("trabalhando"), kind: "work", rest: work.map(a => a.nome).join(", ") };
+    const one = work[0] || list[0];
+    return { lead: one.nome, word: word(one), kind: kind(one), rest: one.tarefa || "", who: one };
+  }
+
+  /// O que mudou de um retrato para o outro, para anunciar e para o resumo.
+  function changes(prev, next) {
+    const before = new Map(prev.map(a => [a.id, a]));
+    return next.filter(a => {
+      const b = before.get(a.id);
+      if (a.estado === "ocioso" || (b && b.estado === a.estado && b.tarefa_id === a.tarefa_id)) return false;
+      return a.estado !== "falhou" || a.avisar !== false;
+    }).map(a => ({ id: a.id, nome: a.nome, estado: a.estado }));
+  }
+
+  /// Uma frase por agente (o último estado de cada um vale).
+  function said(c) {
+    return { trabalhando: t("{0} começou", c.nome), aguardando_aprovacao: t("{0} espera aprovação", c.nome), concluido: t("{0} terminou", c.nome), falhou: t("{0} falhou", c.nome) }[c.estado] || "";
+  }
+
+  /// O resumo de quando a pessoa volta: "Enquanto você estava em tela cheia: Bia terminou, Faísca espera aprovação."
+  function recap(away, why) {
+    const parts = [...away.values()].filter(c => c.estado !== "trabalhando").map(said).filter(Boolean);
+    if (!parts.length) return "";
+    const list = parts.length > 1 ? t("{0} e {1}", parts.slice(0, -1).join(", "), parts[parts.length - 1]) : parts[0];
+    return why === "foco" ? t("Durante o foco: {0}.", list) : t("Enquanto você estava em tela cheia: {0}.", list);
+  }
+
+  /// A inicial, se o núcleo não mandou (núcleo antigo).
+  const mono = a => a.monograma || (String(a.nome || "?").trim()[0] || "?").toUpperCase();
+
+  return { SHOW_DONE, SHOW_FAIL, kind, word, visible, quiet, nextChange, use, headline, changes, said, recap, mono };
+})();
+/* logica:fim */
+
 (() => {
 if (window.__ilha) return;
 window.__ilha = true;
+const L = Logica;
 const C = window.OFICINA || { mode: "casa", token: "" };
 const ipc = m => window.ipc && window.ipc.postMessage(m);
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const api = (path, method) => fetch(path, { method: method || "GET", headers: { Authorization: "Bearer " + C.token } });
+const api = (path, method, body) => fetch(path, { method: method || "GET", headers: { Authorization: "Bearer " + C.token, ...(body ? { "Content-Type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
 
-// Quanto tempo "terminou" e "deu erro" ficam na ilha depois da mudança.
-const SHOW_DONE = 15000, SHOW_FAIL = 90000;
-const S = { all: [], open: false, hover: false, pinned: false, busy: new Set(), seenWait: new Set(), peekUntil: 0, tick: 0, closeT: 0, size: "" };
+const S = { all: [], seen: new Set(), open: false, hover: false, pinned: false, busy: new Set(), seenWait: new Set(), peekUntil: 0, closeT: 0, wakeT: 0, size: "",
+  scopes: "", focus: "", away: new Map(), recap: "", recapUntil: 0, loaded: false };
 
+$("isle").setAttribute("aria-label", t("Agentes"));
 const pref = () => localStorage.getItem("oficina.ilha") || "on";
 const off = () => pref() === "off";
-const label = a => ({ trabalhando: a.etapa ? `${a.etapa}` : (a.id === "faisca" ? "pensando" : "trabalhando"), aguardando_aprovacao: "espera sua aprovação", concluido: "terminou", falhou: "deu erro" }[a.estado] || "")
-  + (a.falhas_seguidas > 1 && a.estado !== "concluido" ? ` · ${a.falhas_seguidas} erros seguidos` : "");
-const cls = a => ({ aguardando_aprovacao: "wait", falhou: "fail", concluido: "done" }[a.estado] || "work");
 
-/// Quem aparece: quem trabalha ou espera, e quem acabou há pouco.
-const ORDER = { aguardando_aprovacao: 0, falhou: 1, trabalhando: 2, concluido: 3 };
-function visible() {
-  const now = Date.now();
-  // Regra de fadiga: falha repetida (a 2ª, 3ª... seguida) não volta a pedir atenção.
-  return S.all.filter(a => a.estado === "trabalhando" || a.estado === "aguardando_aprovacao"
-    || (a.estado === "concluido" && now - a.ts < SHOW_DONE) || (a.estado === "falhou" && a.avisar !== false && now - a.ts < SHOW_FAIL)).sort((a, b) => ORDER[a.estado] - ORDER[b.estado]);
+// A Faísca: a silhueta dela (a mesma de faisca.js), nítida em 18 px.
+const FAISCA = '<path d="M48 18 C66 40 84 56 84 74 C84 92 68 102 48 102 C28 102 12 92 12 74 C12 56 30 40 48 18 Z" fill="var(--c)"/><ellipse cx="37" cy="72" rx="6" ry="9" fill="#141414"/><ellipse cx="59" cy="72" rx="6" ry="9" fill="#141414"/>';
+const mark = a => a.id === "faisca"
+  ? `<svg class="mono" viewBox="6 12 84 94" style="--c:${esc(a.cor)}" aria-hidden="true">${FAISCA}</svg>`
+  : `<span class="mono" style="--c:${esc(a.cor)}" aria-hidden="true">${esc(L.mono(a))}</span>`;
+
+function bar(list) {
+  if (!list.length) { $("bar").setAttribute("aria-label", t("Enquanto você estava fora")); return `<span class="line"><b>${esc(t("Enquanto você estava fora"))}</b></span>`; }
+  const h = L.headline(list);
+  // Para o leitor de tela, a frase inteira: "Caio espera você, 2 trabalhando".
+  $("bar").setAttribute("aria-label", [`${h.lead} ${h.word}`, h.rest].filter(Boolean).join(", "));
+  const marks = list.slice(0, 3).map(mark).join("") + (list.length > 3 ? `<span class="more">+${list.length - 3}</span>` : "");
+  const u = h.who && L.use(h.who);
+  return `<span class="marks">${marks}</span><span class="line"><b>${esc(h.lead)}</b> <span class="word ${h.kind}">${esc(h.word)}</span>${h.rest ? `<span class="sep"> · </span>${esc(h.rest)}` : ""}</span>`
+    + (u ? `<span class="use" title="${esc(u.label)}">${esc(u.text)}</span>` : "");
 }
 
-/// Falhas repetidas: não abrem a ilha, mas aparecem na lista aberta com o contador.
-function quiet() {
-  const now = Date.now();
-  return S.all.filter(a => a.estado === "falhou" && a.avisar === false && now - a.ts < SHOW_FAIL);
-}
-
-function icon(a) { return `<span class="ic" style="--c:${esc(a.cor)}" aria-hidden="true">${esc(a.icone)}</span>`; }
-
-function summary(list) {
-  const wait = list.filter(a => a.estado === "aguardando_aprovacao");
-  const work = list.filter(a => a.estado === "trabalhando");
-  const fail = list.filter(a => a.estado === "falhou");
-  const first = wait[0] || fail[0] || work[0] || list[0];
-  let text;
-  if (wait.length) text = wait.length > 1 ? `${wait.length} esperam sua aprovação` : `${esc(first.nome)} <small>espera sua aprovação</small>`;
-  else if (fail.length && !work.length) text = `${esc(first.nome)} <small>deu erro</small>`;
-  else if (work.length > 1) text = `${work.length} trabalhando <small>${esc(work.map(a => a.nome).slice(0, 3).join(", "))}</small>`;
-  else if (work.length) text = `${esc(first.nome)} <small>${esc(first.tarefa ? first.tarefa : label(first))}</small>`;
-  else text = `${esc(first.nome)} <small>terminou</small>`;
-  // Até 3 rostos; quem passar disso vira "+K".
-  const stack = list.slice(0, 3).map(icon).join("") + (list.length > 3 ? `<span class="ic more" aria-hidden="true">+${list.length - 3}</span>` : "");
-  return `<span class="stack">${stack}</span><span class="label">${text}</span><span class="dot${S.tick % 2 && work.length && !wait.length ? " dim" : ""}" style="--c:${esc(first.cor)}"></span>`;
-}
-
-function row(a) {
+function row(a, first) {
   const busy = S.busy.has(a.tarefa_id);
+  const dis = busy ? " disabled" : "";
+  const ap = a.approval && a.approval.id ? a.approval : null;
   const acts = [];
-  if (a.estado === "aguardando_aprovacao" && a.tarefa_id) acts.push(`<button class="go" data-do="approve" data-id="${esc(a.tarefa_id)}"${busy ? " disabled" : ""}>Aprovar</button>`, `<button data-do="cancel" data-id="${esc(a.tarefa_id)}"${busy ? " disabled" : ""}>Recusar</button>`);
-  else if (a.estado === "trabalhando" && a.tarefa_id) acts.push(`<button class="link" data-do="cancel" data-id="${esc(a.tarefa_id)}"${busy ? " disabled" : ""}>Parar</button>`);
-  acts.push(`<button class="link" data-do="chat">Abrir conversa</button>`);
-  const prog = a.progresso != null && a.estado !== "concluido" ? `<div class="prog" style="--c:${esc(a.cor)}"><i style="width:${Math.round(Math.max(.06, a.progresso) * 100)}%"></i></div>` : "";
-  return `<div class="row" role="listitem" aria-label="${esc(a.nome)}: ${esc(label(a))}${a.tarefa ? ", " + esc(a.tarefa) : ""}">${icon(a)}<div class="who"><b>${esc(a.nome)}</b><span class="state ${cls(a)}">${esc(label(a))}</span></div>`
-    + `<div class="task">${esc(a.tarefa || "")}</div><div>${prog}<div class="acts">${acts.join("")}</div></div></div>`;
+  let more = "";
+  if (a.estado === "aguardando_aprovacao" && a.tarefa_id) {
+    // Uma ação preenchida por tela: o Aprovar do primeiro pedido.
+    acts.push(`<button class="${first ? "go" : ""}" data-do="approve" data-id="${esc(a.tarefa_id)}"${dis}>${esc(t("Aprovar"))}</button>`,
+      `<button data-do="deny" data-id="${esc(a.tarefa_id)}"${dis}>${esc(t("Recusar"))}</button>`);
+    // O escopo (#17) só quando o núcleo oferece.
+    if (ap && Array.isArray(ap.scopes) && ap.scopes.length > 1) {
+      const openS = S.scopes === a.tarefa_id;
+      acts.push(`<button data-do="scopes" data-id="${esc(a.tarefa_id)}" aria-expanded="${openS}"${dis}>${esc(t("Mais opções"))}</button>`);
+      if (openS) {
+        const s = [];
+        if (ap.scopes.includes("conversation")) s.push(`<button data-do="approve" data-scope="conversation" data-id="${esc(a.tarefa_id)}"${dis}>${esc(t("Aprovar nesta conversa"))}</button>`);
+        if (ap.scopes.includes("always")) {
+          const text = ap.project ? t("Sempre que {0} pedir {1} em {2}", ap.agent || a.nome, ap.action || "", ap.project) : t("Sempre que {0} pedir {1}", ap.agent || a.nome, ap.action || "");
+          s.push(`<button data-do="approve" data-scope="always" data-id="${esc(a.tarefa_id)}" title="${esc(text)}"${dis}>${esc(text)}</button>`);
+        }
+        more = `<div class="scopes">${s.join("")}</div>`;
+      }
+    }
+  } else if (a.estado === "trabalhando" && a.tarefa_id) acts.push(`<button data-do="cancel" data-id="${esc(a.tarefa_id)}"${dis}>${esc(t("Parar"))}</button>`);
+  acts.push(`<button data-do="chat">${esc(t("Abrir conversa"))}</button>`);
+  const u = L.use(a);
+  const w = L.word(a);
+  const label = [a.nome, w, a.tarefa, u && u.label].filter(Boolean).join(", ");
+  const isNew = S.loaded && !S.seen.has(a.id + ":" + a.estado);
+  return `<div class="row${isNew ? " new" : ""}" role="listitem" aria-label="${esc(label)}">${mark(a)}<div>`
+    + `<div class="head"><b>${esc(a.nome)}</b><span class="word ${L.kind(a)}">${esc(w)}</span>${u ? `<span class="use" title="${esc(u.label)}">${esc(u.text)}</span>` : ""}</div>`
+    + (a.tarefa ? `<div class="task">${esc(a.tarefa)}</div>` : "")
+    + (ap && ap.action ? `<div class="ask">${esc(t("Quer usar"))} <code>${esc(ap.action)}</code></div>` : "")
+    + `<div class="acts">${acts.join("")}</div>${more}</div></div>`;
 }
 
 function render() {
-  const list = off() ? [] : visible();
+  const now = Date.now();
+  if (S.recap && now > S.recapUntil && !S.hover && !S.pinned) S.recap = "";
+  const list = off() ? [] : L.visible(S.all, now);
   const isle = $("isle");
   document.documentElement.classList.toggle("dock", pref() === "dock");
   document.documentElement.classList.toggle("canto", pref() === "canto");
-  if (!list.length) {
+  // Em foco, nada aparece: os eventos ficam guardados para o resumo.
+  const waiting = S.focus && S.away.size;
+  if (!list.length && !S.recap && !waiting) {
     S.open = S.pinned = false;
     isle.className = "gone";
     report();
     return;
   }
-  const kind = cls(list.find(a => a.estado === "aguardando_aprovacao") || list.find(a => a.estado === "falhou" && !list.some(b => b.estado === "trabalhando")) || list[0]);
-  S.open = S.hover || S.pinned || Date.now() < S.peekUntil;
+  S.open = S.hover || S.pinned || now < S.peekUntil;
   $("bar").setAttribute("aria-expanded", S.open);
-  isle.className = (S.open ? "open " : "") + kind;
-  $("bar").innerHTML = summary(list);
-  // Embaixo da lista, o caminho para o registro do que os agentes fizeram.
-  // Com dois ou mais trabalhando, um freio só para todos.
-  const running = list.filter(a => a.estado === "trabalhando" && a.tarefa_id);
-  const all = running.length > 1 ? `<button class="link" data-do="stopall"${running.some(a => S.busy.has(a.tarefa_id)) ? " disabled" : ""}>Parar todos (${running.length})</button>` : "";
-  $("list").innerHTML = S.open ? list.concat(quiet()).map(row).join("") + `<div class="actlink" role="presentation">${all}<button class="link" data-do="atividade">Ver atividade</button></div>` : "";
+  isle.className = S.open ? "open" : "";
+  $("bar").innerHTML = bar(list);
+  let html = "";
+  if (S.open) {
+    const running = list.filter(a => a.estado === "trabalhando" && a.tarefa_id);
+    const all = running.length > 1 ? `<button data-do="stopall"${running.some(a => S.busy.has(a.tarefa_id)) ? " disabled" : ""}>${esc(t("Parar todos ({0})", running.length))}</button>` : "";
+    const firstWait = list.find(a => a.estado === "aguardando_aprovacao");
+    html = (S.recap ? `<div class="recap" role="listitem">${esc(S.recap)}</div>` : "")
+      + list.concat(L.quiet(S.all, now)).map(a => row(a, a === firstWait)).join("")
+      + `<div class="foot" role="presentation">${all}<button data-do="atividade">${esc(t("Ver atividade"))}</button></div>`;
+    for (const a of list) S.seen.add(a.id + ":" + a.estado);
+  }
+  $("list").innerHTML = html;
   report();
 }
 
-/// Diz ao app o tamanho de que a janela precisa (ou que pode sumir).
+/// Diz ao app o tamanho de que a janela precisa, que pode sumir, ou que espera (foco).
 function report() {
   const isle = $("isle");
   let msg = "ilha:hide";
-  if (!isle.classList.contains("gone")) {
+  if (S.focus === "foco" && (S.away.size || !isle.classList.contains("gone"))) msg = "ilha:wait";
+  else if (!isle.classList.contains("gone")) {
     const r = isle.getBoundingClientRect();
     // Folga só para a sombra: o resto da janela pegaria cliques de quem está embaixo.
     msg = `ilha:size:${Math.ceil(r.width) + 24}:${Math.ceil(r.height) + 18}:${pref() === "dock" || pref() === "canto" ? pref() : "top"}`;
@@ -155,25 +272,61 @@ function report() {
   if (msg !== S.size) { S.size = msg; ipc(msg); }
 }
 
-// Um compasso só enquanto há o que mudar com o tempo (o pontinho de quem
-// trabalha, quem terminou sair da ilha); parado, nada roda.
+// Um despertador só, para quando alguém sair da ilha; parado, nada roda.
 function schedule() {
-  clearInterval(S.timer);
-  S.timer = 0;
-  if (visible().length && !document.hidden) S.timer = setInterval(() => { S.tick++; render(); if (!visible().length) schedule(); }, 1000);
+  clearTimeout(S.wakeT);
+  const now = Date.now();
+  let d = L.nextChange(S.all, now);
+  if (S.recap) d = Math.min(d ?? Infinity, Math.max(50, S.recapUntil - now + 50));
+  if (d != null && !document.hidden) S.wakeT = setTimeout(() => { render(); schedule(); }, d);
 }
+
+function peek(ms) { S.peekUntil = Math.max(S.peekUntil, Date.now() + ms); setTimeout(render, ms + 100); }
 
 async function load() {
   try {
     const r = await api("/v1/agents");
     if (!r.ok) return;
     const all = await r.json();
-    // Pedido de aprovação novo: a ilha abre sozinha uns segundos.
-    for (const a of all) if (a.estado === "aguardando_aprovacao" && a.tarefa_id && !S.seenWait.has(a.tarefa_id)) { S.seenWait.add(a.tarefa_id); S.peekUntil = Date.now() + 6000; setTimeout(render, 6100); }
+    const ch = S.loaded ? L.changes(S.all, all) : [];
+    if (S.focus) for (const c of ch) S.away.set(c.id, c);
+    else {
+      // Pedido de aprovação novo: a ilha abre sozinha uns segundos.
+      for (const a of all) if (a.estado === "aguardando_aprovacao" && a.tarefa_id && !S.seenWait.has(a.tarefa_id)) { S.seenWait.add(a.tarefa_id); peek(6000); }
+      if (ch.length) $("say").textContent = ch.map(L.said).join(". ");
+    }
+    for (const a of all) if (a.estado === "aguardando_aprovacao" && a.tarefa_id) S.seenWait.add(a.tarefa_id);
     S.all = all;
+    S.loaded = true;
   } catch (_) {}
   render();
   schedule();
+}
+
+/// Tela cheia ou foco da Dock: guarda; quando a pessoa volta, o resumo.
+function focus(on, why) {
+  if (on) { if (!S.focus) { S.focus = why; S.away.clear(); } render(); return; }
+  if (!S.focus || (why && S.focus !== why)) return;
+  const text = L.recap(S.away, S.focus);
+  S.focus = "";
+  S.away.clear();
+  if (text) {
+    S.recap = text;
+    S.recapUntil = Date.now() + 10000;
+    peek(10000);
+    $("say").textContent = text;
+  }
+  render();
+  schedule();
+}
+
+// O foco da Dock (o widget Foco): ela guarda até quando vai.
+let focoT = 0;
+function dockFocus() {
+  clearTimeout(focoT);
+  const end = +localStorage.getItem("oficina.foco") || 0;
+  if (end > Date.now()) { focus(true, "foco"); focoT = setTimeout(dockFocus, end - Date.now() + 50); }
+  else focus(false, "foco");
 }
 
 async function events() {
@@ -182,35 +335,45 @@ async function events() {
       const r = await api("/v1/events");
       await load();
       const reader = r.body.getReader(), dec = new TextDecoder();
-      let buf = "";
+      let buf = "", due = 0;
       for (;;) {
         const { value, done } = await reader.read();
         if (done) break;
         buf += dec.decode(value, { stream: true });
-        let i;
+        let i, hit = false;
         while ((i = buf.indexOf("\n\n")) >= 0) {
           const block = buf.slice(0, i);
           buf = buf.slice(i + 2);
           // Só o aviso de que alguém mudou; o resto (texto chegando) passa reto.
-          if (block.includes('"kind":"agent"') || block.includes('"kind":"resync"')) load();
+          if (block.includes('"kind":"agent"') || block.includes('"kind":"resync"') || block.includes('"kind":"approval"')) hit = true;
         }
+        // Uma rajada de eventos vira uma leitura só.
+        if (hit && !due) due = setTimeout(() => { due = 0; load(); }, 120);
       }
     } catch (_) {}
     await new Promise(r => setTimeout(r, 3000));
   }
 }
 
+async function decide(a, approve, scope) {
+  const ap = a && a.approval && a.approval.id ? a.approval : null;
+  if (ap) return api(`/v1/approvals/${encodeURIComponent(ap.id)}`, "POST", { decision: approve ? "allow" : "deny", scope: scope || "once" });
+  return api(`/v1/tasks/${encodeURIComponent(a ? a.tarefa_id : "")}/${approve ? "approve" : "cancel"}`, "POST");
+}
+
 const isle = $("isle");
 isle.addEventListener("mouseenter", () => { clearTimeout(S.closeT); if (!S.hover) { S.hover = true; render(); } });
-isle.addEventListener("mouseleave", () => { clearTimeout(S.closeT); S.closeT = setTimeout(() => { S.hover = false; render(); }, 380); });
+isle.addEventListener("mouseleave", () => { clearTimeout(S.closeT); S.closeT = setTimeout(() => { S.hover = false; S.scopes = ""; render(); }, 380); });
 isle.addEventListener("click", async e => {
   const b = e.target.closest("button");
-  // Clicar na pílula fixa a lista aberta (sem depender do mouse em cima); de novo, fecha.
+  // Clicar na barra fixa a lista aberta (sem depender do mouse em cima); de novo, fecha.
   if (!b) { if (e.target.closest(".bar")) { S.pinned = !S.open; S.hover = S.pinned && S.hover; render(); } return; }
-  if (b.dataset.do === "chat") { ipc("ilha:chat"); return; }
-  if (b.dataset.do === "atividade") { S.pinned = S.hover = false; render(); ipc("ilha:atividade"); return; }
-  if (b.dataset.do === "stopall") {
-    const ids = visible().filter(a => a.estado === "trabalhando" && a.tarefa_id).map(a => a.tarefa_id);
+  const what = b.dataset.do;
+  if (what === "chat") { ipc("ilha:chat"); return; }
+  if (what === "atividade") { S.pinned = S.hover = false; render(); ipc("ilha:atividade"); return; }
+  if (what === "scopes") { S.scopes = S.scopes === b.dataset.id ? "" : b.dataset.id; render(); return; }
+  if (what === "stopall") {
+    const ids = L.visible(S.all, Date.now()).filter(a => a.estado === "trabalhando" && a.tarefa_id).map(a => a.tarefa_id);
     ids.forEach(id => S.busy.add(id));
     render();
     await Promise.all(ids.map(id => api(`/v1/tasks/${encodeURIComponent(id)}/cancel`, "POST").catch(() => {})));
@@ -219,21 +382,26 @@ isle.addEventListener("click", async e => {
     return;
   }
   const id = b.dataset.id;
+  const a = S.all.find(x => x.tarefa_id === id);
   S.busy.add(id);
+  S.scopes = "";
   render();
-  try { await api(`/v1/tasks/${encodeURIComponent(id)}/${b.dataset.do}`, "POST"); } catch (_) {}
+  try {
+    if (what === "approve" || what === "deny") await decide(a, what === "approve", b.dataset.scope);
+    else await api(`/v1/tasks/${encodeURIComponent(id)}/${what}`, "POST");
+  } catch (_) {}
   S.busy.delete(id);
   load();
 });
-addEventListener("storage", e => { if (e.key === "oficina.ilha") render(); });
+addEventListener("storage", e => { if (e.key === "oficina.ilha") render(); if (e.key === "oficina.foco") dockFocus(); });
 document.addEventListener("visibilitychange", schedule);
-if (C.mode === "casa") events(); else ipc("ilha:hide");
 document.addEventListener("keydown", e => {
-  if (e.key === "Escape" && S.open) { S.pinned = S.hover = false; S.peekUntil = 0; render(); }
+  if (e.key === "Escape" && S.open) { S.pinned = S.hover = false; S.peekUntil = 0; S.scopes = ""; S.recap = ""; render(); }
   if ((e.key === "Enter" || e.key === " ") && e.target.id === "bar") { e.preventDefault(); S.pinned = !S.open; render(); }
 });
-// O app pede o lugar de novo quando o monitor ou a beira da Dock mudam.
-window.Ilha = { reload: load, again: () => { S.size = ""; report(); } };
+// O app pede o lugar de novo quando o monitor ou a beira da Dock mudam, e avisa da tela cheia.
+window.Ilha = { reload: load, again: () => { S.size = ""; report(); }, focus: on => focus(on, "tela") };
+if (C.mode === "casa") { dockFocus(); events(); ipc("ilha:ready"); } else ipc("ilha:hide");
 })();
 </script>
 </body></html>

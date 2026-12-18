@@ -436,6 +436,11 @@ fn http_get_auth(port: u16, path: &str, token: &str) -> Option<String> {
     Some(out)
 }
 
+/// Avisa a ilha de que entrou (ou saiu) de tela cheia.
+fn ilha_focus_js(full: bool) -> String {
+    format!("window.Ilha && Ilha.focus && Ilha.focus({full})")
+}
+
 /// A ilha pede de novo o lugar dela (mudou o monitor ou a beira da Dock).
 fn ilha_again(ilha: &Option<(Window, WebView)>) {
     if let Some((_, view)) = ilha {
@@ -1615,6 +1620,9 @@ fn main() {
 
     // A página pediu para aparecer; com um app em tela cheia ela espera.
     let mut ilha_want = false;
+    // O que a página sabe da tela cheia: lá ela guarda o que acontece e,
+    // na volta, mostra um resumo (modo foco).
+    let mut ilha_full = false;
 
     let mut prefs = taskbar::read();
     let apply_screens = |docks: &mut [DockWin], prefs: taskbar::Prefs| {
@@ -2171,10 +2179,19 @@ fn main() {
             Event::UserEvent(UserEvent::Agents) => {
                 if ilha.is_none() {
                     ilha = make_ilha(target, &mode, &proxy);
+                    ilha_full = false;
                 }
                 ilha_gone = None;
             }
+            // A página montou: diz se está em tela cheia (ela nasce sem saber).
+            Event::UserEvent(UserEvent::Ilha(msg)) if msg == "ilha:ready" => {
+                if let Some((_, view)) = &ilha {
+                    ilha_full = sample.full;
+                    let _ = view.evaluate_script(&ilha_focus_js(ilha_full));
+                }
+            }
             Event::UserEvent(UserEvent::Ilha(msg)) => {
+                // "ilha:wait" (foco da Dock) esconde sem desfazer: a página guarda o resumo.
                 ilha_gone = (msg == "ilha:hide").then(Instant::now);
                 if let Some((win, _)) = &ilha {
                     let size = msg.strip_prefix("ilha:size:").map(|r| r.split(':').collect::<Vec<_>>());
@@ -2883,6 +2900,12 @@ fn main() {
                 {
                     set_shown(win, !sample.full);
                 }
+                if let Some((_, view)) = &ilha
+                    && ilha_full != sample.full
+                {
+                    ilha_full = sample.full;
+                    let _ = view.evaluate_script(&ilha_focus_js(ilha_full));
+                }
                 let place = prefs.with_look(&dock_data.look).windows;
                 let on = docks.iter().filter(|d| !d.off).count();
                 let fresh = cpu_at.elapsed() >= Duration::from_secs(5);
@@ -3293,6 +3316,12 @@ mod tests {
         assert!(core_retry(-1, 4));
         assert!(!core_retry(1, 5), "5 quedas em 10 minutos: para de tentar");
         assert!(!core_retry(CORE_BAD_CONFIG, 0), "config inválida: reiniciar não resolve");
+    }
+
+    #[test]
+    fn ilha_sabe_da_tela_cheia() {
+        assert_eq!(ilha_focus_js(true), "window.Ilha && Ilha.focus && Ilha.focus(true)");
+        assert_eq!(ilha_focus_js(false), "window.Ilha && Ilha.focus && Ilha.focus(false)");
     }
 
     #[test]
