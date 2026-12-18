@@ -228,7 +228,7 @@ impl Factory {
         self.state.lock().unwrap().teams.iter().find(|t| t.id == id).cloned()
     }
 
-    fn update(&self, id: &str, f: impl FnOnce(&mut Agent)) -> Option<Agent> {
+    pub(crate) fn update(&self, id: &str, f: impl FnOnce(&mut Agent)) -> Option<Agent> {
         let mut s = self.state.lock().unwrap();
         let a = s.agents.iter_mut().find(|a| a.id == id)?;
         f(a);
@@ -487,6 +487,8 @@ impl Engine {
         }
         let dir = a.project.clone().map(PathBuf::from).filter(|p| p.is_dir()).unwrap_or_else(|| self.paths.workspace());
         let mut tools: Vec<String> = if read_only { READ_ONLY_TOOLS.map(String::from).to_vec() } else { self.cfg.allowed_tools.clone() };
+        // Pagar, apagar, enviar, compartilhar, publicar e push nunca vêm liberados: perguntam.
+        tools.retain(|t| !crate::approvals::rule_is_sensitive(t));
         // Projetos da Oficina de hardware ganham só o comando `oficinad hw`.
         if self.is_hardware_dir(&dir) {
             tools.extend(crate::hardware::tools(read_only));
@@ -502,6 +504,8 @@ impl Engine {
         if let Some(effort) = effort {
             cmd.args(["--effort", effort]);
         }
+        // Etapas só de leitura não perguntam: o que não está liberado é negado.
+        let _asks = if read_only { None } else { self.approval_run(task, &mut cmd) };
         cmd.args(["--append-system-prompt", &role])
             .args(["--permission-mode", if read_only { "dontAsk" } else { "acceptEdits" }, "--allowedTools"])
             .args(&tools);
