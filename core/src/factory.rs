@@ -30,6 +30,9 @@ pub struct Settings {
     pub eyes: String,
     pub antenna: bool,
     pub size: f64,
+    /// Idioma escolhido nos Ajustes (etiqueta BCP 47). Vazio: o do sistema.
+    /// Vale para as telas e para o idioma em que a Faísca responde.
+    pub language: String,
 }
 
 impl Default for Settings {
@@ -44,6 +47,7 @@ impl Default for Settings {
             eyes: "tall".into(),
             antenna: true,
             size: 1.0,
+            language: String::new(),
         }
     }
 }
@@ -77,6 +81,7 @@ impl Settings {
             self.eyes = d.eyes;
         }
         self.size = self.size.clamp(0.7, 1.4);
+        self.language = crate::lang::normalize(&self.language).unwrap_or_default();
         self
     }
 }
@@ -177,6 +182,7 @@ impl Factory {
     pub fn open(path: PathBuf) -> Self {
         let mut saved: Saved = fs::read(&path).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default();
         saved.settings = saved.settings.sanitized();
+        crate::lang::set_pref(&saved.settings.language);
         Self { state: Mutex::new(saved), path }
     }
 
@@ -196,6 +202,7 @@ impl Factory {
     pub fn set_settings(&self, new: Settings) -> Settings {
         let mut s = self.state.lock().unwrap();
         s.settings = new.sanitized();
+        crate::lang::set_pref(&s.settings.language);
         self.save(&s);
         s.settings.clone()
     }
@@ -484,7 +491,7 @@ impl Engine {
         if self.is_hardware_dir(&dir) {
             tools.extend(crate::hardware::tools(read_only));
         }
-        let role = format!("Você é o agente {}. Seu papel: {}", a.name, a.role);
+        let role = format!("Você é o agente {}. Seu papel: {} {}", a.name, a.role, crate::lang::reply_rule());
         let choice = (a.model == AUTO || a.effort == AUTO).then(|| self.router.choose(&a.id, need));
         let model = choice.filter(|_| a.model == AUTO).map_or(a.model.as_str(), |c| c.model);
         // Haiku responde bem sem ajuste de esforço; só os maiores recebem o nível.

@@ -1179,7 +1179,7 @@ fn best(s: &State, now: u64, forced: bool) -> Option<Candidate> {
             accept: "Pode pesquisar",
             decline: "Agora não",
             action: Action::Task {
-                text: format!("Pesquise novidades, boas fontes e ideias práticas sobre \"{word}\" e resuma em português."),
+                text: format!("Pesquise novidades, boas fontes e ideias práticas sobre \"{word}\" e resuma. {}", crate::lang::reply_rule()),
                 target: Target::Cloud,
             },
         });

@@ -8,6 +8,7 @@ mod crew;
 mod engine;
 mod factory;
 mod hardware;
+mod lang;
 mod meeting;
 mod mind;
 mod peer;
@@ -583,11 +584,26 @@ const UI: &[(&str, &str, &str)] = &[
 ];
 
 /// Arquivos estáticos, sem segredo nenhum: o token vem do app de desktop.
-async fn ui(Path(file): Path<String>) -> Response {
-    match UI.iter().find(|(name, _, _)| *name == file) {
-        Some((_, kind, body)) => ([(header::CONTENT_TYPE, *kind), (header::CACHE_CONTROL, "no-cache")], *body).into_response(),
-        None => StatusCode::NOT_FOUND.into_response(),
+/// As páginas saem no idioma da pessoa: fora do pt-BR, o catálogo delas vai no
+/// começo do `<head>` (sem pedido a mais e sem piscar em português). `?l=` traz
+/// a lista de idiomas do computador em que a tela abre.
+async fn ui(Path(file): Path<String>, uri: axum::http::Uri) -> Response {
+    let headers = |kind: &'static str| [(header::CONTENT_TYPE, kind), (header::CACHE_CONTROL, "no-cache")];
+    if file == "idiomas.json" {
+        return (headers("application/json"), lang::list_json()).into_response();
     }
+    let Some((_, kind, body)) = UI.iter().find(|(name, _, _)| *name == file) else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    if file.ends_with(".html") {
+        let list = uri.query().and_then(|q| q.split('&').find_map(|p| p.strip_prefix("l="))).map(|l| l.replace("%2C", ","));
+        let prefs = lang::prefs(list.as_deref());
+        if let Some(head) = lang::page_head(&file, &prefs) {
+            let page = body.replacen("<html lang=\"pt-BR\"", &format!("<html {}", lang::html_attrs(&prefs)), 1).replacen("<head>", &format!("<head>{head}"), 1);
+            return (headers(kind), page).into_response();
+        }
+    }
+    (headers(kind), *body).into_response()
 }
 
 // MARK: Presença (as suas rotas)

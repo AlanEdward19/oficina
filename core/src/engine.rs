@@ -31,7 +31,7 @@ use tokio::{
     sync::Semaphore,
 };
 
-const BRAIN_RULES: &str = "Responda em português do Brasil. Você não tem ferramentas nesta conversa.";
+const BRAIN_RULES: &str = "Você não tem ferramentas nesta conversa.";
 
 const BRAIN_DELEGATE: &str = " Se o pedido exigir trabalho real (programar, pesquisar a fundo, \
 mexer em arquivos), não finja que fez: responda SOMENTE com uma linha no formato \
@@ -625,7 +625,7 @@ impl Engine {
         let memory = self.mind.summary();
         let memory = if memory.is_empty() { String::new() } else { format!(" Memória sobre o usuário (use com naturalidade, sem recitar): {memory}") };
         let me = self.factory.settings();
-        let base = format!("Você é {}, assistente pessoal que vive no Mac do usuário. Personalidade: {} {BRAIN_RULES}", me.name, me.personality);
+        let base = format!("Você é {}, assistente pessoal que vive no computador do usuário. Personalidade: {} {} {BRAIN_RULES}", me.name, me.personality, crate::lang::reply_rule());
         let roster = self.factory.roster();
         let roster = if roster.is_empty() || !delegate {
             String::new()
