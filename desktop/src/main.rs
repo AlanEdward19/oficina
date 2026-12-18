@@ -441,6 +441,8 @@ mod autostart {
 
 enum UserEvent {
     Pet(String),
+    /// Mensagem da ilha dos agentes (topo da tela).
+    Ilha(String),
     /// Mensagem da Dock de um monitor (índice em `docks`).
     Dock(usize, String),
     /// Ícone pronto: caminho do app e PNG em base64.
@@ -1368,6 +1370,43 @@ fn main() {
     // Fora da tela até ser escondida: quem escolhe onde ela aparece é o passeio.
     pet.set_outer_position(PhysicalPosition::new(-32000, -32000));
 
+    // A ilha dos agentes: uma pílula no topo da tela com quem trabalha, quem
+    // espera aprovação e quem acabou. Só no computador que tem o core; a janela
+    // fica escondida até a página pedir um tamanho (ver `core/ui/ilha.html`).
+    let ilha: Option<(Window, WebView)> = matches!(mode, Mode::Home { .. }).then(|| {
+        let mut b = WindowBuilder::new()
+            .with_title("Agentes")
+            .with_decorations(false)
+            .with_transparent(true)
+            .with_always_on_top(true)
+            .with_resizable(false)
+            .with_focused(false)
+            .with_visible(false)
+            .with_inner_size(LogicalSize::new(240.0, 54.0));
+        #[cfg(windows)]
+        {
+            use tao::platform::windows::WindowBuilderExtWindows;
+            b = b.with_skip_taskbar(true).with_no_redirection_bitmap(true);
+        }
+        let win = b.build(&event_loop).ok()?;
+        #[cfg(windows)]
+        square_corners(&win);
+        let p = proxy.clone();
+        let view = WebViewBuilder::new_with_web_context(&mut web_context())
+            .with_transparent(true)
+            .with_initialization_script(mode.script())
+            .with_url(format!("{}/ui/ilha.html", mode.base()))
+            .with_ipc_handler(move |req| {
+                let _ = p.send_event(UserEvent::Ilha(req.body().clone()));
+            })
+            .attach(&win)
+            .ok()?;
+        Some((win, view))
+    }).flatten();
+
+    // A página pediu para aparecer; com um app em tela cheia ela espera.
+    let mut ilha_want = false;
+
     // A conversa só existe enquanto é usada: nasce ao abrir e, em casa, some
     // um minuto depois de fechada (o histórico volta do núcleo ao abrir de novo).
     let mut chat: Option<(Window, WebView)> = None;
@@ -1899,6 +1938,39 @@ fn main() {
                 if let Some((w, _)) = chat.as_ref().filter(|(w, _)| w.id() == window_id) {
                     w.set_visible(false);
                     chat_closed = Some(Instant::now());
+                }
+            }
+            Event::UserEvent(UserEvent::Ilha(msg)) => {
+                if let Some((win, _)) = &ilha {
+                    let size = msg.strip_prefix("ilha:size:").map(|r| r.split(':').collect::<Vec<_>>());
+                    if msg == "ilha:chat" {
+                        open_chat(&mut chat, target, true);
+                    } else if let Some([w, h, place, ..]) = size.as_deref()
+                        && let (Ok(w), Ok(h)) = (w.parse::<f64>(), h.parse::<f64>())
+                    {
+                        // No topo do monitor principal, no meio (com a Dock em cima, logo
+                        // abaixo dela); ou logo acima da Dock, se a pessoa preferiu.
+                        let main = docks.iter().find(|d| d.main).or(docks.first());
+                        if let Some(m) = main.map(|d| d.monitor.clone()).or_else(|| win.primary_monitor()) {
+                            let scale = m.scale_factor();
+                            let (ax, ay, aw, ah) = monitor_area(&m);
+                            let edge = edge_of(&dock_data.look);
+                            let bar = main.filter(|d| !d.hidden && !d.off).map(|d| d.size.1 * scale).unwrap_or(0.0);
+                            let (pw, ph) = ((w.clamp(60.0, 600.0) * scale).round(), (h.clamp(30.0, 900.0) * scale).round());
+                            // Sem moldura visível, o Windows ainda pode contar uma: entra na conta de baixo.
+                            let frame = win.outer_size().height.saturating_sub(win.inner_size().height) as f64;
+                            let y = if *place == "dock" { ay + ah - ph - frame - 4.0 * scale - if edge == Edge::Bottom { bar } else { 0.0 } } else { ay + if edge == Edge::Top { bar } else { 0.0 } };
+                            win.set_inner_size(tao::dpi::PhysicalSize::new(pw as u32, ph as u32));
+                            win.set_outer_position(PhysicalPosition::new((ax + (aw - pw) / 2.0).round() as i32, y.round() as i32));
+                        }
+                        ilha_want = true;
+                        if !sample.full && !win.is_visible() {
+                            set_shown(win, true);
+                        }
+                    } else {
+                        ilha_want = false;
+                        set_shown(win, false);
+                    }
                 }
             }
             Event::UserEvent(UserEvent::Pet(msg)) => match msg.as_str() {
@@ -2547,6 +2619,13 @@ fn main() {
             }
             Event::UserEvent(UserEvent::Live(s)) => {
                 sample = *s;
+                // App em tela cheia (vídeo, jogo): a ilha sai da frente e volta depois.
+                if let Some((win, _)) = &ilha
+                    && ilha_want
+                    && win.is_visible() == sample.full
+                {
+                    set_shown(win, !sample.full);
+                }
                 let place = prefs.with_look(&dock_data.look).windows;
                 let on = docks.iter().filter(|d| !d.off).count();
                 let fresh = cpu_at.elapsed() >= Duration::from_secs(5);

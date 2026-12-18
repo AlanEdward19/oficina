@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><title>Ilha</title>
+<style>
+  /* A ilha dos agentes: uma pílula escura no topo da tela que mostra quem está
+     trabalhando, quem espera sua aprovação e quem acabou. Só aparece quando há
+     o que mostrar; com o mouse em cima, abre a lista com as ações. */
+  html, body { margin: 0; background: transparent; overflow: hidden; font: 13px/1.3 "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif; color: #f5f5f7; user-select: none; -webkit-user-select: none; }
+  #isle { position: absolute; left: 50%; top: 6px; transform: translateX(-50%); min-width: 200px; max-width: 420px; background: rgba(10,10,12,.94); border-radius: 19px;
+    box-shadow: 0 0 0 .5px rgba(255,255,255,.14), 0 4px 10px rgba(0,0,0,.35); overflow: hidden; transition: border-radius .22s, opacity .2s; }
+  #isle.open { border-radius: 22px; width: 380px; }
+  #isle.gone { opacity: 0; }
+  /* Acima da Dock: a pílula fica embaixo e abre para cima. */
+  html.dock #isle { top: auto; bottom: 6px; }
+  html.dock .list { border-top: 0; border-bottom: .5px solid rgba(255,255,255,.1); }
+  html.dock #isle { display: flex; flex-direction: column-reverse; }
+  .bar { display: flex; align-items: center; gap: 9px; height: 36px; padding: 0 14px 0 8px; cursor: default; white-space: nowrap; }
+  .stack { display: flex; flex-shrink: 0; }
+  .ic { width: 24px; height: 24px; border-radius: 12px; display: grid; place-items: center; font-size: 13px; flex-shrink: 0; background: color-mix(in srgb, var(--c) 30%, #1c1c1f); box-shadow: 0 0 0 1.5px rgba(10,10,12,.94); }
+  .stack .ic + .ic { margin-left: -8px; }
+  .label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 600; letter-spacing: -.005em; }
+  .label small { font-weight: 400; color: rgba(245,245,247,.62); margin-left: 6px; }
+  .dot { width: 7px; height: 7px; border-radius: 4px; background: var(--c, #30d158); flex-shrink: 0; transition: opacity .5s; }
+  .dot.dim { opacity: .35; }
+  .wait .dot { background: #ff9f0a; }
+  .fail .dot { background: #ff453a; }
+  .done .dot { background: #30d158; }
+  .list { display: none; padding: 2px 8px 8px; border-top: .5px solid rgba(255,255,255,.1); }
+  #isle.open .list { display: block; }
+  .row { display: grid; grid-template-columns: 24px 1fr; gap: 2px 10px; padding: 9px 6px; }
+  .row + .row { box-shadow: 0 -.5px 0 rgba(255,255,255,.08); }
+  .row .ic { grid-row: span 3; margin-top: 1px; }
+  .who { display: flex; align-items: baseline; gap: 6px; min-width: 0; }
+  .who b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .state { font-size: 11px; color: rgba(245,245,247,.6); white-space: nowrap; }
+  .state.wait { color: #ffb340; } .state.fail { color: #ff6961; } .state.done { color: #4cd964; }
+  .task { color: rgba(245,245,247,.72); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .prog { height: 3px; border-radius: 2px; background: rgba(255,255,255,.1); margin-top: 4px; overflow: hidden; }
+  .prog i { display: block; height: 100%; background: var(--c); border-radius: 2px; transition: width .4s; }
+  .acts { display: flex; gap: 6px; margin-top: 6px; }
+  button { font: inherit; font-size: 12px; font-weight: 600; border: 0; border-radius: 8px; padding: 5px 11px; cursor: pointer; color: #f5f5f7; background: rgba(255,255,255,.1); transition: background .15s; }
+  button:hover { background: rgba(255,255,255,.18); }
+  button.go { background: #f5f5f7; color: #111; }
+  button.go:hover { background: #fff; }
+  button.link { background: none; color: rgba(245,245,247,.62); padding: 5px 6px; }
+  button.link:hover { color: #fff; background: none; }
+  button:disabled { opacity: .5; cursor: default; }
+  .foot { display: flex; justify-content: flex-end; padding: 4px 6px 0; }
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style></head>
+<body>
+<div id="isle" class="gone"><div class="bar" id="bar"></div><div class="list" id="list"></div></div>
+<script>
+"use strict";
+(() => {
+if (window.__ilha) return;
+window.__ilha = true;
+const C = window.OFICINA || { mode: "casa", token: "" };
+const ipc = m => window.ipc && window.ipc.postMessage(m);
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const api = (path, method) => fetch(path, { method: method || "GET", headers: { Authorization: "Bearer " + C.token } });
+
+// Quanto tempo "terminou" e "deu erro" ficam na ilha depois da mudança.
+const SHOW_DONE = 15000, SHOW_FAIL = 90000;
+const S = { all: [], open: false, hover: false, busy: new Set(), seenWait: new Set(), peekUntil: 0, tick: 0, closeT: 0, size: "" };
+
+const pref = () => localStorage.getItem("oficina.ilha") || "on";
+const off = () => pref() === "off";
+const label = a => ({ trabalhando: a.etapa ? `${a.etapa}` : (a.id === "faisca" ? "pensando" : "trabalhando"), aguardando_aprovacao: "espera sua aprovação", concluido: "terminou", falhou: "deu erro" }[a.estado] || "");
+const cls = a => ({ aguardando_aprovacao: "wait", falhou: "fail", concluido: "done" }[a.estado] || "work");
+
+/// Quem aparece: quem trabalha ou espera, e quem acabou há pouco.
+const ORDER = { aguardando_aprovacao: 0, falhou: 1, trabalhando: 2, concluido: 3 };
+function visible() {
+  const now = Date.now();
+  return S.all.filter(a => a.estado === "trabalhando" || a.estado === "aguardando_aprovacao"
+    || (a.estado === "concluido" && now - a.ts < SHOW_DONE) || (a.estado === "falhou" && now - a.ts < SHOW_FAIL)).sort((a, b) => ORDER[a.estado] - ORDER[b.estado]);
+}
+
+function icon(a) { return `<span class="ic" style="--c:${esc(a.cor)}">${esc(a.icone)}</span>`; }
+
+function summary(list) {
+  const wait = list.filter(a => a.estado === "aguardando_aprovacao");
+  const work = list.filter(a => a.estado === "trabalhando");
+  const fail = list.filter(a => a.estado === "falhou");
+  const first = wait[0] || fail[0] || work[0] || list[0];
+  let text;
+  if (wait.length) text = wait.length > 1 ? `${wait.length} esperam sua aprovação` : `${esc(first.nome)} <small>espera sua aprovação</small>`;
+  else if (fail.length && !work.length) text = `${esc(first.nome)} <small>deu erro</small>`;
+  else if (work.length > 1) text = `${work.length} trabalhando <small>${esc(work.map(a => a.nome).slice(0, 3).join(", "))}</small>`;
+  else if (work.length) text = `${esc(first.nome)} <small>${esc(first.tarefa ? first.tarefa : label(first))}</small>`;
+  else text = `${esc(first.nome)} <small>terminou</small>`;
+  const stack = list.slice(0, 3).map(icon).join("");
+  return `<span class="stack">${stack}</span><span class="label">${text}</span><span class="dot${S.tick % 2 && work.length && !wait.length ? " dim" : ""}" style="--c:${esc(first.cor)}"></span>`;
+}
+
+function row(a) {
+  const busy = S.busy.has(a.tarefa_id);
+  const acts = [];
+  if (a.estado === "aguardando_aprovacao" && a.tarefa_id) acts.push(`<button class="go" data-do="approve" data-id="${esc(a.tarefa_id)}"${busy ? " disabled" : ""}>Aprovar</button>`, `<button data-do="cancel" data-id="${esc(a.tarefa_id)}"${busy ? " disabled" : ""}>Recusar</button>`);
+  else if (a.estado === "trabalhando" && a.tarefa_id) acts.push(`<button class="link" data-do="cancel" data-id="${esc(a.tarefa_id)}"${busy ? " disabled" : ""}>Parar</button>`);
+  acts.push(`<button class="link" data-do="chat">Abrir conversa</button>`);
+  const prog = a.progresso != null && a.estado !== "concluido" ? `<div class="prog" style="--c:${esc(a.cor)}"><i style="width:${Math.round(Math.max(.06, a.progresso) * 100)}%"></i></div>` : "";
+  return `<div class="row">${icon(a)}<div class="who"><b>${esc(a.nome)}</b><span class="state ${cls(a)}">${esc(label(a))}</span></div>`
+    + `<div class="task">${esc(a.tarefa || "")}</div><div>${prog}<div class="acts">${acts.join("")}</div></div></div>`;
+}
+
+function render() {
+  const list = off() ? [] : visible();
+  const isle = $("isle");
+  document.documentElement.classList.toggle("dock", pref() === "dock");
+  if (!list.length) {
+    S.open = false;
+    isle.className = "gone";
+    report();
+    return;
+  }
+  const kind = cls(list.find(a => a.estado === "aguardando_aprovacao") || list.find(a => a.estado === "falhou" && !list.some(b => b.estado === "trabalhando")) || list[0]);
+  S.open = S.hover || Date.now() < S.peekUntil;
+  isle.className = (S.open ? "open " : "") + kind;
+  $("bar").innerHTML = summary(list);
+  $("list").innerHTML = S.open ? list.map(row).join("") : "";
+  report();
+}
+
+/// Diz ao app o tamanho de que a janela precisa (ou que pode sumir).
+function report() {
+  const isle = $("isle");
+  let msg = "ilha:hide";
+  if (!isle.classList.contains("gone")) {
+    const r = isle.getBoundingClientRect();
+    // Folga só para a sombra: o resto da janela pegaria cliques de quem está embaixo.
+    msg = `ilha:size:${Math.ceil(r.width) + 24}:${Math.ceil(r.height) + 18}:${pref() === "dock" ? "dock" : "top"}`;
+  }
+  if (msg !== S.size) { S.size = msg; ipc(msg); }
+}
+
+// Um compasso só enquanto há o que mudar com o tempo (o pontinho de quem
+// trabalha, quem terminou sair da ilha); parado, nada roda.
+function schedule() {
+  clearInterval(S.timer);
+  S.timer = 0;
+  if (visible().length && !document.hidden) S.timer = setInterval(() => { S.tick++; render(); if (!visible().length) schedule(); }, 1000);
+}
+
+async function load() {
+  try {
+    const r = await api("/v1/agents");
+    if (!r.ok) return;
+    const all = await r.json();
+    // Pedido de aprovação novo: a ilha abre sozinha uns segundos.
+    for (const a of all) if (a.estado === "aguardando_aprovacao" && a.tarefa_id && !S.seenWait.has(a.tarefa_id)) { S.seenWait.add(a.tarefa_id); S.peekUntil = Date.now() + 6000; setTimeout(render, 6100); }
+    S.all = all;
+  } catch (_) {}
+  render();
+  schedule();
+}
+
+async function events() {
+  for (;;) {
+    try {
+      const r = await api("/v1/events");
+      await load();
+      const reader = r.body.getReader(), dec = new TextDecoder();
+      let buf = "";
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buf += dec.decode(value, { stream: true });
+        let i;
+        while ((i = buf.indexOf("\n\n")) >= 0) {
+          const block = buf.slice(0, i);
+          buf = buf.slice(i + 2);
+          // Só o aviso de que alguém mudou; o resto (texto chegando) passa reto.
+          if (block.includes('"kind":"agent"') || block.includes('"kind":"resync"')) load();
+        }
+      }
+    } catch (_) {}
+    await new Promise(r => setTimeout(r, 3000));
+  }
+}
+
+const isle = $("isle");
+isle.addEventListener("mouseenter", () => { clearTimeout(S.closeT); if (!S.hover) { S.hover = true; render(); } });
+isle.addEventListener("mouseleave", () => { clearTimeout(S.closeT); S.closeT = setTimeout(() => { S.hover = false; render(); }, 380); });
+isle.addEventListener("click", async e => {
+  const b = e.target.closest("button");
+  if (!b) { if (!S.open) { S.hover = true; render(); } return; }
+  if (b.dataset.do === "chat") { ipc("ilha:chat"); return; }
+  const id = b.dataset.id;
+  S.busy.add(id);
+  render();
+  try { await api(`/v1/tasks/${encodeURIComponent(id)}/${b.dataset.do}`, "POST"); } catch (_) {}
+  S.busy.delete(id);
+  load();
+});
+addEventListener("storage", e => { if (e.key === "oficina.ilha") render(); });
+document.addEventListener("visibilitychange", schedule);
+if (C.mode === "casa") events(); else ipc("ilha:hide");
+window.Ilha = { reload: load };
+})();
+</script>
+</body></html>
