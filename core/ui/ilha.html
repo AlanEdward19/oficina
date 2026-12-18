@@ -17,6 +17,7 @@
   .stack { display: flex; flex-shrink: 0; }
   .ic { width: 24px; height: 24px; border-radius: 12px; display: grid; place-items: center; font-size: 13px; flex-shrink: 0; background: color-mix(in srgb, var(--c) 30%, #1c1c1f); box-shadow: 0 0 0 1.5px rgba(10,10,12,.94); }
   .stack .ic + .ic { margin-left: -8px; }
+  .more { font-size: 11px; font-weight: 600; color: rgba(245,245,247,.75); background: #2a2a2e; }
   .label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-weight: 600; letter-spacing: -.005em; }
   .label small { font-weight: 400; color: rgba(245,245,247,.62); margin-left: 6px; }
   .dot { width: 7px; height: 7px; border-radius: 4px; background: var(--c, #30d158); flex-shrink: 0; transition: opacity .5s; }
@@ -25,7 +26,7 @@
   .fail .dot { background: #ff453a; }
   .done .dot { background: #30d158; }
   .list { display: none; padding: 2px 8px 8px; border-top: .5px solid rgba(255,255,255,.1); }
-  #isle.open .list { display: block; }
+  #isle.open .list { display: block; max-height: 480px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.2) transparent; }
   .row { display: grid; grid-template-columns: 24px 1fr; gap: 2px 10px; padding: 9px 6px; }
   .row + .row { box-shadow: 0 -.5px 0 rgba(255,255,255,.08); }
   .row .ic { grid-row: span 3; margin-top: 1px; }
@@ -48,7 +49,7 @@
   @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 </style></head>
 <body>
-<div id="isle" class="gone"><div class="bar" id="bar"></div><div class="list" id="list"></div></div>
+<div id="isle" class="gone" role="region" aria-label="Agentes"><div class="bar" id="bar" role="button" tabindex="0" aria-expanded="false" aria-live="polite"></div><div class="list" id="list" role="list"></div></div>
 <script>
 "use strict";
 (() => {
@@ -62,7 +63,7 @@ const api = (path, method) => fetch(path, { method: method || "GET", headers: { 
 
 // Quanto tempo "terminou" e "deu erro" ficam na ilha depois da mudança.
 const SHOW_DONE = 15000, SHOW_FAIL = 90000;
-const S = { all: [], open: false, hover: false, busy: new Set(), seenWait: new Set(), peekUntil: 0, tick: 0, closeT: 0, size: "" };
+const S = { all: [], open: false, hover: false, pinned: false, busy: new Set(), seenWait: new Set(), peekUntil: 0, tick: 0, closeT: 0, size: "" };
 
 const pref = () => localStorage.getItem("oficina.ilha") || "on";
 const off = () => pref() === "off";
@@ -77,7 +78,7 @@ function visible() {
     || (a.estado === "concluido" && now - a.ts < SHOW_DONE) || (a.estado === "falhou" && now - a.ts < SHOW_FAIL)).sort((a, b) => ORDER[a.estado] - ORDER[b.estado]);
 }
 
-function icon(a) { return `<span class="ic" style="--c:${esc(a.cor)}">${esc(a.icone)}</span>`; }
+function icon(a) { return `<span class="ic" style="--c:${esc(a.cor)}" aria-hidden="true">${esc(a.icone)}</span>`; }
 
 function summary(list) {
   const wait = list.filter(a => a.estado === "aguardando_aprovacao");
@@ -90,7 +91,8 @@ function summary(list) {
   else if (work.length > 1) text = `${work.length} trabalhando <small>${esc(work.map(a => a.nome).slice(0, 3).join(", "))}</small>`;
   else if (work.length) text = `${esc(first.nome)} <small>${esc(first.tarefa ? first.tarefa : label(first))}</small>`;
   else text = `${esc(first.nome)} <small>terminou</small>`;
-  const stack = list.slice(0, 3).map(icon).join("");
+  // Até 3 rostos; quem passar disso vira "+K".
+  const stack = list.slice(0, 3).map(icon).join("") + (list.length > 3 ? `<span class="ic more" aria-hidden="true">+${list.length - 3}</span>` : "");
   return `<span class="stack">${stack}</span><span class="label">${text}</span><span class="dot${S.tick % 2 && work.length && !wait.length ? " dim" : ""}" style="--c:${esc(first.cor)}"></span>`;
 }
 
@@ -101,7 +103,7 @@ function row(a) {
   else if (a.estado === "trabalhando" && a.tarefa_id) acts.push(`<button class="link" data-do="cancel" data-id="${esc(a.tarefa_id)}"${busy ? " disabled" : ""}>Parar</button>`);
   acts.push(`<button class="link" data-do="chat">Abrir conversa</button>`);
   const prog = a.progresso != null && a.estado !== "concluido" ? `<div class="prog" style="--c:${esc(a.cor)}"><i style="width:${Math.round(Math.max(.06, a.progresso) * 100)}%"></i></div>` : "";
-  return `<div class="row">${icon(a)}<div class="who"><b>${esc(a.nome)}</b><span class="state ${cls(a)}">${esc(label(a))}</span></div>`
+  return `<div class="row" role="listitem" aria-label="${esc(a.nome)}: ${esc(label(a))}${a.tarefa ? ", " + esc(a.tarefa) : ""}">${icon(a)}<div class="who"><b>${esc(a.nome)}</b><span class="state ${cls(a)}">${esc(label(a))}</span></div>`
     + `<div class="task">${esc(a.tarefa || "")}</div><div>${prog}<div class="acts">${acts.join("")}</div></div></div>`;
 }
 
@@ -110,13 +112,14 @@ function render() {
   const isle = $("isle");
   document.documentElement.classList.toggle("dock", pref() === "dock");
   if (!list.length) {
-    S.open = false;
+    S.open = S.pinned = false;
     isle.className = "gone";
     report();
     return;
   }
   const kind = cls(list.find(a => a.estado === "aguardando_aprovacao") || list.find(a => a.estado === "falhou" && !list.some(b => b.estado === "trabalhando")) || list[0]);
-  S.open = S.hover || Date.now() < S.peekUntil;
+  S.open = S.hover || S.pinned || Date.now() < S.peekUntil;
+  $("bar").setAttribute("aria-expanded", S.open);
   isle.className = (S.open ? "open " : "") + kind;
   $("bar").innerHTML = summary(list);
   $("list").innerHTML = S.open ? list.map(row).join("") : "";
@@ -185,7 +188,8 @@ isle.addEventListener("mouseenter", () => { clearTimeout(S.closeT); if (!S.hover
 isle.addEventListener("mouseleave", () => { clearTimeout(S.closeT); S.closeT = setTimeout(() => { S.hover = false; render(); }, 380); });
 isle.addEventListener("click", async e => {
   const b = e.target.closest("button");
-  if (!b) { if (!S.open) { S.hover = true; render(); } return; }
+  // Clicar na pílula fixa a lista aberta (sem depender do mouse em cima); de novo, fecha.
+  if (!b) { if (e.target.closest(".bar")) { S.pinned = !S.open; S.hover = S.pinned && S.hover; render(); } return; }
   if (b.dataset.do === "chat") { ipc("ilha:chat"); return; }
   const id = b.dataset.id;
   S.busy.add(id);
@@ -197,7 +201,12 @@ isle.addEventListener("click", async e => {
 addEventListener("storage", e => { if (e.key === "oficina.ilha") render(); });
 document.addEventListener("visibilitychange", schedule);
 if (C.mode === "casa") events(); else ipc("ilha:hide");
-window.Ilha = { reload: load };
+document.addEventListener("keydown", e => {
+  if (e.key === "Escape" && S.open) { S.pinned = S.hover = false; S.peekUntil = 0; render(); }
+  if ((e.key === "Enter" || e.key === " ") && e.target.id === "bar") { e.preventDefault(); S.pinned = !S.open; render(); }
+});
+// O app pede o lugar de novo quando o monitor ou a beira da Dock mudam.
+window.Ilha = { reload: load, again: () => { S.size = ""; report(); } };
 })();
 </script>
 </body></html>
