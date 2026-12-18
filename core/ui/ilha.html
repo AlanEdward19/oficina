@@ -67,15 +67,23 @@ const S = { all: [], open: false, hover: false, pinned: false, busy: new Set(), 
 
 const pref = () => localStorage.getItem("oficina.ilha") || "on";
 const off = () => pref() === "off";
-const label = a => ({ trabalhando: a.etapa ? `${a.etapa}` : (a.id === "faisca" ? "pensando" : "trabalhando"), aguardando_aprovacao: "espera sua aprovação", concluido: "terminou", falhou: "deu erro" }[a.estado] || "");
+const label = a => ({ trabalhando: a.etapa ? `${a.etapa}` : (a.id === "faisca" ? "pensando" : "trabalhando"), aguardando_aprovacao: "espera sua aprovação", concluido: "terminou", falhou: "deu erro" }[a.estado] || "")
+  + (a.falhas_seguidas > 1 && a.estado !== "concluido" ? ` · ${a.falhas_seguidas} erros seguidos` : "");
 const cls = a => ({ aguardando_aprovacao: "wait", falhou: "fail", concluido: "done" }[a.estado] || "work");
 
 /// Quem aparece: quem trabalha ou espera, e quem acabou há pouco.
 const ORDER = { aguardando_aprovacao: 0, falhou: 1, trabalhando: 2, concluido: 3 };
 function visible() {
   const now = Date.now();
+  // Regra de fadiga: falha repetida (a 2ª, 3ª... seguida) não volta a pedir atenção.
   return S.all.filter(a => a.estado === "trabalhando" || a.estado === "aguardando_aprovacao"
-    || (a.estado === "concluido" && now - a.ts < SHOW_DONE) || (a.estado === "falhou" && now - a.ts < SHOW_FAIL)).sort((a, b) => ORDER[a.estado] - ORDER[b.estado]);
+    || (a.estado === "concluido" && now - a.ts < SHOW_DONE) || (a.estado === "falhou" && a.avisar !== false && now - a.ts < SHOW_FAIL)).sort((a, b) => ORDER[a.estado] - ORDER[b.estado]);
+}
+
+/// Falhas repetidas: não abrem a ilha, mas aparecem na lista aberta com o contador.
+function quiet() {
+  const now = Date.now();
+  return S.all.filter(a => a.estado === "falhou" && a.avisar === false && now - a.ts < SHOW_FAIL);
 }
 
 function icon(a) { return `<span class="ic" style="--c:${esc(a.cor)}" aria-hidden="true">${esc(a.icone)}</span>`; }
@@ -122,7 +130,7 @@ function render() {
   $("bar").setAttribute("aria-expanded", S.open);
   isle.className = (S.open ? "open " : "") + kind;
   $("bar").innerHTML = summary(list);
-  $("list").innerHTML = S.open ? list.map(row).join("") : "";
+  $("list").innerHTML = S.open ? list.concat(quiet()).map(row).join("") : "";
   report();
 }
 

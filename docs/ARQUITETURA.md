@@ -93,7 +93,7 @@ Autenticação por `Authorization: Bearer <token>`, exceto `health`. Escuta só 
 | `GET/POST /v1/conversations`, `GET/DELETE /v1/conversations/{id}`, `POST …/rename` | Conversas e histórico |
 | `GET/POST /v1/settings`, `GET /v1/factory` | Ajustes da assistente; agentes e equipes |
 | `POST /v1/agents`, `DELETE /v1/agents/{id}`, `POST …/missions`, `POST …/team` | Agentes e missões |
-| `GET /v1/agents` | Presença: a Faísca e cada agente com `estado` (ocioso, trabalhando, aguardando_aprovacao, concluido, falhou), `tarefa_id`, `etapa`, `progresso`, `cor` e `icone` (`core/src/crew.rs`) |
+| `GET /v1/agents` | Presença: a Faísca e cada agente com `estado` (ocioso, trabalhando, aguardando_aprovacao, concluido, falhou), `tarefa_id`, `etapa`, `progresso`, `cor`, `icone`, `falhas_seguidas` e `avisar` (regra de fadiga: só a primeira falha depois de um sucesso pede atenção; as seguintes ficam no contador) (`core/src/crew.rs`) |
 | `POST /v1/teams`, `DELETE /v1/teams/{id}` | Equipes |
 | `GET /v1/meetings`, `POST /v1/meetings`, `GET/DELETE /v1/meetings/{id}` | Reuniões transcritas |
 | `POST /v1/meetings/{id}/segments`, `…/end`, `…/summarize` | Falas, fim e resumo (o resumo gasta tokens) |
@@ -122,10 +122,12 @@ Autenticação por `Authorization: Bearer <token>`, exceto `health`. Escuta só 
   a própria sessão do Claude. No chat, o cérebro delega com `@@delegar agente:` e propõe novos com
   `@@delegar criar-agente:`, que pede aprovação.
 - **Equipes:** um canal em que `@Nome` chama um agente. Respostas que mencionam colegas são repassadas, até
-  6 repasses por mensagem.
+  6 repasses por mensagem. Passou disso, o repasse é recusado às claras: a resposta ganha uma linha dizendo
+  quem não foi chamado.
 - **Missões:** Investigar → Propor → Executar → Verificar. As etapas de leitura rodam em `dontAsk` com
   ferramentas de leitura; Executar espera aprovação; cada etapa termina com veredito e evidência, e um
-  "concluído" sem evidência para a missão. A ideia dos playbooks vem do Waymark público.
+  "concluído" sem evidência para a missão. No máximo 4 missões andando ao mesmo tempo (rodando ou esperando
+  aprovação); a quinta é recusada com o motivo (`MAX_MISSIONS`). A ideia dos playbooks vem do Waymark público.
 
 ## Uso do Claude
 

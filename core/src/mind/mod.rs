@@ -549,8 +549,9 @@ impl Mind {
         let silent = now.saturating_sub(s.present_at) as f64;
         let idle = if silent > 180.0 { s.idle + silent } else { s.idle };
         let present = idle < PRESENT_IDLE;
-        let hour = local_hour(now);
         // Os testes não podem depender da hora em que rodam.
+        #[cfg(not(test))]
+        let hour = local_hour(now);
         #[cfg(test)]
         let hour = TEST_HOUR;
 
