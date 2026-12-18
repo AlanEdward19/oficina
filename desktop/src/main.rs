@@ -41,6 +41,10 @@ mod winkey;
 #[cfg(windows)]
 mod com;
 mod audio;
+mod captura;
+#[cfg(windows)]
+mod vigia;
+mod linux;
 
 use std::{
     fs,
@@ -372,9 +376,16 @@ fn make_ilha(target: &tao::event_loop::EventLoopWindowTarget<UserEvent>, mode: &
         use tao::platform::windows::WindowBuilderExtWindows;
         b = b.with_skip_taskbar(true).with_no_redirection_bitmap(true);
     }
+    // No GTK ela pode nascer escondida: assim já aparece como painel (ver `linux::float`).
+    #[cfg(target_os = "linux")]
+    {
+        b = b.with_visible(false);
+    }
     let win = b.build(target).ok()?;
     #[cfg(windows)]
     square_corners(&win);
+    #[cfg(target_os = "linux")]
+    linux::float(&win, linux::Role::Ilha);
     let p = proxy.clone();
     let view = WebViewBuilder::new_with_web_context(&mut web_context())
         .with_transparent(true)
@@ -690,6 +701,9 @@ enum UserEvent {
     Media(String),
     /// Ícones da bandeja do Windows (JSON), para o widget Bandeja.
     Tray(String),
+    /// Sobreposição de captura, menu de um app da bandeja ou janela da frente mudaram.
+    #[cfg(windows)]
+    Vigia(vigia::Sinal),
     /// Medida nova do sistema: janelas abertas, processador, bateria…
     Live(Box<system::Sample>),
     /// Um app pediu atenção (ou deixou de pedir): a Dock refaz as marcas.
@@ -792,8 +806,14 @@ fn square_corners(win: &Window) {
 fn monitor_area(m: &tao::monitor::MonitorHandle) -> (f64, f64, f64, f64) {
     let size = m.size();
     let origin = m.position();
-    let panel = if cfg!(windows) { 0.0 } else { 48.0 * m.scale_factor() };
-    (origin.x as f64, origin.y as f64, size.width as f64, size.height as f64 - panel)
+    // No Linux, sem os painéis do ambiente (`_NET_WORKAREA`).
+    #[cfg(target_os = "linux")]
+    return linux::monitor_area((origin.x, origin.y), (size.width, size.height), m.scale_factor());
+    #[cfg(not(target_os = "linux"))]
+    {
+        let panel = if cfg!(windows) { 0.0 } else { 48.0 * m.scale_factor() };
+        (origin.x as f64, origin.y as f64, size.width as f64, size.height as f64 - panel)
+    }
 }
 
 /// O mouse está sobre a barra de tarefas do Windows (a principal)?
@@ -969,11 +989,12 @@ fn place_dock(win: &Window, view: &WebView, area: (f64, f64, f64, f64), scale: f
         // SAFETY: a janela é nossa e está viva.
         unsafe { SetWindowPos(hwnd_of(win) as _, std::ptr::null_mut(), px, py, w, h, SWP_NOACTIVATE | SWP_NOZORDER) };
     }
+    #[cfg(target_os = "linux")]
+    linux::fit(win, LogicalSize::new(width, height));
+    #[cfg(not(any(windows, target_os = "linux")))]
+    win.set_inner_size(LogicalSize::new(width, height));
     #[cfg(not(windows))]
-    {
-        win.set_inner_size(LogicalSize::new(width, height));
-        win.set_outer_position(PhysicalPosition::new(px, py));
-    }
+    win.set_outer_position(PhysicalPosition::new(px, py));
     // Redimensionar a janela faz o WebView2 voltar a pintar a área nova opaca
     // (cinza): sem reaplicar o fundo transparente, essa borda aparece de novo.
     let _ = view.set_background_color((0, 0, 0, 0));
@@ -989,6 +1010,33 @@ fn raise(win: &Window) {
     }
     #[cfg(not(windows))]
     let _ = win;
+}
+
+/// Tira a janela do topo, sem mexer no foco: fica atrás das que ficam sempre à vista.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn lower(win: &Window) {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{HWND_NOTOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetWindowPos};
+        // SAFETY: a janela é nossa; nem lugar, nem tamanho, nem foco mudam.
+        unsafe { SetWindowPos(hwnd_of(win) as _, HWND_NOTOPMOST, 0, 0, 0, 0, SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE) };
+    }
+    #[cfg(not(windows))]
+    let _ = win;
+}
+
+/// Um retângulo da página (CSS px) dentro da janela, na tela (pixels físicos).
+fn page_rect(win: &Window, r: [f64; 4]) -> Option<captura::Rect> {
+    let (at, s) = (win.inner_position().ok()?, win.scale_factor());
+    let (x0, y0) = (at.x as f64 + r[0] * s, at.y as f64 + r[1] * s);
+    Some((x0.round() as i32, y0.round() as i32, (x0 + r[2] * s).round() as i32, (y0 + r[3] * s).round() as i32))
+}
+
+/// O monitor da Dock (pixels físicos).
+#[cfg_attr(not(windows), allow(dead_code))]
+fn monitor_rect(d: &DockWin) -> captura::Rect {
+    let (o, s) = (d.monitor.position(), d.monitor.size());
+    (o.x, o.y, o.x + s.width as i32, o.y + s.height as i32)
 }
 
 /// Um retângulo da página (CSS px) na tela, em pixels físicos: (x0, y0, x1, y1).
@@ -1291,6 +1339,8 @@ fn make_dock(target: &tao::event_loop::EventLoopWindowTarget<UserEvent>, i: usiz
         dock_builder = dock_builder.with_skip_taskbar(true).with_no_redirection_bitmap(true);
     }
     let win = dock_builder.build(target).expect("janela da Dock");
+    #[cfg(target_os = "linux")]
+    linux::float(&win, linux::Role::Bar);
     let scale = monitor.scale_factor();
     let (pw, ph) = (600.0 * scale, 150.0 * scale);
     win.set_outer_position(PhysicalPosition::new((area.0 + (area.2 - pw) / 2.0).round() as i32, (area.1 + area.3 - ph).round() as i32));
@@ -1314,7 +1364,7 @@ fn make_dock(target: &tao::event_loop::EventLoopWindowTarget<UserEvent>, i: usiz
         });
     }
     let id = monitor_id(&monitor);
-    DockWin { win, view, monitor, size: (600.0, 150.0), shown: false, hidden: false, leaving: None, seen: Instant::now(), area, popped: false, geo: None, hits: Vec::new(), id, main, off: false, live: String::new(), wall: String::new(), stamp: Default::default() }
+    DockWin { win, view, monitor, size: (600.0, 150.0), shown: false, hidden: false, leaving: None, seen: Instant::now(), area, popped: false, geo: None, hits: Vec::new(), id, main, off: false, covered: false, live: String::new(), wall: String::new(), stamp: Default::default() }
 }
 
 /// Uma Dock por monitor. A do principal vem marcada: é nela que a Faísca mora.
@@ -1322,6 +1372,8 @@ fn make_docks(target: &tao::event_loop::EventLoopWindowTarget<UserEvent>, mode: 
     let monitors: Vec<_> = target.available_monitors().collect();
     dock::BIG_ICONS.store(monitors.iter().any(|m| m.scale_factor() > 1.25), std::sync::atomic::Ordering::Relaxed);
     let main = target.primary_monitor().and_then(|p| monitors.iter().position(|m| m.position() == p.position())).unwrap_or(0);
+    #[cfg(target_os = "linux")]
+    linux::set_monitors(monitors.iter().map(|m| (m.position().x, m.position().y, m.size().width, m.size().height)).collect());
     monitors.into_iter().enumerate().map(|(i, m)| make_dock(target, i, m, i == main, mode, proxy)).collect()
 }
 
@@ -1382,6 +1434,9 @@ struct DockWin {
     main: bool,
     /// Escondida porque a barra foi pedida só no monitor principal.
     off: bool,
+    /// Uma sobreposição de captura de outro app cobre o monitor dela: não sobe,
+    /// não aparece pela borda e sai do topo até ela fechar.
+    covered: bool,
     /// O último estado mandado à página, para não repetir.
     live: String,
     /// A última amostra do papel de parede (a chamada pronta) e de que foto ela veio.
@@ -1657,6 +1712,8 @@ fn main() {
     // 2% a 20% de um núcleo. Pintando só o que mudou, a Dock fica leve. OFICINA_GPU=1
     // volta ao modo de composição.
     #[cfg(target_os = "linux")]
+    linux::early_env();
+    #[cfg(target_os = "linux")]
     if std::env::var_os("WEBKIT_DISABLE_COMPOSITING_MODE").is_none() && std::env::var_os("OFICINA_GPU").is_none() {
         // Antes de qualquer thread: ninguém mais lê o ambiente ainda.
         unsafe { std::env::set_var("WEBKIT_DISABLE_COMPOSITING_MODE", "1") };
@@ -1722,7 +1779,14 @@ fn main() {
         // composição do WebView2: fica opaca. Com WS_EX_NOREDIRECTIONBITMAP funciona.
         pet_builder = pet_builder.with_skip_taskbar(true).with_no_redirection_bitmap(true);
     }
+    // No GTK ela nasce escondida: fora da tela, o gerenciador de janelas a traria para o meio.
+    #[cfg(target_os = "linux")]
+    {
+        pet_builder = pet_builder.with_visible(false);
+    }
     let pet = pet_builder.build(&event_loop).expect("janela do pet");
+    #[cfg(target_os = "linux")]
+    linux::float(&pet, linux::Role::Bar);
     #[cfg(windows)]
     square_corners(&pet);
     // Fora da tela até ser escondida: quem escolhe onde ela aparece é o passeio.
@@ -1735,6 +1799,9 @@ fn main() {
     // Se o core que este app ligou cair, ele volta sozinho: no máximo 5 vezes em
     // 10 minutos (depois disso, avisa uma vez e espera).
     let mut core_check = Instant::now();
+    // Monitores e área útil são conferidos a cada 3 s, mesmo com o mouse olhado
+    // a cada 250 ms (auto-ocultar): enumerar monitores a cada olhada é à toa.
+    let mut area_check = Instant::now();
     let mut core_restarts: Vec<Instant> = Vec::new();
     let reviving = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
 
@@ -1817,6 +1884,12 @@ fn main() {
     sync_media(&mut media_proc, &dock_data.look, &proxy);
     let mut tray_svc: Option<tray::Tray> = None;
     let mut tray_last = String::new();
+    // Um clique repassado a um app da bandeja (Dock e o que espera do app): a
+    // central fica aberta e a Dock à vista enquanto o menu dele está aberto.
+    let mut tray_hold: Option<(usize, tray::Hold)> = None;
+    // Uma sobreposição de captura de outro app está aberta (Lightshot, Recorte…).
+    #[cfg(windows)]
+    let mut capture: Option<captura::Rect> = None;
     #[cfg(windows)]
     let (mut win_key, mut win_key_on) = (None::<winkey::WinKey>, false);
     // Quem estava na frente quando a tecla Windows abriu o menu: Esc devolve o foco.
@@ -1850,7 +1923,8 @@ fn main() {
         std::thread::spawn(move || {
             let mut sampler = system::Sampler::default();
             loop {
-                let s = sampler.sample(seen.load(std::sync::atomic::Ordering::Relaxed), net.load(std::sync::atomic::Ordering::Relaxed), kbd.load(std::sync::atomic::Ordering::Relaxed));
+                let hidden = pace.load(std::sync::atomic::Ordering::Relaxed) != 0;
+                let s = sampler.sample(seen.load(std::sync::atomic::Ordering::Relaxed), net.load(std::sync::atomic::Ordering::Relaxed), kbd.load(std::sync::atomic::Ordering::Relaxed), hidden);
                 if p.send_event(UserEvent::Live(Box::new(s))).is_err() {
                     break;
                 }
@@ -1868,6 +1942,12 @@ fn main() {
         .thread()
         .clone()
     };
+    // No Linux, abrir, fechar ou trocar de janela acorda o medidor na hora (X11).
+    #[cfg(target_os = "linux")]
+    {
+        let t = sampler_thread.clone();
+        linux::watch(move |_| t.unpark());
+    }
     // Quem pede atenção: o Windows avisa (nada de olhar de tempos em tempos).
     let attention_marks: attention::Shared = Default::default();
     {
@@ -2148,6 +2228,12 @@ fn main() {
                         }
                     }
                 }
+                // A sobreposição de captura sumiu sem aviso: confere de carona neste acordar.
+                #[cfg(windows)]
+                if capture.is_some() && !vigia::overlay_alive() {
+                    vigia::overlay_gone();
+                    capture = None;
+                }
                 if home_mode && core_check.elapsed() >= Duration::from_secs(5) {
                     core_check = Instant::now();
                     let died = if reviving.load(std::sync::atomic::Ordering::Relaxed) { None } else { core_died() };
@@ -2198,31 +2284,34 @@ fn main() {
                     peek_hide = None;
                     peek.hide(peek_hwnd);
                 }
-                // Ligaram ou desligaram um monitor: as Docks nascem de novo, uma em cada.
-                let mut ids: Vec<isize> = target.available_monitors().map(|m| monitor_id(&m)).collect();
-                let mut have: Vec<isize> = docks.iter().map(|d| d.id).collect();
-                ids.sort_unstable();
-                have.sort_unstable();
-                if !ids.is_empty() && ids != have {
-                    docks = make_docks(target, &mode, &proxy);
-                    apply_screens(&mut docks, prefs.with_look(&dock_data.look));
-                    home_dock = docks.iter().position(|d| d.main).unwrap_or(0);
-                    refresh_walls(&docks, &proxy);
-                    // A ilha vai para o monitor principal de agora.
-                    ilha_again(&ilha);
-                }
-                for d in &mut docks {
-                    let area = monitor_area(&d.monitor);
-                    if area != d.area {
-                        d.area = area;
-                        place_dock(&d.win, &d.view, d.area, d.monitor.scale_factor(), d.size.0, d.size.1, edge_of(&dock_data.look));
-                        if d.main {
-                            ilha_again(&ilha);
+                if area_check.elapsed() >= Duration::from_secs(3) {
+                    area_check = Instant::now();
+                    // Ligaram ou desligaram um monitor: as Docks nascem de novo, uma em cada.
+                    let mut ids: Vec<isize> = target.available_monitors().map(|m| monitor_id(&m)).collect();
+                    let mut have: Vec<isize> = docks.iter().map(|d| d.id).collect();
+                    ids.sort_unstable();
+                    have.sort_unstable();
+                    if !ids.is_empty() && ids != have {
+                        docks = make_docks(target, &mode, &proxy);
+                        apply_screens(&mut docks, prefs.with_look(&dock_data.look));
+                        home_dock = docks.iter().position(|d| d.main).unwrap_or(0);
+                        refresh_walls(&docks, &proxy);
+                        // A ilha vai para o monitor principal de agora.
+                        ilha_again(&ilha);
+                    }
+                    for d in &mut docks {
+                        let area = monitor_area(&d.monitor);
+                        if area != d.area {
+                            d.area = area;
+                            place_dock(&d.win, &d.view, d.area, d.monitor.scale_factor(), d.size.0, d.size.1, edge_of(&dock_data.look));
+                            if d.main {
+                                ilha_again(&ilha);
+                            }
                         }
                     }
+                    #[cfg(windows)]
+                    fit_windows(&docks, &dock_data);
                 }
-                #[cfg(windows)]
-                fit_windows(&docks, &dock_data);
                 if watching {
                     let now = Instant::now();
                     // Quanto tempo a Dock espera, sem o mouse, para sumir (Ajustes › Aparência).
@@ -2232,7 +2321,11 @@ fn main() {
                     // Indo pegar a Faísca, de pé no chão onde a Dock se esconde: a Dock não
                     // aparece, senão ela pularia para cima e fugiria do mouse.
                     let on_pet = pet.is_visible() && pet.cursor_position().is_ok_and(|c| walker.covers(c.x, c.y));
-                    for d in docks.iter_mut().filter(|d| !d.off) {
+                    for (i, d) in docks.iter_mut().enumerate().filter(|(_, d)| !d.off) {
+                        // Esperando o menu de um app da bandeja: a Dock fica.
+                        if tray_hold.is_some_and(|(at, _)| at == i) {
+                            d.seen = now;
+                        }
                         let picker = d.popped;
                         if let Some((at_edge, over, near)) = dock_pointer(d, edge_of(&dock_data.look)) {
                             pointer_near |= near || over;
@@ -2242,7 +2335,7 @@ fn main() {
                             // Escondida e o mouse ou encostou embaixo ou já está sobre a área
                             // dela (sua margem é generosa e chega perto do fundo da tela):
                             // os dois casos devem reaparecer, não só o primeiro que bater.
-                            if d.hidden && (at_edge || over) && !on_pet {
+                            if d.hidden && (at_edge || over) && !on_pet && !d.covered {
                                 d.seen = now;
                                 bring_back(d, edge_of(&dock_data.look));
                             }
@@ -2288,6 +2381,14 @@ fn main() {
                 // Longe de casa, as respostas chegam a qualquer hora e só existem na página.
                 if !home_mode {
                     open_chat(&mut chat, target, false);
+                }
+                // Sobreposições de captura e menus da bandeja: por eventos, nesta thread.
+                #[cfg(windows)]
+                {
+                    let p = proxy.clone();
+                    vigia::start(move |s| {
+                        let _ = p.send_event(UserEvent::Vigia(s));
+                    });
                 }
                 // A bandeja nasce com o laço de eventos rodando.
                 tray = menu.take().and_then(|m| {
@@ -2391,6 +2492,9 @@ fn main() {
                                 _ => 0.0,
                             };
                             let x = if *place == "canto" { ax + aw - pw - dx - 6.0 * scale - if edge == Edge::Right { side } else { 0.0 } } else { ax + (aw - pw) / 2.0 - dx };
+                            #[cfg(target_os = "linux")]
+                            linux::fit(win, tao::dpi::PhysicalSize::new(pw as u32, ph as u32));
+                            #[cfg(not(target_os = "linux"))]
                             win.set_inner_size(tao::dpi::PhysicalSize::new(pw as u32, ph as u32));
                             win.set_outer_position(PhysicalPosition::new(x.round() as i32, y.round() as i32));
                         }
@@ -2531,6 +2635,56 @@ fn main() {
                     let _ = d.view.evaluate_script(&format!("Dock.agenda({json})"));
                 }
             }
+            #[cfg(windows)]
+            Event::UserEvent(UserEvent::Vigia(s)) => match s {
+                vigia::Sinal::Captura(Some(r)) => {
+                    capture = Some(r);
+                    for d in docks.iter_mut().filter(|d| captura::meets(r, monitor_rect(d))) {
+                        d.covered = true;
+                        lower(&d.win);
+                        // Com auto-ocultar, ela desce agora, como se o mouse tivesse saído.
+                        if dock_data.autohide && !d.hidden && !d.popped && d.shown {
+                            d.hidden = true;
+                            set_dock(d, false);
+                        }
+                    }
+                }
+                vigia::Sinal::Captura(None) => {
+                    capture = None;
+                    for d in docks.iter_mut().filter(|d| d.covered) {
+                        d.covered = false;
+                        raise(&d.win);
+                        if pet.is_visible() {
+                            keep_front(&pet, &d.win);
+                        }
+                    }
+                }
+                vigia::Sinal::Menu(open, pid) => {
+                    let seen = if open { tray::Seen::MenuOpen(pid) } else { tray::Seen::MenuClosed };
+                    if let Some((i, h)) = tray_hold.as_mut()
+                        && h.see(seen)
+                    {
+                        let i = *i;
+                        tray_hold = None;
+                        vigia::follow_tray(false);
+                        if let Some(d) = docks.get(i) {
+                            let _ = d.view.evaluate_script("Dock.trayDone(true)");
+                        }
+                    }
+                }
+                vigia::Sinal::Frente { pid, window } => {
+                    if let Some((i, h)) = tray_hold.as_mut()
+                        && h.see(tray::Seen::Front { pid, mine: pid == std::process::id(), window })
+                    {
+                        let i = *i;
+                        tray_hold = None;
+                        vigia::follow_tray(false);
+                        if let Some(d) = docks.get(i) {
+                            let _ = d.view.evaluate_script("Dock.trayDone(true)");
+                        }
+                    }
+                }
+            },
             Event::UserEvent(UserEvent::Tray(json)) => {
                 for d in &docks {
                     let _ = d.view.evaluate_script(&format!("Dock.tray({json})"));
@@ -2573,10 +2727,28 @@ fn main() {
                         }
                         changed = true;
                     }
+                    // "id,tipo[,x,y,largura,altura]": o lugar do ícone na página (CSS px).
                     "trayclick" => {
-                        if let (Some(t), Some((id, kind))) = (&tray_svc, arg.rsplit_once(',')) {
-                            t.click(id, kind);
+                        let parts: Vec<&str> = arg.split(',').collect();
+                        if let (Some(t), [id, kind, ..]) = (&tray_svc, parts.as_slice()) {
+                            let nums: Vec<f64> = parts[2..].iter().filter_map(|n| n.parse().ok()).collect();
+                            let at = docks.get(i).and_then(|d| <[f64; 4]>::try_from(nums.as_slice()).ok().and_then(|r| page_rect(&d.win, r)));
+                            let pid = t.click(id, kind, at);
+                            #[cfg(windows)]
+                            vigia::follow_tray(pid.is_some());
+                            tray_hold = pid.map(|p| (i, tray::Hold::new(p)));
+                            if pid.is_none()
+                                && let Some(d) = docks.get(i)
+                            {
+                                let _ = d.view.evaluate_script("Dock.trayDone(false)");
+                            }
                         }
+                    }
+                    // A pessoa voltou para a central: não há mais menu a esperar.
+                    "trayhold" => {
+                        tray_hold = None;
+                        #[cfg(windows)]
+                        vigia::follow_tray(false);
                     }
                     "tray" => {
                         #[cfg(windows)]
@@ -2783,6 +2955,14 @@ fn main() {
                         if arg == "1" {
                             peek.hide(peek_hwnd);
                         }
+                        if arg != "1" && tray_hold.is_some_and(|(at, _)| at == i) {
+                            tray_hold = None;
+                            #[cfg(windows)]
+                            vigia::follow_tray(false);
+                            if let Some(t) = &tray_svc {
+                                t.forget();
+                            }
+                        }
                         if let Some(d) = docks.get_mut(i) {
                             d.popped = arg == "1";
                             #[cfg(windows)]
@@ -2790,7 +2970,9 @@ fn main() {
                                 start_from = None;
                                 front = None;
                             }
-                            if d.popped {
+                            if d.popped && d.covered {
+                                // Debaixo de uma captura, o painel não sobe para o topo.
+                            } else if d.popped {
                                 // O painel passa na frente da Faísca, não atrás dela.
                                 raise(&d.win);
                             } else if pet.is_visible() {
@@ -3271,7 +3453,7 @@ fn main() {
                 } else if let (true, Some(d)) = (dock_data.visible, docks.get_mut(home_dock)) {
                     dock_peek_until = Some(Instant::now() + Duration::from_secs(8));
                     d.seen = Instant::now();
-                    if d.hidden {
+                    if d.hidden && !d.covered {
                         bring_back(d, edge_of(&dock_data.look));
                     }
                     let _ = d.view.evaluate_script(&format!("Dock.say({text})"));
@@ -3474,7 +3656,7 @@ fn main() {
                     }
                     // Perto da borda com a Dock escondida: ela aparece para receber.
                     let near = dock_data.visible && x > floor.left && x < floor.right && y > floor.ground - 60.0 * walker.scale;
-                    if let Some(d) = docks.get_mut(home_dock).filter(|d| near && d.shown && !d.off) {
+                    if let Some(d) = docks.get_mut(home_dock).filter(|d| near && d.shown && !d.off && !d.covered) {
                         d.seen = now;
                         if d.hidden {
                             bring_back(d, edge_of(&dock_data.look));

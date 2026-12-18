@@ -241,3 +241,62 @@ Shot "12-juizo-final"
 Usage "tema Juízo Final (pega uma subida das faíscas)" 95
 Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
 Get-Process -Name oficinad, msedgewebview2 -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+
+# ---- Abertura e Dock escondida: o que a pessoa sente ao ligar e o que a Oficina gasta sem ser vista ----
+Add-Type @"
+using System; using System.Text; using System.Runtime.InteropServices;
+public static class Janela {
+  public delegate bool EP(IntPtr h, IntPtr l);
+  [DllImport("user32.dll")] static extern bool EnumWindows(EP f, IntPtr l);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+  public static bool Visivel(uint pid, string titulo) {
+    bool achou = false;
+    EnumWindows((h, l) => { uint p; GetWindowThreadProcessId(h, out p); if (p == pid && IsWindowVisible(h)) { var s = new StringBuilder(128); GetWindowText(h, s, 128); if (s.ToString() == titulo) achou = true; } return true; }, IntPtr.Zero);
+    return achou;
+  }
+  public static uint Dono(uint pid, string titulo) {
+    uint t = 0;
+    EnumWindows((h, l) => { uint p; uint th = GetWindowThreadProcessId(h, out p); if (p == pid) { var s = new StringBuilder(128); GetWindowText(h, s, 128); if (s.ToString() == titulo) t = th; } return true; }, IntPtr.Zero);
+    return t;
+  }
+}
+"@
+function Edit-Dock([scriptblock]$change) {
+  if (-not (Test-Path $cfg)) { return }
+  $d = Get-Content -Raw $cfg | ConvertFrom-Json
+  & $change $d
+  $d | ConvertTo-Json -Depth 30 | Set-Content -Encoding UTF8 $cfg
+}
+Edit-Dock { param($d) $d.look | Add-Member -Force widgets @("iniciar", "relogio", "sistema", "ajustes", "lixeira"); $d.look | Add-Member -Force theme "vidro"; $d | Add-Member -Force autohide $false }
+# Três aberturas com tudo já salvo (ícones em disco): do processo até a janela da Dock à vista.
+foreach ($i in 1..3) {
+  $t = [Diagnostics.Stopwatch]::StartNew()
+  $p = Start-Process -FilePath "$App/Oficina.exe" -WorkingDirectory $App -PassThru
+  $ms = 0
+  while ($t.ElapsedMilliseconds -lt 30000) { if ([Janela]::Visivel([uint32]$p.Id, "Dock da Faísca")) { $ms = $t.ElapsedMilliseconds; break }; Start-Sleep -Milliseconds 10 }
+  "abertura $($i): Dock à vista em $ms ms" | Tee-Object -Append "$Out/relatorio.txt"
+  Start-Sleep -Seconds 8
+  Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+  Get-Process -Name oficinad, msedgewebview2 -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue
+  Start-Sleep -Seconds 3
+}
+
+# Auto-ocultar ligado e o mouse longe: a Dock some e a página fica suspensa.
+Edit-Dock { param($d) $d | Add-Member -Force autohide $true }
+$p = Start-Process -FilePath "$App/Oficina.exe" -WorkingDirectory $App -PassThru `
+  -RedirectStandardError "$Out/oficina-erros-6.txt" -RedirectStandardOutput "$Out/oficina-saida-6.txt"
+Start-Sleep -Seconds 20
+[W]::SetCursorPos([int]($screen.Width / 2), 200) | Out-Null
+Start-Sleep -Seconds 15
+Shot "13-dock-escondida"
+# Por thread do app, para saber quem acorda: a principal é a dona das janelas.
+$main = [Janela]::Dono([uint32]$p.Id, "Dock da Faísca")
+$th = @{}; foreach ($x in (Get-Process -Id $p.Id).Threads) { try { $th[$x.Id] = $x.TotalProcessorTime.TotalMilliseconds } catch {} }
+Usage "parada, Dock escondida (auto-ocultar)" 120
+"-- threads do app nesses 120 s (ms de processador) --" | Tee-Object -Append "$Out/relatorio.txt"
+(Get-Process -Id $p.Id).Threads | ForEach-Object { try { [pscustomobject]@{ id = $_.Id; ms = [math]::Round($_.TotalProcessorTime.TotalMilliseconds - $th[$_.Id]); quem = $(if ($_.Id -eq $main) { "principal" } else { "$($_.WaitReason)" }) } } catch {} } |
+  Where-Object ms -gt 0 | Sort-Object ms -Descending | ForEach-Object { "{0,7} ms  {1} ({2})" -f $_.ms, $_.quem, $_.id } | Tee-Object -Append "$Out/relatorio.txt"
+Stop-Process -Id $p.Id -Force -ErrorAction SilentlyContinue
+Get-Process -Name oficinad, msedgewebview2 -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue

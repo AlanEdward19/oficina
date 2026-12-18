@@ -99,7 +99,7 @@ Para corrigir na passada de textos (o desktop e as páginas no PR de idiomas; o 
 - **Cérebro** é um rótulo da Fábrica no Mac e um nome interno do núcleo. Na tela, é o **modelo da Faísca**.
 - **Fábrica** só existe no Mac. No Windows e no Linux, agentes e equipes ficam nos Ajustes da Faísca; se ganharem
   tela própria, ela se chama Fábrica.
-- **Configurações** só aparece para o Windows, o Google e o Outlook, como deve ser.
+- **Configurações** só aparece para o Windows, o Google, o Outlook e o sistema no Linux ("Configurações do sistema"), como deve ser.
 
 ## Para quem traduz
 

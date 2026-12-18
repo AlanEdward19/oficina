@@ -755,6 +755,8 @@ mod tests {
         assert!(cfb_stream(&good[..700], "DestList").is_none());
     }
 
+    // Caminhos do Windows: fora dele `C:\docs\a.docx` não tem pasta.
+    #[cfg(windows)]
     #[test]
     fn le_a_lista_do_sistema() {
         let d = destlist(&[(r"C:\docs\b.docx", -1, 1), (r"C:\docs\a.docx", 0, 9), (r"C:\docs\c.docx", -1, 5)]);

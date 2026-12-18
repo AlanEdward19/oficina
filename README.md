@@ -49,6 +49,16 @@ Spaces for Work, Personal and whatever else, switched with <kbd>Ctrl</kbd><kbd>A
 - **Follows the taskbar settings,** like which monitors show a Dock and where each window appears. The Dock slides away when it hides and slides back.
 - **Faísca in and out of the Dock.** Drag her out to walk the screen and back home to sleep in her bed. Her room has outfits, beds and her personality, or you can turn her off.
 
+### On Linux
+
+The same Dock, agents island and menus, in WebKitGTK:
+
+- **Agents island** at the top of the screen, as a panel: out of the taskbar, on every workspace, below GNOME's top bar.
+- **Open windows in the Dock** (X11): a dot under running apps, click to bring to front or minimize, close from the menu. Icons come from the icon theme.
+- **Start menu, quick settings and calendar** of its own: apps, recent files, volume, system settings and power.
+- **Wayland**: Oficina runs through XWayland, so the Dock and the island stay where they belong. There the Dock only sees apps that also run through XWayland; set `OFICINA_WAYLAND=1` to stay on pure Wayland, where the compositor picks window positions and there is no window list.
+- Windows-only for now: window previews, jump lists, the tray, the Super key opening Start and the wallpaper behind glass themes.
+
 ### Light on purpose
 
 Every pull request opens the Dock on a real Mac, a real Windows PC and a real Linux box in CI, takes screenshots and measures it sitting idle with every widget on:

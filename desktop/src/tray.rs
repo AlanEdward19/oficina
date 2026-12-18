@@ -154,15 +154,111 @@ pub fn json(icons: &[Icon]) -> String {
     Value::Array(list).to_string()
 }
 
+/// Retângulo em pixels de tela: esquerda, cima, direita, baixo.
+pub type Rect = (i32, i32, i32, i32);
+
+/// Um programa perguntando onde está o ícone dele (`Shell_NotifyIconGetRect`):
+/// a `WM_COPYDATA` com `dwData` 3. Pedido 1 quer o canto de cima, 2 o de baixo.
+#[derive(Debug, PartialEq)]
+pub struct Ask {
+    pub message: u32,
+    pub owner: u32,
+    pub uid: u32,
+    pub guid: [u8; 16],
+}
+
+/// Lê a pergunta: mensagem, tamanho, folga, janela, número e GUID.
+pub fn parse_ask(b: &[u8]) -> Option<Ask> {
+    let u32_at = |o: usize| b.get(o..o + 4).map(|s| u32::from_le_bytes([s[0], s[1], s[2], s[3]]));
+    let mut guid = [0u8; 16];
+    guid.copy_from_slice(b.get(24..40)?);
+    Some(Ask { message: u32_at(4)?, owner: u32_at(16)?, uid: u32_at(20)?, guid })
+}
+
+impl Ask {
+    /// É deste ícone? Pelo GUID, se veio, ou pela janela e o número.
+    pub fn is(&self, icon: &Icon) -> bool {
+        if self.guid != [0; 16] {
+            return icon.key == self.guid.iter().map(|b| format!("{b:02x}")).collect::<String>();
+        }
+        icon.owner == self.owner && icon.uid == self.uid
+    }
+
+    /// A resposta: x na metade de baixo, y na de cima, como `MAKELPARAM`.
+    pub fn reply(&self, r: Rect) -> Option<isize> {
+        let (x, y) = match self.message {
+            1 => (r.0, r.1),
+            2 => (r.2, r.3),
+            _ => return None,
+        };
+        Some((((y as i16 as i32) << 16) | (x as i16 as i32 & 0xffff)) as isize)
+    }
+}
+
+/// Onde o menu do app deve abrir: no mouse, se ele está sobre o ícone (como o
+/// Windows faz), senão no meio do ícone.
+pub fn anchor(cursor: (i32, i32), r: Option<Rect>) -> (i32, i32) {
+    match r {
+        Some(r) if !(cursor.0 >= r.0 && cursor.0 < r.2 && cursor.1 >= r.1 && cursor.1 < r.3) => ((r.0 + r.2) / 2, (r.1 + r.3) / 2),
+        _ => cursor,
+    }
+}
+
+/// O que acontece no sistema depois de um clique repassado a um app da bandeja.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Seen {
+    /// Abriu um menu, de um processo (0: a janela já fechou e não deu para saber).
+    MenuOpen(u32),
+    MenuClosed,
+    /// Outra janela veio para a frente: de que processo, se é nossa e se é uma
+    /// janela de verdade (com título), não um menu ou balão.
+    Front { pid: u32, mine: bool, window: bool },
+}
+
+/// A central fica aberta enquanto o app responde ao clique (o menu dele está
+/// aberto): sem isso, ela fecha quando o menu pega o foco, e a Dock some.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Hold {
+    pub pid: u32,
+    menus: u32,
+}
+
+impl Hold {
+    pub fn new(pid: u32) -> Hold {
+        Hold { pid, menus: 0 }
+    }
+
+    /// Verdadeiro quando o app terminou (escolheram um item, fecharam o menu,
+    /// abriu a janela dele ou foram para outro lugar): a central pode fechar.
+    pub fn see(&mut self, s: Seen) -> bool {
+        match s {
+            Seen::MenuOpen(pid) if pid == self.pid || pid == 0 => {
+                self.menus += 1;
+                false
+            }
+            Seen::MenuOpen(_) => false,
+            Seen::MenuClosed if self.menus > 0 => {
+                self.menus -= 1;
+                self.menus == 0
+            }
+            Seen::MenuClosed => false,
+            Seen::Front { mine: true, .. } => false,
+            Seen::Front { pid, window, .. } if pid == self.pid => window && self.menus == 0,
+            Seen::Front { .. } => true,
+        }
+    }
+}
+
 #[cfg(windows)]
 pub use imp::{Tray, explorer_tray};
 
 #[cfg(windows)]
 mod imp {
-    use super::{Icon, apply, json, parse};
+    use super::{Icon, Rect, anchor, apply, json, parse, parse_ask};
     use std::sync::Mutex;
     use windows_sys::Win32::{
         Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM},
+        UI::HiDpi::PhysicalToLogicalPointForPerMonitorDPI,
         System::{DataExchange::COPYDATASTRUCT, LibraryLoader::GetModuleHandleW, Threading::GetCurrentProcessId},
         UI::WindowsAndMessaging::*,
     };
@@ -172,6 +268,9 @@ mod imp {
         explorer: isize,
         send: Box<dyn Fn(String) + Send>,
         flushing: bool,
+        /// O ícone clicado na central e onde ele está na tela: é a resposta a
+        /// quem pergunta onde está o próprio ícone, para o menu abrir ali.
+        anchor: Option<(String, Rect)>,
     }
 
     /// Uma bandeja por vez: a função da janela precisa achar o estado sem ponteiro.
@@ -213,6 +312,26 @@ mod imp {
             match msg {
                 WM_COPYDATA => {
                     let cds = &*(lp as *const COPYDATASTRUCT);
+                    // "Onde está o meu ícone?" (Shell_NotifyIconGetRect): se for o que
+                    // clicaram na central, é lá; senão, quem responde é o Windows.
+                    if cds.dwData == 3 && !cds.lpData.is_null() {
+                        let data = std::slice::from_raw_parts(cds.lpData as *const u8, cds.cbData as usize);
+                        let here = parse_ask(data).and_then(|ask| {
+                            let g = STATE.lock().ok()?;
+                            let (key, r) = g.as_ref()?.anchor.clone()?;
+                            let icon = g.as_ref()?.icons.iter().find(|i| i.key == key)?.clone();
+                            drop(g);
+                            if !ask.is(&icon) {
+                                return None;
+                            }
+                            let owner = ask.owner as i32 as isize as HWND;
+                            let (a, b) = (logical(owner, (r.0, r.1)), logical(owner, (r.2, r.3)));
+                            ask.reply((a.0, a.1, b.0, b.1))
+                        });
+                        if let Some(v) = here {
+                            return v;
+                        }
+                    }
                     if cds.dwData == 1 && !cds.lpData.is_null() {
                         let data = std::slice::from_raw_parts(cds.lpData as *const u8, cds.cbData as usize);
                         if let Some(n) = parse(data)
@@ -260,6 +379,15 @@ mod imp {
         }
     }
 
+    /// Um ponto da tela (físico) como a janela do app o entende: um app que não
+    /// conhece a escala do monitor espera pontos já divididos por ela.
+    fn logical(hwnd: HWND, p: (i32, i32)) -> (i32, i32) {
+        let mut pt = POINT { x: p.0, y: p.1 };
+        // SAFETY: só converte; com a janela já fechada, a chamada falha e o ponto fica.
+        unsafe { PhysicalToLogicalPointForPerMonitorDPI(hwnd, &mut pt) };
+        (pt.x, pt.y)
+    }
+
     /// Repassa o aviso, igual, à bandeja do Windows e devolve a resposta dela.
     unsafe fn forward(wp: WPARAM, lp: LPARAM) -> LRESULT {
         let mut explorer = STATE.lock().ok().and_then(|g| g.as_ref().map(|s| s.explorer)).unwrap_or(0);
@@ -293,7 +421,7 @@ mod imp {
             if explorer == 0 {
                 return None;
             }
-            *STATE.lock().ok()? = Some(State { icons: Vec::new(), explorer, send: Box::new(send), flushing: false });
+            *STATE.lock().ok()? = Some(State { icons: Vec::new(), explorer, send: Box::new(send), flushing: false, anchor: None });
             let (tx, rx) = std::sync::mpsc::channel();
             std::thread::spawn(move || {
                 let class = wide("Shell_TrayWnd");
@@ -328,10 +456,18 @@ mod imp {
         }
 
         /// Clica num ícone como na bandeja: `l` esquerdo, `r` direito, `d` duplo.
-        pub fn click(&self, id: &str, kind: &str) {
-            let Some(icon) = STATE.lock().ok().and_then(|g| g.as_ref().and_then(|s| s.icons.iter().find(|i| i.key == id).cloned())) else { return };
+        /// `at` é onde o ícone está na tela (dentro da central). Devolve o
+        /// processo dono do ícone, para acompanhar o menu que ele abrir.
+        pub fn click(&self, id: &str, kind: &str, at: Option<Rect>) -> Option<u32> {
+            let icon = {
+                let mut g = STATE.lock().ok()?;
+                let st = g.as_mut()?;
+                let icon = st.icons.iter().find(|i| i.key == id).cloned()?;
+                st.anchor = at.map(|r| (icon.key.clone(), r));
+                icon
+            };
             if icon.callback == 0 {
-                return;
+                return None;
             }
             const NIN_SELECT: u32 = WM_USER;
             const WM_CONTEXTMENU: u32 = 0x007B;
@@ -340,25 +476,41 @@ mod imp {
                 "d" => &[WM_LBUTTONDBLCLK],
                 _ => &[WM_LBUTTONDOWN, WM_LBUTTONUP, NIN_SELECT],
             };
-            // SAFETY: mensagens postadas (sem esperar) à janela do programa dono do ícone.
+            let owner = icon.owner as i32 as isize as HWND;
+            // SAFETY: consultas e mensagens postadas (sem esperar) à janela do
+            // programa dono do ícone; se ela fechou, as chamadas só falham.
             unsafe {
-                // O programa costuma trazer a própria janela ou menu para a frente.
-                AllowSetForegroundWindow(u32::MAX);
+                let mut pid = 0u32;
+                GetWindowThreadProcessId(owner, &mut pid);
+                // Como o Explorer: o dono do ícone vem para a frente antes do
+                // aviso, e pode trazer o menu ou a janela dele.
+                AllowSetForegroundWindow(if pid != 0 { pid } else { u32::MAX });
+                SetForegroundWindow(owner);
                 let mut p = POINT { x: 0, y: 0 };
                 GetCursorPos(&mut p);
-                let owner = icon.owner as i32 as isize as HWND;
+                let (x, y) = logical(owner, anchor((p.x, p.y), at));
                 for &e in events {
                     // Sem versão 4, o menu de contexto vem do botão direito solto.
                     if icon.version < 4 && (e == WM_CONTEXTMENU || e == NIN_SELECT) {
                         continue;
                     }
                     let (wp, lp) = if icon.version >= 4 {
-                        (((p.x as u32 & 0xffff) | ((p.y as u32 & 0xffff) << 16)) as WPARAM, ((e & 0xffff) | ((icon.uid & 0xffff) << 16)) as LPARAM)
+                        (((x as u32 & 0xffff) | ((y as u32 & 0xffff) << 16)) as WPARAM, ((e & 0xffff) | ((icon.uid & 0xffff) << 16)) as LPARAM)
                     } else {
                         (icon.uid as WPARAM, e as LPARAM)
                     };
                     PostMessageW(owner, icon.callback, wp, lp);
                 }
+                (pid != 0).then_some(pid)
+            }
+        }
+
+        /// A central fechou: o ícone não está mais lá.
+        pub fn forget(&self) {
+            if let Ok(mut g) = STATE.lock()
+                && let Some(st) = g.as_mut()
+            {
+                st.anchor = None;
             }
         }
     }
@@ -379,7 +531,10 @@ impl Tray {
     pub fn start(_send: impl Fn(String) + Send + 'static) -> Option<Tray> {
         None
     }
-    pub fn click(&self, _id: &str, _kind: &str) {}
+    pub fn click(&self, _id: &str, _kind: &str, _at: Option<Rect>) -> Option<u32> {
+        None
+    }
+    pub fn forget(&self) {}
 }
 
 #[cfg(test)]
@@ -443,5 +598,83 @@ mod tests {
         assert!(wanted(&serde_json::json!({"widgets": ["relogio", "bandeja"]})));
         assert!(wanted(&serde_json::json!({"widgets": [["clima", "bandeja"]]})));
         assert!(!wanted(&serde_json::json!({"widgets": ["relogio"]})));
+    }
+
+    /// "Onde está o meu ícone?" no formato da WM_COPYDATA (dwData 3).
+    fn ask(message: u32, owner: u32, uid: u32, guid: [u8; 16]) -> Vec<u8> {
+        let mut b = vec![0u8; 40];
+        b[0..4].copy_from_slice(&0x3475_3423u32.to_le_bytes());
+        b[4..8].copy_from_slice(&message.to_le_bytes());
+        b[8..12].copy_from_slice(&40u32.to_le_bytes());
+        b[16..20].copy_from_slice(&owner.to_le_bytes());
+        b[20..24].copy_from_slice(&uid.to_le_bytes());
+        b[24..40].copy_from_slice(&guid);
+        b
+    }
+
+    #[test]
+    fn responde_onde_esta_o_icone_clicado() {
+        let icon = Icon { key: "10-7".into(), owner: 0x10, uid: 7, ..Default::default() };
+        let top = parse_ask(&ask(1, 0x10, 7, [0; 16])).unwrap();
+        assert!(top.is(&icon));
+        let r = (1500, 900, 1524, 924);
+        let v = top.reply(r).unwrap();
+        assert_eq!((v & 0xffff, (v >> 16) & 0xffff), (1500, 900));
+        let bottom = parse_ask(&ask(2, 0x10, 7, [0; 16])).unwrap();
+        let v = bottom.reply(r).unwrap();
+        assert_eq!((v & 0xffff, (v >> 16) & 0xffff), (1524, 924));
+        assert!(parse_ask(&ask(3, 0x10, 7, [0; 16])).unwrap().reply(r).is_none());
+        // Outro ícone, ou o mesmo programa com outro número: quem responde é o Windows.
+        assert!(!parse_ask(&ask(1, 0x10, 8, [0; 16])).unwrap().is(&icon));
+        assert!(parse_ask(&[0u8; 20]).is_none());
+    }
+
+    #[test]
+    fn icone_pelo_guid() {
+        let mut guid = [0u8; 16];
+        guid[0] = 0xab;
+        let key: String = guid.iter().map(|b| format!("{b:02x}")).collect();
+        let icon = Icon { key, owner: 0x99, uid: 1, ..Default::default() };
+        assert!(parse_ask(&ask(1, 0, 0, guid)).unwrap().is(&icon));
+        // Monitor à esquerda do principal: x negativo continua certo.
+        let v = parse_ask(&ask(1, 0, 0, guid)).unwrap().reply((-1800, 10, -1776, 34)).unwrap();
+        assert_eq!(((v & 0xffff) as u16 as i16, (v >> 16) as u16 as i16), (-1800, 10));
+    }
+
+    #[test]
+    fn menu_abre_no_icone() {
+        let r = Some((100, 200, 124, 224));
+        assert_eq!(anchor((110, 210), r), (110, 210));
+        assert_eq!(anchor((5, 5), r), (112, 212));
+        assert_eq!(anchor((5, 5), None), (5, 5));
+    }
+
+    #[test]
+    fn central_espera_o_menu_do_app() {
+        // Botão direito: o app vem para a frente (janela escondida), abre o menu
+        // com um submenu e só fecha a central quando o menu inteiro fecha.
+        let mut h = Hold::new(42);
+        assert!(!h.see(Seen::Front { pid: 42, mine: false, window: false }));
+        assert!(!h.see(Seen::MenuOpen(42)));
+        assert!(!h.see(Seen::MenuOpen(0)));
+        assert!(!h.see(Seen::MenuClosed));
+        assert!(!h.see(Seen::MenuOpen(7)), "menu de outro app não conta");
+        assert!(h.see(Seen::MenuClosed));
+    }
+
+    #[test]
+    fn central_fecha_quando_o_app_abre_a_janela_ou_a_pessoa_sai() {
+        let mut h = Hold::new(42);
+        assert!(!h.see(Seen::Front { pid: 1, mine: true, window: true }), "voltou para a central");
+        assert!(h.see(Seen::Front { pid: 42, mine: false, window: true }));
+        let mut h = Hold::new(42);
+        assert!(h.see(Seen::Front { pid: 9, mine: false, window: false }));
+        // Fechar um menu que não era dele não fecha a central.
+        let mut h = Hold::new(42);
+        assert!(!h.see(Seen::MenuClosed));
+        // Com o menu aberto, a janela dele não fecha nada ainda.
+        assert!(!h.see(Seen::MenuOpen(42)));
+        assert!(!h.see(Seen::Front { pid: 42, mine: false, window: true }));
+        assert!(h.see(Seen::MenuClosed));
     }
 }
