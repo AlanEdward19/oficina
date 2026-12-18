@@ -624,7 +624,9 @@ pub fn icon_png(path: &str) -> Option<Vec<u8>> {
     }
 }
 
-/// PNG sem compressão (blocos "stored" do zlib): pequeno o bastante para 32×32.
+/// PNG com compressão simples (ver `deflate`). Um ícone de 128 px ia com 64 KB e
+/// vai com uns 10 KB: menos memória no app e na Dock, que guardam os ícones em
+/// base64, e menos espaço no cache em disco.
 pub fn png(w: u32, h: u32, rgba: &[u8]) -> Vec<u8> {
     fn crc(data: &[u8]) -> u32 {
         let mut c = 0xFFFF_FFFFu32;
@@ -654,14 +656,7 @@ pub fn png(w: u32, h: u32, rgba: &[u8]) -> Vec<u8> {
         b = (b + a) % 65521;
     }
     let mut z = vec![0x78, 0x01];
-    let blocks: Vec<&[u8]> = raw.chunks(65535).collect();
-    for (i, blk) in blocks.iter().enumerate() {
-        z.push(if i + 1 == blocks.len() { 1 } else { 0 });
-        let len = blk.len() as u16;
-        z.extend(len.to_le_bytes());
-        z.extend((!len).to_le_bytes());
-        z.extend_from_slice(blk);
-    }
+    deflate(&raw, &mut z);
     z.extend(((b << 16) | a).to_be_bytes());
     let mut out = vec![0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
     let mut ihdr = Vec::new();
@@ -672,6 +667,120 @@ pub fn png(w: u32, h: u32, rgba: &[u8]) -> Vec<u8> {
     chunk(&mut out, b"IDAT", &z);
     chunk(&mut out, b"IEND", &[]);
     out
+}
+
+/// Deflate num bloco só, com os códigos fixos (sem tabela própria) e repetições
+/// achadas por um hash de 3 bytes. Comprime menos que o zlib, mas as margens
+/// transparentes dos ícones, que são a maior parte, viram quase nada.
+fn deflate(data: &[u8], out: &mut Vec<u8>) {
+    const LEN_BASE: [u16; 29] = [3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258];
+    const LEN_EXTRA: [u8; 29] = [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0];
+    const DIST_BASE: [u16; 30] = [1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577];
+    const DIST_EXTRA: [u8; 30] = [0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13];
+    struct Bits<'a> {
+        out: &'a mut Vec<u8>,
+        acc: u32,
+        n: u32,
+    }
+    impl Bits<'_> {
+        fn put(&mut self, v: u32, n: u32) {
+            self.acc |= v << self.n;
+            self.n += n;
+            while self.n >= 8 {
+                self.out.push(self.acc as u8);
+                self.acc >>= 8;
+                self.n -= 8;
+            }
+        }
+        /// Os códigos de Huffman vão do bit mais alto para o mais baixo.
+        fn code(&mut self, code: u32, n: u32) {
+            self.put(code.reverse_bits() >> (32 - n), n);
+        }
+        fn symbol(&mut self, s: u32) {
+            match s {
+                0..=143 => self.code(0x30 + s, 8),
+                144..=255 => self.code(0x190 + s - 144, 9),
+                256..=279 => self.code(s - 256, 7),
+                _ => self.code(0xC0 + s - 280, 8),
+            }
+        }
+    }
+    let mut bits = Bits { out, acc: 0, n: 0 };
+    bits.put(1, 1); // último bloco
+    bits.put(1, 2); // códigos fixos
+    const WINDOW: usize = 32_768;
+    let mut head = vec![usize::MAX; 1 << 15];
+    let key = |i: usize| ((data[i] as usize) << 10 ^ (data[i + 1] as usize) << 5 ^ data[i + 2] as usize) & 0x7fff;
+    let mut i = 0;
+    while i < data.len() {
+        let mut best = 0;
+        let mut dist = 0;
+        if i + 3 <= data.len() {
+            let k = key(i);
+            let at = head[k];
+            head[k] = i;
+            if at != usize::MAX && i - at <= WINDOW {
+                let max = (data.len() - i).min(258);
+                let n = (0..max).take_while(|&j| data[at + j] == data[i + j]).count();
+                if n >= 3 {
+                    (best, dist) = (n, i - at);
+                }
+            }
+        }
+        if best == 0 {
+            bits.symbol(data[i] as u32);
+            i += 1;
+            continue;
+        }
+        let l = LEN_BASE.iter().rposition(|&b| b as usize <= best).unwrap_or(0);
+        bits.symbol(257 + l as u32);
+        bits.put((best - LEN_BASE[l] as usize) as u32, LEN_EXTRA[l] as u32);
+        let d = DIST_BASE.iter().rposition(|&b| b as usize <= dist).unwrap_or(0);
+        bits.code(d as u32, 5);
+        bits.put((dist - DIST_BASE[d] as usize) as u32, DIST_EXTRA[d] as u32);
+        // As posições de dentro da repetição também entram no hash.
+        for j in i + 1..(i + best).min(data.len().saturating_sub(2)) {
+            head[key(j)] = j;
+        }
+        i += best;
+    }
+    bits.symbol(256);
+    bits.put(0, 7);
+}
+
+/// Um PNG das versões antigas, sem compressão, refeito com compressão. `None`
+/// se ele já está comprimido ou não é um PNG deste app.
+pub fn repack(png_bytes: &[u8]) -> Option<Vec<u8>> {
+    let ihdr = png_bytes.get(8..33).filter(|c| &c[4..8] == b"IHDR")?;
+    let (w, h) = (u32::from_be_bytes(ihdr[8..12].try_into().ok()?), u32::from_be_bytes(ihdr[12..16].try_into().ok()?));
+    if ihdr[16..21] != [8, 6, 0, 0, 0] || w == 0 || h == 0 || w > 1024 || h > 1024 {
+        return None;
+    }
+    let len = u32::from_be_bytes(png_bytes.get(33..37)?.try_into().ok()?) as usize;
+    let z = png_bytes.get(41..41 + len).filter(|_| &png_bytes[37..41] == b"IDAT")?;
+    if z.get(..2)? != [0x78, 0x01] {
+        return None;
+    }
+    let mut raw = Vec::new();
+    let mut at = 2;
+    loop {
+        let head = *z.get(at)?;
+        if head & 0b110 != 0 {
+            return None; // já comprimido
+        }
+        let n = u16::from_le_bytes(z.get(at + 1..at + 3)?.try_into().ok()?) as usize;
+        raw.extend_from_slice(z.get(at + 5..at + 5 + n)?);
+        at += 5 + n;
+        if head & 1 == 1 {
+            break;
+        }
+    }
+    let row = w as usize * 4 + 1;
+    if raw.len() != row * h as usize || raw.iter().step_by(row).any(|&f| f != 0) {
+        return None;
+    }
+    let rgba: Vec<u8> = raw.chunks(row).flat_map(|r| r[1..].iter().copied()).collect();
+    Some(png(w, h, &rgba))
 }
 
 pub fn base64(data: &[u8]) -> String {
@@ -700,6 +809,142 @@ mod tests {
         assert_eq!(&p[..8], &[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]);
         assert_eq!(&p[12..16], b"IHDR");
         assert_eq!(&p[p.len() - 8..p.len() - 4], b"IEND");
+    }
+
+    /// Lê o deflate de volta (só blocos "stored" e de códigos fixos), para conferir.
+    fn inflate(z: &[u8]) -> Vec<u8> {
+        let mut pos = 0usize;
+        let bit = |pos: &mut usize| {
+            let b = (z[*pos / 8] >> (*pos % 8)) & 1;
+            *pos += 1;
+            b as u32
+        };
+        let get = |pos: &mut usize, n: u32| (0..n).fold(0, |v, i| v | bit(pos) << i);
+        let mut out: Vec<u8> = Vec::new();
+        loop {
+            let last = get(&mut pos, 1);
+            match get(&mut pos, 2) {
+                0 => {
+                    pos = pos.div_ceil(8) * 8;
+                    let n = u16::from_le_bytes([z[pos / 8], z[pos / 8 + 1]]) as usize;
+                    out.extend_from_slice(&z[pos / 8 + 4..pos / 8 + 4 + n]);
+                    pos += (4 + n) * 8;
+                }
+                1 => loop {
+                    let mut c = 0u32;
+                    let mut n = 0;
+                    let s = loop {
+                        c = c << 1 | bit(&mut pos);
+                        n += 1;
+                        match (n, c) {
+                            (7, 0..=23) => break 256 + c,
+                            (8, 0x30..=0xBF) => break c - 0x30,
+                            (8, 0xC0..=0xC7) => break 280 + c - 0xC0,
+                            (9, 0x190..=0x1FF) => break 144 + c - 0x190,
+                            _ => {}
+                        }
+                    };
+                    if s < 256 {
+                        out.push(s as u8);
+                        continue;
+                    }
+                    if s == 256 {
+                        break;
+                    }
+                    const LB: [usize; 29] = [3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 15, 17, 19, 23, 27, 31, 35, 43, 51, 59, 67, 83, 99, 115, 131, 163, 195, 227, 258];
+                    const LE: [u32; 29] = [0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 3, 3, 4, 4, 4, 4, 5, 5, 5, 5, 0];
+                    const DB: [usize; 30] = [1, 2, 3, 4, 5, 7, 9, 13, 17, 25, 33, 49, 65, 97, 129, 193, 257, 385, 513, 769, 1025, 1537, 2049, 3073, 4097, 6145, 8193, 12289, 16385, 24577];
+                    const DE: [u32; 30] = [0, 0, 0, 0, 1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 11, 11, 12, 12, 13, 13];
+                    let l = (s - 257) as usize;
+                    let len = LB[l] + get(&mut pos, LE[l]) as usize;
+                    let d = (0..5).fold(0, |v, _| v << 1 | bit(&mut pos)) as usize;
+                    let dist = DB[d] + get(&mut pos, DE[d]) as usize;
+                    for _ in 0..len {
+                        out.push(out[out.len() - dist]);
+                    }
+                },
+                _ => panic!("tipo de bloco inesperado"),
+            }
+            if last == 1 {
+                return out;
+            }
+        }
+    }
+
+    fn idat(p: &[u8]) -> &[u8] {
+        let n = u32::from_be_bytes(p[33..37].try_into().unwrap()) as usize;
+        assert_eq!(&p[37..41], b"IDAT");
+        &p[41..41 + n]
+    }
+
+    #[test]
+    fn png_comprimido_volta_igual() {
+        // Um ícone de mentira: margem transparente, um degradê e um pedaço de ruído.
+        let n = 128u32;
+        let mut px = vec![0u8; (n * n * 4) as usize];
+        let mut seed = 7u32;
+        for y in 20..108 {
+            for x in 20..108 {
+                let o = ((y * n + x) * 4) as usize;
+                seed = seed.wrapping_mul(1_103_515_245).wrapping_add(12345);
+                let noise = if y > 90 { (seed >> 16) as u8 } else { 0 };
+                px[o..o + 4].copy_from_slice(&[x as u8 * 2, y as u8 * 2, noise, 255]);
+            }
+        }
+        let p = png(n, n, &px);
+        let z = idat(&p);
+        let raw = inflate(&z[2..]);
+        let row = (n * 4 + 1) as usize;
+        assert_eq!(raw.len(), row * n as usize);
+        let back: Vec<u8> = raw.chunks(row).flat_map(|r| r[1..].to_vec()).collect();
+        assert!(back == px, "os pixels voltam iguais");
+        let (mut a, mut b) = (1u32, 0u32);
+        for x in &raw {
+            a = (a + *x as u32) % 65521;
+            b = (b + a) % 65521;
+        }
+        assert_eq!(&z[z.len() - 4..], &((b << 16) | a).to_be_bytes());
+        assert!(p.len() < px.len() / 2, "comprimiu: {} de {}", p.len(), px.len());
+        // Casos de borda: vazio de 1 pixel e repetição maior que 258.
+        for (w, h, fill) in [(1, 1, 0u8), (300, 2, 9), (3, 3, 255)] {
+            let px = vec![fill; (w * h * 4) as usize];
+            let raw = inflate(&idat(&png(w, h, &px))[2..]);
+            assert_eq!(raw.chunks((w * 4 + 1) as usize).flat_map(|r| r[1..].to_vec()).collect::<Vec<_>>(), px);
+        }
+    }
+
+    #[test]
+    fn png_antigo_e_refeito_comprimido() {
+        // Como as versões antigas gravavam: blocos "stored".
+        let (w, h) = (40u32, 40u32);
+        let px: Vec<u8> = (0..w * h * 4).map(|i| if i % 4 == 3 { 255 } else { (i / 7) as u8 }).collect();
+        let mut raw = Vec::new();
+        for r in px.chunks((w * 4) as usize) {
+            raw.push(0);
+            raw.extend_from_slice(r);
+        }
+        let mut z = vec![0x78, 0x01];
+        let blocks: Vec<&[u8]> = raw.chunks(1000).collect();
+        for (i, blk) in blocks.iter().enumerate() {
+            z.push((i + 1 == blocks.len()) as u8);
+            z.extend((blk.len() as u16).to_le_bytes());
+            z.extend((!(blk.len() as u16)).to_le_bytes());
+            z.extend_from_slice(blk);
+        }
+        z.extend([0, 0, 0, 0]);
+        let mut old = vec![0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
+        old.extend(13u32.to_be_bytes());
+        old.extend(b"IHDR");
+        old.extend(w.to_be_bytes());
+        old.extend(h.to_be_bytes());
+        old.extend([8, 6, 0, 0, 0, 0, 0, 0, 0]);
+        old.extend((z.len() as u32).to_be_bytes());
+        old.extend(b"IDAT");
+        old.extend(&z);
+        let new = repack(&old).expect("refaz o antigo");
+        assert_eq!(new, png(w, h, &px));
+        assert!(repack(&new).is_none(), "o novo já está comprimido");
+        assert!(repack(b"nada").is_none());
     }
 
     #[test]
