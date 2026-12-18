@@ -1524,12 +1524,16 @@ name = "oficina-desktop"
 version = "0.1.0"
 dependencies = [
  "global-hotkey",
+ "gtk",
  "serde",
  "serde_json",
  "tao",
  "tray-icon",
+ "webview2-com",
+ "windows-core",
  "windows-sys 0.61.2",
  "wry",
+ "x11rb",
 ]
 
 [[package]]

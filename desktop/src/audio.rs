@@ -63,11 +63,15 @@ mod win {
 #[cfg(windows)]
 pub use win::*;
 
-#[cfg(not(windows))]
+// No Linux, pelo `pactl` (PulseAudio ou PipeWire).
+#[cfg(target_os = "linux")]
+pub use crate::linux::{set_mute as mute, set_volume as set, volume as get};
+
+#[cfg(not(any(windows, target_os = "linux")))]
 pub fn get() -> Option<(f32, bool)> {
     None
 }
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "linux")))]
 pub fn set(_: f32) {}
-#[cfg(not(windows))]
+#[cfg(not(any(windows, target_os = "linux")))]
 pub fn mute(_: bool) {}
