@@ -119,7 +119,7 @@ Para ir até um deles falar com alguém, responda SOMENTE com `@@delegar presenc
         let body = if place == HOME {
             None
         } else {
-            Some(self.presence.find(place).or_else(|| self.presence.body(place)).ok_or_else(|| format!("Não conheço nenhum dispositivo em \"{place}\".")))
+            Some(self.presence.find(place).or_else(|| self.presence.body(place)).ok_or_else(|| crate::lang::trf("Não conheço nenhum dispositivo em \"{0}\".", &[&place])))
         }
         .transpose()?;
         let id = body.as_ref().map(|b| b.id.clone()).unwrap_or_else(|| HOME.into());
@@ -131,7 +131,7 @@ Para ir até um deles falar com alguém, responda SOMENTE com `@@delegar presenc
                 tokio::spawn(async move { me.speak(&bid, &text, true).await });
             }
         }
-        body.ok_or_else(|| "Voltei para o computador.".to_string())
+        body.ok_or_else(|| crate::lang::tr("Voltei para o computador."))
     }
 
     /// Pede ao Mac a voz e entrega ao corpo. Sem o Mac por perto, vai só o texto.
@@ -194,7 +194,7 @@ Para ir até um deles falar com alguém, responda SOMENTE com `@@delegar presenc
     /// Alguém falou com ela no cômodo: vira uma mensagem na conversa daquele corpo.
     pub fn heard(self: &Arc<Self>, body: &Body, text: &str) -> Result<Task, String> {
         if self.presence.holder() != body.id {
-            return Err("A Faísca não está aqui agora.".into());
+            return Err(crate::lang::tr("A Faísca não está aqui agora."));
         }
         self.presence.heard(&body.id, text, now());
         self.submit(text, Target::Auto, None, Some(body.conversation.clone()))
@@ -204,11 +204,11 @@ Para ir até um deles falar com alguém, responda SOMENTE com `@@delegar presenc
     pub fn body_call(self: &Arc<Self>, body: &Body) -> String {
         let n = now();
         if self.presence.holder() == body.id {
-            self.presence.say(&body.id, "Tô aqui, pode falar.".into(), None, true, n);
+            self.presence.say(&body.id, crate::lang::tr("Tô aqui, pode falar."), None, true, n);
             return "aqui".into();
         }
         if self.presence.home_busy(n) {
-            self.mind.note(format!("Alguém na {} está me chamando.", body.room));
+            self.mind.note(crate::lang::trf("Alguém na {0} está me chamando.", &[&body.room]));
             return "ocupada".into();
         }
         match self.go(&body.id, "Oi! Pode falar.") {
@@ -249,8 +249,8 @@ Para ir até um deles falar com alguém, responda SOMENTE com `@@delegar presenc
             }
         }
         if let Some((room, heard)) = self.presence.tick(self.room_task_running(), now()) {
-            let said = heard.map(|h| format!(" Por lá disseram: \"{h}\"")).unwrap_or_default();
-            self.mind.note(format!("Voltei da {room}.{said}"));
+            let said = heard.map(|h| crate::lang::trf(" Por lá disseram: \"{0}\"", &[&h])).unwrap_or_default();
+            self.mind.note(crate::lang::trf("Voltei da {0}.{1}", &[&room, &said]));
             self.publish_presence();
         }
     }

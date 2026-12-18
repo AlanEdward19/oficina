@@ -130,8 +130,8 @@ impl Dock {
         home.dedup_by(|a, b| a.path == b.path);
         Dock {
             envs: vec![
-                Env { name: "Trabalho".into(), apps: work, color: Some("#0a84ff".into()), theme: None },
-                Env { name: "Pessoal".into(), apps: home, color: Some("#ff375f".into()), theme: None },
+                Env { name: crate::lang::tr("Trabalho").into(), apps: work, color: Some("#0a84ff".into()), theme: None },
+                Env { name: crate::lang::tr("Pessoal").into(), apps: home, color: Some("#ff375f".into()), theme: None },
             ],
             downloads_seen: crate::system::now(),
             ..Dock::default()
@@ -191,7 +191,7 @@ impl Dock {
     }
 
     pub fn add_env(&mut self, name: &str) {
-        let name = clean_name(name).unwrap_or_else(|| "Novo ambiente".into());
+        let name = clean_name(name).unwrap_or_else(|| crate::lang::tr("Novo ambiente").into());
         self.envs.push(Env { name, apps: Vec::new(), color: None, theme: None });
         self.active = self.envs.len() - 1;
     }

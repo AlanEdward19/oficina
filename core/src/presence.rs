@@ -141,15 +141,15 @@ pub fn farewell(personality: &str, assistant: &str) -> String {
     let p = personality.to_lowercase();
     let _ = assistant;
     if ["engraçad", "humor", "piada", "brincalh"].iter().any(|k| p.contains(k)) {
-        "Opa, o chefe chamou! Fui, mas depois a gente continua esse papo.".into()
+        crate::lang::tr("Opa, o chefe chamou! Fui, mas depois a gente continua esse papo.")
     } else if ["formal", "séri", "seri", "objetiv"].iter().any(|k| p.contains(k)) {
-        "Preciso atender um chamado agora. Com licença.".into()
+        crate::lang::tr("Preciso atender um chamado agora. Com licença.")
     } else if ["mentor", "paciente", "explica"].iter().any(|k| p.contains(k)) {
-        "Preciso ir agora. Pensa no que conversamos, que depois a gente continua.".into()
+        crate::lang::tr("Preciso ir agora. Pensa no que conversamos, que depois a gente continua.")
     } else if ["carinhos", "fofa", "doce"].iter().any(|k| p.contains(k)) {
-        "Ai, estão me chamando! Já já eu volto, tá?".into()
+        crate::lang::tr("Ai, estão me chamando! Já já eu volto, tá?")
     } else {
-        "Estão me chamando. Até já!".into()
+        crate::lang::tr("Estão me chamando. Até já!")
     }
 }
 
@@ -216,7 +216,7 @@ impl Presences {
             let mut l = self.live.lock().unwrap();
             match &l.pairing {
                 Some((c, until)) if c == code.trim() && now <= *until => l.pairing = None,
-                _ => return Err("Código inválido ou vencido. Gere outro em Dispositivos.".into()),
+                _ => return Err(crate::lang::tr("Código inválido ou vencido. Gere outro em Dispositivos.")),
             }
         }
         let room = clean(room, 40);
@@ -253,7 +253,7 @@ impl Presences {
         }
         let mut s = self.saved.lock().unwrap();
         if !s.auto_accept {
-            return Err("Aceitar dispositivos sozinha está desligado. Ligue em Dispositivos.".into());
+            return Err(crate::lang::tr("Aceitar dispositivos sozinha está desligado. Ligue em Dispositivos."));
         }
         let token = crate::config::random_hex(32).map_err(|e| e.to_string())?;
         if let Some(b) = s.bodies.iter_mut().find(|b| b.device == device) {
@@ -458,14 +458,14 @@ impl Presences {
             return CallOutcome::Came { farewell: bye };
         }
         if importance == "media" {
-            let notice = "Estão me chamando no computador. Já já eu vou.".to_string();
+            let notice = crate::lang::tr("Estão me chamando no computador. Já já eu vou.");
             self.say(&holder, notice.clone(), None, false, now);
             if let Some(t) = self.live.lock().unwrap().talk.as_mut() {
                 t.leaving_at = Some(now + WILL_COME);
             }
-            return CallOutcome::WillCome { notice, message: format!("Tô terminando uma conversa na {room}. Já vou!") };
+            return CallOutcome::WillCome { notice, message: crate::lang::trf("Tô terminando uma conversa na {0}. Já vou!", &[&room]) };
         }
-        CallOutcome::Staying { message: format!("Tô na {room} ajudando com um pedido. Assim que terminar, eu vou. Se for urgente, me chame com \"vem agora\".") }
+        CallOutcome::Staying { message: crate::lang::trf("Tô na {0} ajudando com um pedido. Assim que terminar, eu vou. Se for urgente, me chame com \"vem agora\".", &[&room]) }
     }
 
     /// Volta para casa quando o corpo some, a conversa esfria ou o "já volto" vence.
