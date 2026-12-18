@@ -963,11 +963,12 @@ fn place_dock(win: &Window, view: &WebView, area: (f64, f64, f64, f64), scale: f
         // SAFETY: a janela é nossa e está viva.
         unsafe { SetWindowPos(hwnd_of(win) as _, std::ptr::null_mut(), px, py, w, h, SWP_NOACTIVATE | SWP_NOZORDER) };
     }
+    #[cfg(target_os = "linux")]
+    linux::fit(win, LogicalSize::new(width, height));
+    #[cfg(not(any(windows, target_os = "linux")))]
+    win.set_inner_size(LogicalSize::new(width, height));
     #[cfg(not(windows))]
-    {
-        win.set_inner_size(LogicalSize::new(width, height));
-        win.set_outer_position(PhysicalPosition::new(px, py));
-    }
+    win.set_outer_position(PhysicalPosition::new(px, py));
     // Redimensionar a janela faz o WebView2 voltar a pintar a área nova opaca
     // (cinza): sem reaplicar o fundo transparente, essa borda aparece de novo.
     let _ = view.set_background_color((0, 0, 0, 0));
@@ -2247,6 +2248,9 @@ fn main() {
                                 _ => 0.0,
                             };
                             let x = if *place == "canto" { ax + aw - pw - dx - 6.0 * scale - if edge == Edge::Right { side } else { 0.0 } } else { ax + (aw - pw) / 2.0 - dx };
+                            #[cfg(target_os = "linux")]
+                            linux::fit(win, tao::dpi::PhysicalSize::new(pw as u32, ph as u32));
+                            #[cfg(not(target_os = "linux"))]
                             win.set_inner_size(tao::dpi::PhysicalSize::new(pw as u32, ph as u32));
                             win.set_outer_position(PhysicalPosition::new(x.round() as i32, y.round() as i32));
                         }

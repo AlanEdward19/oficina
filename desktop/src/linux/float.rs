@@ -28,3 +28,17 @@ pub fn float(win: &tao::window::Window, role: Role) {
         w.set_focus_on_map(false);
     }
 }
+
+/// Muda o tamanho da janela, inclusive para menor. O GTK prende a janela não
+/// redimensionável no tamanho que ela já teve (mínimo = máximo nas dicas ao
+/// gerenciador de janelas): crescer pega, encolher não, e a barra passava da
+/// borda da tela. Aqui a janela é redimensionável só para o GTK, com mínimo e
+/// máximo no tamanho pedido: a pessoa continua sem conseguir puxar a borda.
+pub fn fit(win: &tao::window::Window, size: impl Into<tao::dpi::Size>) {
+    let (w, h): (i32, i32) = size.into().to_logical::<f64>(win.scale_factor()).cast::<i32>().into();
+    let g = win.gtk_window();
+    let hints = gtk::gdk::Geometry::new(w, h, w, h, 0, 0, 0, 0, 0.0, 0.0, gtk::gdk::Gravity::NorthWest);
+    g.set_resizable(true);
+    g.set_geometry_hints(None::<&gtk::Window>, Some(&hints), gtk::gdk::WindowHints::MIN_SIZE | gtk::gdk::WindowHints::MAX_SIZE);
+    g.resize(w, h);
+}

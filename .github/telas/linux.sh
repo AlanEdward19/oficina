@@ -103,7 +103,7 @@ import -window root "$out/ilha-sem-agente.png"
 janelas() {
   xprop -root _NET_CLIENT_LIST _NET_ACTIVE_WINDOW _NET_WORKAREA
   for w in $(xdotool search --pid $p 2>/dev/null); do
-    echo "-- $w"; xprop -id "$w" WM_NAME _MOTIF_WM_HINTS _NET_WM_WINDOW_TYPE _NET_WM_STATE 2>&1
+    echo "-- $w"; xprop -id "$w" WM_NAME WM_NORMAL_HINTS _MOTIF_WM_HINTS _NET_WM_WINDOW_TYPE _NET_WM_STATE 2>&1
     xwininfo -id "$w" 2>&1 | grep -E "Absolute|Width|Height|Map State"
   done
 }
