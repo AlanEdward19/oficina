@@ -67,6 +67,8 @@ pub struct Engine {
     pub voice: Voice,
     /// Registro de atividade: ferramentas que os agentes usam (`audit.rs`).
     pub audit: crate::audit::Audit,
+    /// Pontos de restauração das tarefas que escrevem (`undo.rs`).
+    pub points: Arc<crate::undo::Points>,
     /// Última vez que o PR do branch atual foi consultado no GitHub.
     pr_checked: Mutex<(String, u64, Option<context::FailingPr>)>,
 }
@@ -150,6 +152,7 @@ pub(crate) const STREAM_ARGS: [&str; 6] = [
 impl Engine {
     pub fn new(store: Arc<Store>, cfg: Config, paths: Paths) -> Arc<Self> {
         let audit = crate::audit::Audit::new(&paths.home);
+        let points = Arc::new(crate::undo::Points::open(&paths.home));
         let local = Semaphore::new(cfg.max_local_tasks.max(1));
         let mind = Arc::new(Mind::open(paths.home.join("mind.json"), store.tx.clone()));
         let convs = Conversations::open(paths.home.join("conversas.json"));
@@ -184,6 +187,7 @@ impl Engine {
             hardware,
             presence,
             voice: Voice::default(),
+            points,
             audit,
             pr_checked: Mutex::new((String::new(), 0, None)),
         })
@@ -736,7 +740,11 @@ impl Engine {
                     .args(STREAM_ARGS)
                     .args(["--permission-mode", "acceptEdits", "--allowedTools"])
                     .args(&self.cfg.allowed_tools);
+                if !self.checkpoint(id, &self.paths.workspace()).await {
+                    return self.finish(id, Err("Cancelada.".into()));
+                }
                 let result = self.stream(id, cmd, prompt, false).await;
+                self.checkpoint_end(id).await;
                 self.finish(id, result.map(|o| Some(o.text)));
             }
         }
@@ -835,7 +843,7 @@ impl Engine {
     }
 
     /// Quem pediu a tarefa, para o registro de atividade.
-    fn initiator(&self, t: &crate::store::Task) -> &'static str {
+    pub(crate) fn initiator(&self, t: &crate::store::Task) -> &'static str {
         let mission = t.agent.as_deref().and_then(|a| self.factory.agent(a)).is_some_and(|a| a.mission.as_ref().is_some_and(|m| m.status == "rodando"));
         if mission {
             "missao"
