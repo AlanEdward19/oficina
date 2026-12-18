@@ -129,6 +129,10 @@ cd core && cargo build --release && bash tests/e2e.sh
 
 O `e2e.sh` sobe dois daemons reais e usa um `claude` falso, sem consumir a assinatura.
 
+## Segurança
+
+O que fica no seu computador, o que vai para o Claude, os limites conhecidos e como avisar de um problema em particular: [SECURITY.md](SECURITY.md) (em inglês).
+
 ## Licença
 
 [MIT](LICENSE)
