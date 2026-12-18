@@ -3,11 +3,14 @@ on:
   pull_request:
   push:
     branches: [main]
+# Só leitura: estes jobs testam e guardam artefatos, não escrevem no repositório.
+permissions:
+  contents: read
 jobs:
   build:
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Testes do core
         run: cd core && cargo test
       - name: Ponta a ponta (claude falso)
@@ -20,7 +23,7 @@ jobs:
   windows:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Testes do core
         run: cd core && cargo test
       - name: Testes do app de desktop
@@ -47,7 +50,7 @@ jobs:
           if (Test-Path $key) { throw "a entrada ficou" }
           if (Test-Path "$dir\Oficina.exe") { throw "os arquivos ficaram" }
           if (Test-Path $lnk) { throw "o atalho ficou" }
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: Oficina-Windows
           path: |
