@@ -675,6 +675,7 @@ impl crate::engine::Engine {
             ferramenta: ferramenta.into(),
             resultado: resultado.into(),
             quem: quem.map(String::from).unwrap_or_else(|| t.as_ref().map(|t| self.initiator(t)).unwrap_or("pessoa").into()),
+            escopo: None,
         });
     }
 

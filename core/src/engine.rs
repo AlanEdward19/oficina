@@ -69,6 +69,8 @@ pub struct Engine {
     pub audit: crate::audit::Audit,
     /// Pontos de restauração das tarefas que escrevem (`undo.rs`).
     pub points: Arc<crate::undo::Points>,
+    /// Aprovações por nome de ação (`approvals.rs`).
+    pub approvals: crate::approvals::Approvals,
     /// Última vez que o PR do branch atual foi consultado no GitHub.
     pr_checked: Mutex<(String, u64, Option<context::FailingPr>)>,
 }
@@ -153,6 +155,7 @@ impl Engine {
     pub fn new(store: Arc<Store>, cfg: Config, paths: Paths) -> Arc<Self> {
         let audit = crate::audit::Audit::new(&paths.home);
         let points = Arc::new(crate::undo::Points::open(&paths.home));
+        let approvals = crate::approvals::Approvals::open(paths.home.join("aprovacoes.json"));
         let local = Semaphore::new(cfg.max_local_tasks.max(1));
         let mind = Arc::new(Mind::open(paths.home.join("mind.json"), store.tx.clone()));
         let convs = Conversations::open(paths.home.join("conversas.json"));
@@ -189,6 +192,7 @@ impl Engine {
             voice: Voice::default(),
             points,
             audit,
+            approvals,
             pr_checked: Mutex::new((String::new(), 0, None)),
         })
     }
@@ -259,6 +263,11 @@ impl Engine {
 
     /// Só tarefas à espera de aprovação podem ser liberadas.
     pub fn approve(self: &Arc<Self>, id: &str) -> Option<Task> {
+        // Uma ação do agente esperando: "Aprovar" libera essa ação, uma vez.
+        if let Some(r) = self.approvals.pending_for(id) {
+            self.answer_approval(&r.id, true, "once", None).ok()?;
+            return self.store.get(id);
+        }
         let t = self.store.get(id)?;
         if t.status != Status::AwaitingApproval {
             return None;
@@ -369,6 +378,7 @@ impl Engine {
             return Some(t);
         }
         let task = self.store.update(id, |t| t.status = Status::Cancelled)?;
+        self.deny_pending(id);
         if let Some(a) = task.agent.as_deref() {
             self.mission_cancelled(a);
         }
@@ -403,6 +413,7 @@ impl Engine {
     pub(crate) fn finish(&self, id: &str, result: Result<Option<String>, String>) {
         let ok = result.is_ok();
         let done = self.store.update(id, |t| {
+            t.approval = None;
             if t.status == Status::Cancelled {
                 return;
             }
@@ -736,10 +747,10 @@ impl Engine {
                 }
                 self.store.update(id, |t| t.machine = Some(self.name.clone()));
                 let mut cmd = claude_cmd(&self.claude);
-                cmd.current_dir(self.paths.workspace())
-                    .args(STREAM_ARGS)
-                    .args(["--permission-mode", "acceptEdits", "--allowedTools"])
-                    .args(&self.cfg.allowed_tools);
+                cmd.current_dir(self.paths.workspace()).args(STREAM_ARGS);
+                let _asks = self.approval_run(id, &mut cmd);
+                let tools = self.cfg.allowed_tools.iter().filter(|t| !crate::approvals::rule_is_sensitive(t));
+                cmd.args(["--permission-mode", "acceptEdits", "--allowedTools"]).args(tools);
                 if !self.checkpoint(id, &self.paths.workspace()).await {
                     return self.finish(id, Err("Cancelada.".into()));
                 }
@@ -872,6 +883,7 @@ impl Engine {
             ferramenta,
             resultado: resultado.into(),
             quem: quem.clone(),
+            escopo: None,
         };
         for (tool_id, name) in used {
             self.audit.record(&entry(name.clone(), "usou"));
