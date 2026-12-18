@@ -366,6 +366,52 @@ Roda no core, num ciclo de 500 ms (0,03% de CPU), e fica em `mind.json`.
   tela cheia que não esteja só maximizado (vídeo, jogo). Ajustes › Windows: no topo, no canto (em cima, à direita, ao lado da Dock se ela mora nessa beira), logo acima da Dock ou desligada
   (guardado no `localStorage` da página, que a ilha ouve pelo evento `storage`). Nada anima sem parar: o pontinho de
   quem trabalha troca de brilho no compasso de 1 s, que só roda com a ilha à vista.
+- **Linux** (`desktop/src/linux/`; o `main.rs` só chama daqui): a mesma Dock, a ilha e os menus próprios.
+  - **X11 primeiro.** Numa sessão Wayland com XWayland, o app roda pelo X11 (`GDK_BACKEND=x11`, em `linux::early_env`):
+    no Wayland puro um app não escolhe onde a janela fica nem fica sempre no topo, e a Dock e a ilha iam para onde o
+    compositor quisesse. `OFICINA_WAYLAND=1` deixa no Wayland puro. Camada de painel (layer-shell) só existe em alguns
+    compositores (KDE, wlroots; o GNOME não tem) e pediria a biblioteca `gtk-layer-shell`: por ora, não.
+  - **Ilha**: a mesma `ilha.html`, numa janela sem moldura, transparente e sempre no topo, do tipo painel
+    (`_NET_WM_WINDOW_TYPE_DOCK`), fora da barra de tarefas e em toda área de trabalho (`linux::float`). Nasce escondida
+    e só existe com agente, como no Windows. Fica logo abaixo do painel de cima (GNOME): a área útil de cada monitor vem
+    do `_NET_WORKAREA`; antes era a tela menos 48 pt embaixo, o que também punha a Dock no ar.
+  - **Janelas abertas** pelo EWMH, com o `x11rb` que já vinha com o `global-hotkey` (os erros voltam como valor, sem o
+    tratador global do Xlib): `_NET_CLIENT_LIST`, o programa de cada uma (`_NET_WM_PID` → `/proc/<pid>/exe`), a da
+    frente (`_NET_ACTIVE_WINDOW`) e tela cheia (`_NET_WM_STATE_FULLSCREEN`, que esconde a ilha). Clique traz para a
+    frente ou minimiza e Fechar pede ao gerenciador (`_NET_CLOSE_WINDOW`). Um fio parado no servidor X acorda o medidor
+    quando uma janela abre, fecha ou vem para a frente; nada é conferido a mais. App fixado (`.desktop`) e processo se
+    reconhecem pelo nome do programa: o `.desktop` diz `/snap/bin/firefox` e o processo roda de outra pasta. O ícone é
+    o PNG do tema `hicolor` ou de `pixmaps`; ícone só em SVG fica com a letra.
+  - **Menus próprios**: Iniciar (apps dos `.desktop`, recentes do `recently-used.xbel`, nome do `/etc/passwd`, energia
+    por `loginctl`/`systemctl`), central (volume pelo `pactl`, configurações do sistema pelo `gnome-control-center`, `systemsettings` ou
+    `xfce4-settings-manager`) e calendário. O que só o Windows tem (Projetar, Avisos, Painel do Windows, abrir como
+    administrador) não aparece.
+  - **Não funciona no Linux**: no Wayland puro (sem XWayland), lista de janelas e lugar fixo da Dock e da ilha; com
+    XWayland, a lista só vê os apps que rodam por ele. Só no Windows: recorte de cliques (`hit:`), prévia das janelas,
+    Jump List, bandeja, a tecla Super abrindo o Iniciar, área de trabalho reservada (`workarea.rs`), papel de parede no
+    vidro e o app da frente para a Mente.
+- **Como a Dock do macOS** (`attention.rs`, `marks.rs`, `filedrop.rs`, `startup.rs`; na página, `// MARK: Como no macOS`).
+  - *Pedir atenção*: quem chama `FlashWindowEx` faz o Windows avisar as janelas do shell (`RegisterShellHookWindow`,
+    `HSHELL_FLASH`). Uma thread com uma janela que nunca aparece espera parada no `GetMessage`; nada é conferido de
+    tempos em tempos. O ícone dá três pulos e o pontinho fica laranja até o app vir para a frente. No Linux o pedido é
+    `_NET_WM_STATE_DEMANDS_ATTENTION` ou a urgência do `WM_HINTS` (`attention::demands`), para ler junto com a lista de
+    janelas do X11 quando ela existir aqui.
+  - *Minimizado*: app com todas as janelas minimizadas ganha o pontinho vazado. Com "Minimizar janelas: Na Dock", cada
+    janela minimizada vira um item antes dos widgets, e o clique traz só ela.
+  - *Recentes*: até três apps fechados há pouco, que não estão fixados, depois dos abertos (`recent` em `dock.json`).
+    "Apps recentes: Ocultar" tira a seção.
+  - *Contagem* (opcional, desligada): o número no começo ou no fim do título da janela ("(3) WhatsApp"). O título não sai
+    de `marks::window_count`. O overlay do `ITaskbarList3` e o progresso não servem: só o Explorer recebe; a central de
+    notificações (`UserNotificationListener`) só atende app empacotado. No Linux, o caminho seria o
+    `com.canonical.Unity.LauncherEntry` por D-Bus (contagem, progresso e urgência).
+  - *Arquivos soltos*: num app, ele abre os arquivos; na Lixeira, vão para a Lixeira (dá para desfazer); num vão entre
+    os fixados, `.exe` e `.lnk` viram apps fixados. A página não vê o caminho de um arquivo; ela devolve os arquivos com
+    `chrome.webview.postMessageWithAdditionalObjects` e o app lê o `ICoreWebView2File`. O `with_drag_drop_handler` do
+    wry desligaria o arrastar da página (que reordena os apps). Apps da Loja não recebem arquivo (o Windows não passa
+    arquivo por `shell:AppsFolder`). No Linux ainda não: o WebKitGTK não entrega o caminho.
+  - *Opções…* no menu do app: "Abrir ao iniciar" (Windows: o `.lnk` vai para a pasta Inicializar, programa e app da Loja
+    ganham entrada em `HKCU\…\Run`; vale ligado qualquer entrada que aponte para o mesmo programa, e desligar tira todas;
+    Linux: o `.desktop` vai para `~/.config/autostart`), "Mostrar no Explorador" e "Ícone…".
 - **Fechar janelas** manda WM_CLOSE. App que pergunta antes ("Fechar todas as abas?") vem para a frente se estava
   minimizado; app de administrador recusa o pedido e a Dock avisa. App aberto sem estar fixado pode sair da Dock
   ("Não mostrar na Dock", em `hidden_apps`; volta em Ajustes › Windows).
