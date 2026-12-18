@@ -1603,12 +1603,15 @@ fn main() {
     let mut dock_peek_until: Option<Instant> = None;
     let mut docks: Vec<DockWin> = make_docks(&event_loop, &mode, &proxy);
     // A Faísca e a ilha depois da Dock: o primeiro WebView paga a partida do
-    // motor (perto de 1 s), e quem a pessoa espera ver primeiro é a Dock.
+    // motor (perto de 1 s), e quem a pessoa espera ver primeiro é a Dock. A
+    // página da Faísca só carrega quando a Dock avisa que está pronta (ou em 3 s):
+    // assim as duas não disputam o processador na abertura.
+    let mut pet_wait = Some((format!("{}/ui/pet.html", mode.base()), Instant::now()));
     let p = proxy.clone();
     let pet_view: WebView = WebViewBuilder::new_with_web_context(&mut web_context())
         .with_transparent(true)
         .with_initialization_script(&mode.script())
-        .with_url(format!("{}/ui/pet.html", mode.base()))
+        .with_url("about:blank")
         .with_ipc_handler(move |req| {
             let _ = p.send_event(UserEvent::Pet(req.body().clone()));
         })
@@ -1994,6 +1997,11 @@ fn main() {
                         if dock_data.visible {
                             set_taskbar_visible(false);
                         }
+                    }
+                }
+                if pet_wait.as_ref().is_some_and(|(_, at)| at.elapsed() >= Duration::from_secs(3)) {
+                    if let Some((url, _)) = pet_wait.take() {
+                        let _ = pet_view.load_url(&url);
                     }
                 }
                 if home_mode && core_check.elapsed() >= Duration::from_secs(5) {
@@ -2399,6 +2407,9 @@ fn main() {
                 let mut changed = false;
                 match cmd {
                     "ready" => {
+                        if let Some((url, _)) = pet_wait.take() {
+                            let _ = pet_view.load_url(&url);
+                        }
                         if let (false, Some(d)) = (media_last.is_empty(), docks.get(i)) {
                             let _ = d.view.evaluate_script(&format!("Dock.media({media_last})"));
                         }
