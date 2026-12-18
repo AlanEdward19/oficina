@@ -960,6 +960,48 @@ pub fn launch_with(path: &str, args: &str) {
     let _ = std::process::Command::new(path).args(args.split_whitespace()).spawn();
 }
 
+/// O AppUserModelID que a janela diz ter (o nome do app para a barra de
+/// tarefas), quando o app escolheu um: "Microsoft.Windows.Explorer", "MSEdge".
+pub fn window_app_id(hwnd: isize) -> Option<String> {
+    #[cfg(windows)]
+    {
+        use std::ffi::c_void;
+        use windows_sys::core::GUID;
+        #[link(name = "shell32")]
+        unsafe extern "system" {
+            fn SHGetPropertyStoreForWindow(hwnd: *mut c_void, riid: *const GUID, ppv: *mut *mut c_void) -> i32;
+        }
+        #[repr(C)]
+        struct Key {
+            fmtid: GUID,
+            pid: u32,
+        }
+        const STORE: GUID = GUID::from_u128(0x886d8eeb_8cf2_4446_8d02_cdba1dbdcf99);
+        let key = Key { fmtid: GUID::from_u128(0x9f4c2855_9f79_4b39_a8d0_e1d42de1d5f3), pid: 5 };
+        let mut p = std::ptr::null_mut();
+        // SAFETY: `p` recebe um IPropertyStore, solto pelo `Com`.
+        if unsafe { SHGetPropertyStoreForWindow(hwnd as _, &STORE, &mut p) } < 0 {
+            return None;
+        }
+        let store = crate::com::Com::own(p)?;
+        // PROPVARIANT: tipo em 2 bytes, 6 reservados, depois o valor (24 bytes no x64).
+        let mut value = [0u64; 3];
+        // SAFETY: GetValue é o 6º método do IPropertyStore; `value` tem o tamanho de um PROPVARIANT.
+        let ok = unsafe {
+            let get: unsafe extern "system" fn(*mut c_void, *const Key, *mut [u64; 3]) -> i32 = store.method(5);
+            get(store.raw(), &key, &mut value)
+        } >= 0;
+        // VT_LPWSTR: o texto é do alocador do COM, que `take_text` libera.
+        let text = (ok && value[0] as u16 == 31).then(|| crate::com::take_text(value[1] as *mut u16)).filter(|s| !s.is_empty());
+        return text;
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = hwnd;
+        None
+    }
+}
+
 /// Texto "@arquivo,-id" ou "@{pacote?ms-resource://…}": o que ele quer dizer no idioma do Windows.
 pub fn indirect(text: &str) -> String {
     #[cfg(windows)]

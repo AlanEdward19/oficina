@@ -2155,7 +2155,8 @@ fn main() {
                     }
                     "jump" => {
                         let t = targets.entry(arg.to_string()).or_insert_with(|| dock::target(arg)).clone().unwrap_or_else(|| arg.to_lowercase());
-                        let list = jump::for_app(&t);
+                        let hwnds: Vec<isize> = app_windows(arg, &sample, &mut targets).iter().map(|w| w.hwnd).collect();
+                        let list = jump::for_app(arg, &t, &hwnds);
                         if let Some(d) = docks.get(i) {
                             let _ = d.view.evaluate_script(&format!("Dock.jump({}, {})", serde_json::json!(arg), serde_json::json!(list)));
                         }
@@ -2166,7 +2167,12 @@ fn main() {
                         if let Some((n, path)) = arg.split_once(':')
                             && let Some(j) = n.parse::<usize>().ok().and_then(|n| jumps.get(path)?.get(n))
                         {
-                            system::launch_with(&j.target, &j.args);
+                            if j.target.is_empty() {
+                                // Arquivo da lista de um app da Loja: o Windows abre com o app dele.
+                                system::launch_with(&j.args, "");
+                            } else {
+                                system::launch_with(&j.target, &j.args);
+                            }
                         }
                     }
                     "reveal" => {
