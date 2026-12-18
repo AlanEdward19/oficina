@@ -54,6 +54,7 @@ CI runs the first three on every pull request. The end-to-end script uses a fake
 | Asking about the front window (Windows Start menu) | `desktop/src/frente.rs` and `start::front`; `askBlock` in `core/ui/dock.html`; the data block in `core/src/janela.rs` |
 | Windows installer | `instalador/` (`Oficina-Instalador.exe`: install, shortcuts, uninstall, start with Windows); tests with `cd instalador && cargo test` |
 | macOS-like Dock behaviour on Windows and Linux (attention bounce, badges, minimized, recent apps, files dropped on icons, open at login) | `desktop/src/attention.rs`, `marks.rs`, `filedrop.rs`, `startup.rs`; in the page, the block `// MARK: Como no macOS` in `core/ui/dock.html` |
+| Folder stacks, the Prateleira (shelf) and Travar o teclado (keyboard lock) | `desktop/src/stacks.rs`, `kbdlock.rs`; in the page, the block `// MARK: Pilhas de pasta, Prateleira e Travar o teclado` |
 | Dock on Windows and Linux (themes, widgets, settings) | `core/ui/dock.html`; open windows, CPU, battery, Trash and Downloads in `desktop/src/system.rs`; environments and app icons in `desktop/src/dock.rs`; window previews in `desktop/src/peek.rs`; what's playing in `desktop/src/media.rs`; icon packs in `desktop/src/packs.rs` |
 | Calendar (opt-in) | `app/Sources/Oficina/Agenda.swift`; reminders in `core/src/mind/mod.rs` |
 | Listening and transcription | `app/Sources/Oficina/Listen.swift`; meetings in `core/src/meeting.rs` and `app/Sources/Oficina/Meetings.swift` |

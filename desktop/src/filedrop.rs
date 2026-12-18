@@ -82,6 +82,51 @@ pub fn to_trash(files: Vec<String>) {
     }
 }
 
+/// O mesmo disco? (Como o Explorador: no mesmo disco, mover; em outro, copiar.)
+pub fn same_drive(a: &str, b: &str) -> bool {
+    let root = |p: &str| -> String {
+        if cfg!(windows) { p.split(['\\', '/']).next().unwrap_or("").to_lowercase() } else { String::new() }
+    };
+    root(a) == root(b)
+}
+
+/// Arquivos soltos numa pilha vão para a pasta dela, como no Explorador: o
+/// Windows pergunta se já existir um com o mesmo nome, e dá para desfazer.
+pub fn to_folder(files: Vec<String>, dir: String) {
+    #[cfg(windows)]
+    std::thread::spawn(move || {
+        use windows_sys::Win32::UI::Shell::{FO_COPY, FO_MOVE, FOF_ALLOWUNDO, SHFILEOPSTRUCTW, SHFileOperationW};
+        for (mv, group) in [(true, files.iter().filter(|f| same_drive(f, &dir)).collect::<Vec<_>>()), (false, files.iter().filter(|f| !same_drive(f, &dir)).collect())] {
+            let mut from: Vec<u16> = Vec::new();
+            for f in group {
+                from.extend(f.encode_utf16());
+                from.push(0);
+            }
+            if from.is_empty() {
+                continue;
+            }
+            from.push(0);
+            let to: Vec<u16> = dir.encode_utf16().chain([0, 0]).collect();
+            let mut op = SHFILEOPSTRUCTW {
+                hwnd: std::ptr::null_mut(),
+                wFunc: if mv { FO_MOVE } else { FO_COPY },
+                pFrom: from.as_ptr(),
+                pTo: to.as_ptr(),
+                fFlags: FOF_ALLOWUNDO as u16,
+                fAnyOperationsAborted: 0,
+                hNameMappings: std::ptr::null_mut(),
+                lpszProgressTitle: std::ptr::null(),
+            };
+            // SAFETY: listas terminadas em dois zeros, vivas durante a chamada.
+            unsafe { SHFileOperationW(&mut op) };
+        }
+    });
+    #[cfg(not(windows))]
+    for f in files {
+        let _ = std::process::Command::new("gio").args(["move", &f, &dir]).spawn();
+    }
+}
+
 /// Liga a escuta numa Dock. `got` recebe o destino e os caminhos.
 #[cfg(windows)]
 pub fn listen(view: &wry::WebView, got: impl Fn(Target, Vec<String>) + 'static) {
@@ -146,6 +191,16 @@ mod tests {
         assert!(opens_files(r"C:\Users\x\Start Menu\App.lnk"));
         assert!(!opens_files(r"shell:AppsFolder\Spotify!App"));
         assert!(!opens_files(r"C:\Users\x\Documents"));
+    }
+
+    #[test]
+    fn mesmo_disco() {
+        if cfg!(windows) {
+            assert!(same_drive(r"C:\a\b.txt", r"c:\Users\x\Documents"));
+            assert!(!same_drive(r"D:\b.txt", r"C:\Users\x"));
+        } else {
+            assert!(same_drive("/a", "/b"));
+        }
     }
 
     #[test]

@@ -16,6 +16,8 @@ mod attention;
 mod dock;
 mod filedrop;
 mod marks;
+mod kbdlock;
+mod stacks;
 mod startup;
 mod jump;
 #[allow(dead_code)]
@@ -694,6 +696,8 @@ enum UserEvent {
     Attention,
     /// Arquivos soltos na Dock de um monitor: para onde e quais.
     DockDrop(usize, filedrop::Target, Vec<String>),
+    /// Uma chamada pronta para a página da Dock de um monitor (pilha de pasta, teclado destravado).
+    DockJs(usize, String),
     /// Um atalho global foi apertado.
     Hotkey(u32),
     Menu(tray_icon::menu::MenuId),
@@ -1180,11 +1184,12 @@ fn dock_marks(live: &mut serde_json::Value, d: &dock::Dock, sample: &system::Sam
     live["mins"] = serde_json::json!(mins);
 }
 
-/// Arquivos soltos na Dock. Verdadeiro se os apps fixados mudaram.
-fn dropped(_i: usize, to: filedrop::Target, files: Vec<String>, d: &mut dock::Dock, sample: &system::Sample, targets: &mut std::collections::HashMap<String, Option<String>>) -> bool {
+/// Arquivos soltos na Dock. Devolve se os apps fixados mudaram e o que a
+/// página precisa saber (pastas que viram pilha, arquivos da Prateleira).
+fn dropped(to: filedrop::Target, files: Vec<String>, d: &mut dock::Dock, sample: &system::Sample, targets: &mut std::collections::HashMap<String, Option<String>>) -> (bool, Option<String>) {
     let files: Vec<String> = files.into_iter().filter(|f| std::path::Path::new(f).exists()).collect();
     if files.is_empty() {
-        return false;
+        return (false, None);
     }
     match to {
         filedrop::Target::App { path } => {
@@ -1196,18 +1201,23 @@ fn dropped(_i: usize, to: filedrop::Target, files: Vec<String>, d: &mut dock::Do
                     system::launch_with(&path, &args);
                 }
             }
-            false
+            (false, None)
         }
         filedrop::Target::Lixeira => {
             filedrop::to_trash(files);
-            false
+            (false, None)
         }
         filedrop::Target::Pilha { path } => {
-            system::open_path(&path);
-            false
+            if stacks::of_look(&d.look).iter().any(|s| s.as_path() == std::path::Path::new(&path)) && std::path::Path::new(&path).is_dir() {
+                filedrop::to_folder(files.into_iter().filter(|f| !std::path::Path::new(&path).starts_with(f)).collect(), path);
+            }
+            (false, None)
         }
-        filedrop::Target::Prateleira => false,
+        filedrop::Target::Prateleira => (false, Some(format!("Dock.shelf({})", serde_json::json!(files.iter().take(30).collect::<Vec<_>>())))),
         filedrop::Target::Barra { at } => {
+            // Pasta solta na barra vira pilha (a página guarda).
+            let dirs: Vec<&String> = files.iter().filter(|f| std::path::Path::new(f).is_dir()).take(4).collect();
+            let js = (!dirs.is_empty()).then(|| format!("Dock.addPiles({})", serde_json::json!(dirs)));
             let mut changed = false;
             for (k, f) in files.iter().filter(|f| filedrop::pinnable(f)).take(8).enumerate() {
                 if pinned_here(d, f, targets) {
@@ -1220,7 +1230,7 @@ fn dropped(_i: usize, to: filedrop::Target, files: Vec<String>, d: &mut dock::Do
                 }
                 changed = true;
             }
-            changed
+            (changed, js)
         }
     }
 }
@@ -3024,6 +3034,40 @@ fn main() {
                             let _ = d.view.evaluate_script(&format!("Dock.startup({}, {})", serde_json::json!(path), startup::is_on(path, &exe)));
                         }
                     }
+                    // O conteúdo de uma pilha de pastas (ou de uma subpasta dela).
+                    "pilha" => {
+                        let req = serde_json::from_str::<serde_json::Value>(arg).unwrap_or_default();
+                        let path = std::path::PathBuf::from(req["path"].as_str().unwrap_or(""));
+                        if stacks::allowed(&path, &stacks::of_look(&dock_data.look)) {
+                            let n = req["n"].as_u64().unwrap_or(60).min(200) as usize;
+                            if let Some(l) = stacks::list(&path, stacks::Sort::parse(req["sort"].as_str().unwrap_or("")), n) {
+                                let files: Vec<dock::App> = l.items.iter().filter(|e| !e.dir).take(24).map(|e| dock::App { name: e.name.clone(), path: e.path.clone() }).collect();
+                                let _ = proxy.send_event(UserEvent::DockJs(i, format!("Dock.pile({})", serde_json::to_string(&l).unwrap_or_default())));
+                                load_icons(files.into_iter().filter(|a| !dock_icons.contains_key(&a.path)).collect(), proxy.clone());
+                            }
+                        }
+                    }
+                    // "Travar o teclado": "0" destrava; senão os segundos.
+                    "kbdlock" => {
+                        if arg == "0" {
+                            kbdlock::unlock();
+                        } else {
+                            let p = proxy.clone();
+                            let on = kbdlock::lock(kbdlock::secs(arg), move || {
+                                let _ = p.send_event(UserEvent::DockJs(i, "Dock.kbdlock(false)".into()));
+                            });
+                            if let Some(d) = docks.get(i) {
+                                let _ = d.view.evaluate_script(&format!("Dock.kbdlock({})", on || kbdlock::locked()));
+                            }
+                        }
+                    }
+                    // As pastas que podem virar pilha (Downloads, Documentos…).
+                    "pilhas" => {
+                        let list: Vec<serde_json::Value> = stacks::known().into_iter().map(|(k, p)| serde_json::json!({ "key": k, "path": p })).collect();
+                        if let Some(d) = docks.get(i) {
+                            let _ = d.view.evaluate_script(&format!("Dock.known({})", serde_json::json!(list)));
+                        }
+                    }
                     // Uma janela minimizada na Dock: volta só ela.
                     "restore" => {
                         if let Some(w) = arg.parse::<isize>().ok().and_then(|h| sample.wins.iter().find(|w| w.hwnd == h)) {
@@ -3097,7 +3141,11 @@ fn main() {
                 let _ = proxy.send_event(UserEvent::Live(Box::new(sample.clone())));
             }
             Event::UserEvent(UserEvent::DockDrop(i, to, paths)) => {
-                if dropped(i, to, paths, &mut dock_data, &sample, &mut targets) {
+                let (pinned, js) = dropped(to, paths, &mut dock_data, &sample, &mut targets);
+                if let (Some(js), Some(d)) = (js, docks.get(i)) {
+                    let _ = d.view.evaluate_script(&js);
+                }
+                if pinned {
                     dock_data.save(&data_dir());
                     let apps = render_all(&docks, &dock_data, &dock_icons);
                     load_icons(apps.into_iter().filter(|a| !dock_icons.contains_key(&a.path)).collect(), proxy.clone());
@@ -3173,6 +3221,11 @@ fn main() {
             Event::UserEvent(UserEvent::DockGithub(json)) => {
                 for d in &docks {
                     let _ = d.view.evaluate_script(&format!("Dock.github({json})"));
+                }
+            }
+            Event::UserEvent(UserEvent::DockJs(i, js)) => {
+                if let Some(d) = docks.get(i) {
+                    let _ = d.view.evaluate_script(&js);
                 }
             }
             Event::UserEvent(UserEvent::DockStack(i, list)) => {

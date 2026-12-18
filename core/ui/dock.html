@@ -755,6 +755,30 @@
   .mini .face img, .mini .face .letter { width: calc(var(--img) * .74); height: calc(var(--img) * .74); }
   .mini .win { position: absolute; right: 10%; bottom: 10%; width: 34%; height: 26%; border-radius: 2px; border: 1.5px solid var(--dot); border-top-width: 3px; background: color-mix(in srgb, var(--dot) 12%, transparent); pointer-events: none; }
   .it.dropin .face::after { content: ""; position: absolute; inset: 4%; border-radius: 24%; box-shadow: 0 0 0 2px var(--tint); pointer-events: none; }
+
+  /* Pilhas de pasta, Prateleira e Travar o teclado */
+  .pasta .face, .shelf .face { background: none; box-shadow: none; overflow: visible; }
+  .pasta .face svg { width: 92%; height: 92%; filter: drop-shadow(0 1px 2px rgba(0,0,0,.3)); }
+  .pasta.heap .face { position: relative; }
+  .pasta.heap .leaf { position: absolute; inset: 8%; transform: translateY(calc(var(--k) * 7%)) rotate(calc(var(--k) * 6deg)); }
+  .pasta.heap .leaf img, .pasta.heap .leaf .ext, .pasta.heap .leaf svg { width: 100%; height: 100%; }
+  .pasta.heap .leaf .ext { border-radius: 14%; background: var(--raised); display: grid; place-items: center; font-weight: 700; font-size: calc(var(--s) * .16); color: var(--faint); text-transform: uppercase; box-shadow: 0 0 0 1px var(--line); }
+  .kbdl.on .face { color: var(--tint); }
+  .panel.fan { background: none; box-shadow: none; border: 0; padding: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; overflow: visible; }
+  .fan .fi { position: relative; display: flex; align-items: center; cursor: pointer; transform-origin: right bottom; transform: rotate(calc(var(--k, 0) * -1.1deg)) translateX(calc(var(--k, 0) * -2px)); }
+  .fan .fi > span:not(.ic) { position: absolute; right: calc(100% + 8px); max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 3px 9px; border-radius: 6px; background: var(--raised); color: var(--ink); font-size: 12px; box-shadow: 0 0 0 1px var(--line); }
+  .fan .fi:hover > span:not(.ic) { background: var(--tint); color: #fff; }
+  .fan .fi .ic { width: 44px; height: 44px; display: grid; place-items: center; }
+  .fan .fi .ic img, .fan .fi .ic svg, .fan .fi .ic .ext { width: 44px; height: 44px; }
+  .fan .fi .ext, .plist .ext { border-radius: 6px; background: var(--raised); display: grid; place-items: center; font-weight: 700; font-size: 10px; color: var(--faint); text-transform: uppercase; box-shadow: 0 0 0 1px var(--line); }
+  .fan .more .ic { font-size: 18px; color: var(--faint); }
+  .pile h2 .back { margin-right: 6px; color: var(--faint); }
+  .plist { margin-top: 8px; max-height: 360px; overflow: auto; }
+  .prow { display: flex; align-items: center; gap: 10px; padding: 5px 6px; border-radius: 8px; cursor: pointer; font-size: 12.5px; border-bottom: 1px solid var(--line); }
+  .prow:hover { background: var(--line); }
+  .prow > span:nth-child(2) { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .prow .ic, .prow .ic img, .prow .ic svg, .prow .ic .ext { width: 22px; height: 22px; font-size: 7px; }
+  .prow button { color: var(--faint); padding: 0 4px; }
 </style></head>
 <body>
   <div id="stage">
@@ -943,7 +967,7 @@ const dateBox = d => `<div class="dt"><i>${MO[d.getMonth()]}</i><b class="num">$
 /// Um widget com problema (dado que não veio como esperado) some da barra,
 /// em vez de derrubar o desenho da Dock inteira.
 function widget(id) {
-  try { return widgetOf(id); } catch (e) { console.error("widget", id, e); return null; }
+  try { return widgetOf(id) ?? macWidget(id); } catch (e) { console.error("widget", id, e); return null; }
 }
 function widgetOf(id) {
   const d = new Date();
@@ -1479,7 +1503,7 @@ function render() {
   // O que a pessoa pediu para não mostrar (um app de administrador com janela fantasma, por exemplo).
   const hidden = lk.hidden_apps || [];
   const open = (S.live.open || []).filter(a => !hidden.includes(a.path.toLowerCase())).map(a => ({ key: "o:" + a.path, html: `<div class="it app run${a.front ? " front" : ""}${markCls(a.path)}" data-kind="open" data-path="${esc(a.path)}" data-tip="${esc(a.name)}"><div class="face">${appFace(a)}</div><div class="ind"></div>${countBadge(a.path)}</div>` }));
-  const recent = recentItems(), mins = minItems();
+  const recent = recentItems(), mins = minItems(), folders = pileItems();
   const wtile = (id, w) => `<div class="it w ${w.cls}" data-kind="w" data-w="${id}" data-tip="${esc(w.tip)}"><div class="face"${w.style ? ` style="${w.style}"` : ""}>${w.html}</div>${w.badge ? `<div class="badge">${w.badge > 99 ? "99+" : w.badge}</div>` : ""}</div>`;
   const startW = allWidgets().includes("iniciar") && widget("iniciar");
   const start = startW ? [{ key: "w:iniciar", html: wtile("iniciar", startW) }] : [];
@@ -1504,7 +1528,7 @@ function render() {
   S.half = (v ? $("dock").offsetHeight : $("dock").offsetWidth) / 2; S.held = S.hold || 0;
   const moved = paintRow([...start, ...(envs ? [{ key: "envs", html: envs }] : []), ...apps,
     { key: "add", html: `<div class="it add${s.apps.length ? " quiet" : ""}" data-kind="add" data-tip="Adicionar app"><div class="face">+</div></div>` },
-    ...(open.length || recent.length ? [sep("open"), ...open, ...recent] : []), ...(mins.length ? [sep("min"), ...mins] : []), ...(ws.length ? [sep("ws"), ...ws] : []), ...(home ? [sep("home"), { key: "home", html: home }] : [])], turn);
+    ...(open.length || recent.length ? [sep("open"), ...open, ...recent] : []), ...(folders.length ? [sep("pasta"), ...folders] : []), ...(mins.length ? [sep("min"), ...mins] : []), ...(ws.length ? [sep("ws"), ...ws] : []), ...(home ? [sep("home"), { key: "home", html: home }] : [])], turn);
   evenEnvs();
   fit();
   if (from != null) { const to = at(pin) ?? at("envs"); if (to != null && (at(pin) != null || pin === "envs")) setHold((S.hold || 0) + from - to); }
@@ -1955,6 +1979,7 @@ function click(el, e) {
   } else if (k === "add") openPicker();
   else if (k === "home") homeClick();
   else if (k === "w") widgetClick(el.dataset.w, el);
+  else if (k === "pasta") openPile(el);
 }
 
 // MARK: A casinha da Faísca
@@ -2113,6 +2138,7 @@ function roomPanel(tab = "roupas") {
 }
 
 function widgetClick(id, el) {
+  if (macClick(id, el)) return;
   switch (id) {
     case "clima": return S.weather ? showPop(weatherPanel(), el) : showPop(cityPanel(), el);
     case "claude": return showPop(claudePanel(), el);
@@ -2154,6 +2180,7 @@ function widgetClick(id, el) {
 function context(el) {
   const k = el.dataset.kind;
   let items = [];
+  if (k === "pasta") return showPop(menu(pileMenu(el)), el);
   if (k === "min") return showPop(menu([["t", el.dataset.tip], [t("Mostrar"), () => ipc("restore:" + el.dataset.win)]]), el);
   if (k === "app" || k === "open" || k === "recent") {
     // As ações do próprio app (Jump List) chegam do Windows num instante; na
@@ -2187,6 +2214,7 @@ function context(el) {
     if (id === "github" || id === "contribuicoes") items.push(["Atualizar", () => loadGithub()]);
     if (id === "temporizador") items.push(...[1, 3, 5, 10].map(m => [`${m} min`, () => startTimer(m)]), ...(S.timer ? [["Parar", () => { S.timer = null; refreshWidgets(); }]] : []));
     if (id === "colecao") items.push(["Escolher apps…", () => { if (!S.installed.length) ipc("picker"); showPop(collectionEdit(), el); }]);
+    items.push(...macWidgetMenu(id));
     if (el.dataset.stack) items.push(["Desfazer a pilha", () => setLook({ widgets: look().widgets.flatMap(w => Array.isArray(w) && w.join("+") === el.dataset.stack ? w : [w]) })]);
     items.push("-", ["Tirar da Dock", () => removeWidget(id)], ["Widgets…", () => showPop(settingsPanel("widgets"))]);
   } else if (k === "home") {
@@ -2228,7 +2256,7 @@ function hideApp(path) {
   setLook({ hidden_apps: [...new Set([...(look().hidden_apps || []), path.toLowerCase()])] });
 }
 function barMenu() {
-  return [["t", "Dock"], ["Adicionar app…", () => openPicker()], "-", ["Ajustes da Dock…", () => showPop(settingsPanel())], ["Widgets…", () => showPop(settingsPanel("widgets"))], ["Ambientes…", () => showPop(settingsPanel("ambientes"))], "-",
+  return [["t", "Dock"], ["Adicionar app…", () => openPicker()], [t("Pilha de pasta…"), () => ipc("pilhas")], "-", ["Ajustes da Dock…", () => showPop(settingsPanel())], ["Widgets…", () => showPop(settingsPanel("widgets"))], ["Ambientes…", () => showPop(settingsPanel("ambientes"))], "-",
     ["Ocultar automaticamente", () => ipc("autohide")]].concat(pileOn() && pileAvg() >= .5 ? [["Limpar a neve", plowSnow]] : []).concat(pileOn() && men.length ? [["Trocar a roupa dos bonecos", dressMen], ["Desmanchar os bonecos de neve", meltMen]] : [])
     .concat(["-", ["Conversar com a Faísca", () => ipc("faisca")], ...(noMascot() ? [["Ligar a mascote", () => setMascot("passeia")]] : []), ["Sair da Oficina", () => ipc("quit")]]);
 }
@@ -4090,6 +4118,8 @@ function fileSpot(e) {
     const k = it.dataset.kind;
     if ((k === "app" || k === "open" || k === "recent") && opensFiles(it.dataset.path)) return { el: it, to: { to: "app", path: it.dataset.path } };
     if (k === "w" && it.dataset.w === "lixeira") return { el: it, to: { to: "lixeira" }, move: true };
+    if (k === "w" && it.dataset.w === "prateleira") return { el: it, to: { to: "prateleira" }, keep: true };
+    if (k === "pasta") return { el: it, to: { to: "pilha", path: it.dataset.path }, move: true };
   }
   const pins = [...$("row").querySelectorAll('.it[data-kind="app"]')];
   if (!pins.length) return null;
@@ -4108,7 +4138,7 @@ function dragFiles(e) {
   if (S.rowAt == null) placeRow();
   magnify((side() ? e.clientY : e.clientX) - S.rowAt);
   const s = fileSpot(e);
-  e.dataTransfer.dropEffect = !s ? "none" : s.move ? "move" : s.gap ? "link" : "copy";
+  e.dataTransfer.dropEffect = !s ? "none" : s.move ? "move" : s.gap || s.keep ? "link" : "copy";
   if (s && s.el && s.el.classList.contains("dropin")) return;
   clearFileDrag();
   if (!s) return;
@@ -4130,6 +4160,137 @@ $("dock").addEventListener("dragleave", e => { if (!$("dock").contains(e.related
 // Arquivo solto fora de um alvo não abre na página (o navegador mostraria o arquivo no lugar da Dock).
 document.addEventListener("dragover", e => { if (fileDrag(e)) e.preventDefault(); });
 document.addEventListener("drop", e => { if (fileDrag(e)) e.preventDefault(); });
+
+// MARK: Pilhas de pasta, Prateleira e Travar o teclado
+// Pilha de pasta: uma pasta na Dock que abre em leque, grade ou lista, como no
+// macOS. O conteúdo só é lido quando a pessoa abre (ou, com "Mostrar como:
+// Pilha", uma vez para desenhar a capa). Nada fica olhando a pasta.
+
+WIDGETS.push(["prateleira", t("Prateleira"), ""], ["teclado", t("Travar o teclado"), ""]);
+S.piles = {};
+const piles = () => (look().stacks || []).filter(p => p && p.path);
+const pileOf = path => piles().find(p => p.path === path);
+const baseName = p => String(p).replace(/[\\/]+$/, "").split(/[\\/]/).pop() || p;
+const plainFolder = () => `<svg viewBox="0 0 48 48"><path d="M5 12a3 3 0 0 1 3-3h10l4 4h18a3 3 0 0 1 3 3v22a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3z" fill="#3b8ef0"/><path d="M5 18a3 3 0 0 1 3-3h32a3 3 0 0 1 3 3v20a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3z" fill="#5aa7ff"/></svg>`;
+const fileIcon = f => S.icons[f.path] ? `<img src="${S.icons[f.path]}" alt="">` : f.dir ? plainFolder() : `<div class="ext">${esc((f.name.includes(".") ? f.name.split(".").pop() : "").slice(0, 4))}</div>`;
+function askPile(path, n) {
+  const p = pileOf(path) || (S.pileNav && pileOf(S.pileNav.root)) || {};
+  ipc("pilha:" + JSON.stringify({ path, sort: p.sort || "data", n }));
+}
+function pileItems() {
+  return piles().map(p => ({ key: "f:" + p.path,
+    html: `<div class="it pasta${p.face === "pilha" ? " heap" : ""}" data-kind="pasta" data-path="${esc(p.path)}" data-tip="${esc(p.name || baseName(p.path))}"><div class="face">${pileFace(p)}</div></div>` }));
+}
+/// A capa: a pasta, ou os três arquivos mais recentes empilhados.
+function pileFace(p) {
+  if (p.face !== "pilha") return plainFolder();
+  const l = S.piles[p.path];
+  if (!l) { S.piles[p.path] = { items: [], face: true }; askPile(p.path, 3); return plainFolder(); }
+  const top = l.items.filter(f => !f.dir).slice(0, 3).reverse();
+  return top.length ? top.map((f, k) => `<span class="leaf" style="--k:${k - top.length + 1}">${fileIcon(f)}</span>`).join("") : plainFolder();
+}
+function openPile(el) {
+  const path = el.dataset.path;
+  S.pileNav = { el, root: path, path, back: [] };
+  showPop(S.piles[path] && S.piles[path].path ? pilePanel(S.piles[path]) : `<div class="panel"><h2>${esc(el.dataset.tip)}</h2><p class="muted">${t("Abrindo…")}</p></div>`, el);
+  askPile(path, 60);
+}
+function pileGo(path, back) {
+  const n = S.pileNav;
+  if (!n) return;
+  if (back) n.path = n.back.pop() || n.root; else { n.back.push(n.path); n.path = path; }
+  askPile(n.path, 60);
+}
+function pileView(l) {
+  const n = S.pileNav, v = (pileOf(n.root) || {}).view || "auto", flat = !side() && !onTop() && !n.back.length;
+  if (v === "leque") return flat ? "leque" : "grade";
+  if (v !== "auto") return v;
+  return flat && l.items.length && l.items.length <= 12 ? "leque" : "grade";
+}
+function pileOpen(f) {
+  if (f.dir) return pileGo(f.path);
+  closePop();
+  ipc("file:" + f.path);
+}
+function pilePanel(l) {
+  const n = S.pileNav, view = pileView(l), list = l.items.slice(0, view === "leque" ? 12 : 60);
+  const more = l.total > list.length ? t("Mais {0} no Explorador", l.total - list.length) : "";
+  const openDir = [WIN ? t("Abrir no Explorador") : t("Abrir a pasta"), () => { closePop(); ipc("file:" + l.path); }];
+  const item = (f, cls) => `<div class="${cls}" data-ico data-path="${esc(f.path)}" title="${esc(f.name)}" data-h="${on(() => pileOpen(f))}"><span class="ic">${fileIcon(f)}</span><span>${esc(f.name)}</span></div>`;
+  if (view === "leque")
+    return `<div class="panel fan">${list.length ? "" : `<p class="muted">${t("A pasta está vazia.")}</p>`}
+      <div class="fi more" data-h="${on(openDir[1])}"><span class="ic">→</span><span>${esc(more || openDir[0])}</span></div>
+      ${list.slice().reverse().map((f, k, a) => item(f, "fi").replace('class="fi"', `class="fi" style="--k:${a.length - 1 - k}"`)).join("")}</div>`;
+  const head = `<h2>${n.back.length ? `<button class="back" title="${t("Voltar")}" data-h="${on(() => pileGo(null, true))}">‹</button>` : ""}${esc(l.name)}</h2>`;
+  const body = !list.length ? `<p class="muted">${t("A pasta está vazia.")}</p>`
+    : view === "lista" ? `<div class="plist">${list.map(f => item(f, "prow")).join("")}</div>`
+    : `<div class="grid">${list.map(f => item(f, "file")).join("")}</div>`;
+  return `<div class="panel pile" style="width:${view === "lista" ? 300 : 382}px">${head}${body}
+    <div class="foot"><span class="muted">${esc(more)}</span><button data-h="${on(openDir[1])}">${esc(openDir[0])}</button></div></div>`;
+}
+/// O menu de uma pilha de pasta, como no macOS.
+function pileMenu(el) {
+  const p = pileOf(el.dataset.path);
+  if (!p) return [["t", el.dataset.tip]];
+  const set = patch => { delete S.piles[p.path]; setLook({ stacks: piles().map(x => x.path === p.path ? { ...x, ...patch } : x) }); };
+  const pick = (title, key, cur, opts) => [["t", title], ...opts.map(([k, n]) => [n + (cur === k ? " ✓" : ""), () => set({ [key]: k })])];
+  return [["t", el.dataset.tip],
+    ...pick(t("Ordenar por"), "sort", p.sort || "data", [["data", t("Data de modificação")], ["nome", t("Nome")], ["tipo", t("Tipo")]]), "-",
+    ...pick(t("Mostrar como"), "face", p.face || "pasta", [["pasta", t("Pasta")], ["pilha", t("Pilha")]]), "-",
+    ...pick(t("Ver conteúdo como"), "view", p.view || "auto", [["auto", t("Automático")], ["leque", t("Leque")], ["grade", t("Grade")], ["lista", t("Lista")]]), "-",
+    [WIN ? t("Abrir no Explorador") : t("Abrir a pasta"), () => ipc("file:" + p.path)],
+    [t("Tirar da Dock"), () => setLook({ stacks: piles().filter(x => x.path !== p.path) })]];
+}
+const KNOWN = { downloads: "Downloads", documentos: "Documentos", imagens: "Imagens", area: "Área de Trabalho", musicas: "Músicas", videos: "Vídeos" };
+function knownPanel(list) {
+  const have = new Set(piles().map(p => p.path.toLowerCase()));
+  return `<div class="panel menu"><div class="mt">${t("Pilha de pasta")}</div>${list.map(f => have.has(f.path.toLowerCase())
+    ? `<button class="mi" disabled><span>${t(KNOWN[f.key] || f.key)}</span><kbd>✓</kbd></button>`
+    : `<button class="mi" data-h="${on(() => { closePop(); addPiles([f.path], t(KNOWN[f.key] || f.key)); })}"><span>${t(KNOWN[f.key] || f.key)}</span></button>`).join("")}
+    <p class="muted note">${t("Ou arraste uma pasta do Explorador para a Dock.")}</p></div>`;
+}
+function addPiles(paths, name) {
+  const have = new Set(piles().map(p => p.path.toLowerCase())), add = paths.filter(p => p && !have.has(p.toLowerCase()));
+  if (!add.length) return;
+  setLook({ stacks: [...piles(), ...add.map(path => ({ path, name: name || baseName(path) }))].slice(0, 8) });
+}
+
+/// Prateleira: arquivos guardados para depois (só o caminho; o arquivo fica onde está).
+const shelf = () => look().shelf || [];
+function shelfPanel() {
+  const l = shelf();
+  const row = p => `<div class="prow" data-ico data-path="${esc(p)}" title="${esc(p)}"><span class="ic">${fileIcon({ path: p, name: baseName(p) })}</span><span data-h="${on(() => { closePop(); ipc("file:" + p); })}">${esc(baseName(p))}</span>
+    <button title="${WIN ? t("Mostrar no Explorador") : t("Mostrar na pasta")}" data-h="${on(() => ipc("reveal:" + p))}">↗</button><button title="${t("Tirar da prateleira")}" data-h="${on(() => { setLook({ shelf: shelf().filter(x => x !== p) }); showPop(shelfPanel(), document.querySelector('[data-w="prateleira"]')); })}">×</button></div>`;
+  return `<div class="panel pile" style="width:320px"><h2>${t("Prateleira")}</h2><p class="muted">${t("Solte arquivos aqui para achar depois. Eles continuam onde estão.")}</p>
+    ${l.length ? `<div class="plist">${l.map(row).join("")}</div>` : ""}
+    ${l.length ? `<div class="foot"><span></span><button data-h="${on(() => { setLook({ shelf: [] }); closePop(); })}">${t("Esvaziar a prateleira")}</button></div>` : ""}</div>`;
+}
+const shelfSvg = full => `<svg viewBox="0 0 24 24" width="58%" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 14h5l1.5 2.5h5L16 14h5"/><path d="M5 14l2-7h10l2 7v4.5a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 5 18.5z"/>${full ? `<path d="M9.5 10.5h5" stroke-opacity=".7"/>` : ""}</svg>`;
+const lockSvg = shut => `<svg viewBox="0 0 24 24" width="56%" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="${shut ? "M8 10.5V7.5a4 4 0 0 1 8 0v3" : "M8 10.5V7.5a4 4 0 0 1 7.6-1.7"}"/><path d="M9 15h0M12 15h0M15 15h0" stroke-width="2.2"/></svg>`;
+function macWidget(id) {
+  if (id === "prateleira") {
+    const n = shelf().length;
+    return { cls: "shelf", tip: n ? t("Prateleira · {0}", n) : t("Prateleira: solte arquivos aqui"), html: shelfSvg(n > 0), badge: n };
+  }
+  if (id === "teclado")
+    return { cls: "kbdl" + (S.kbdLocked ? " on" : ""), tip: S.kbdLocked ? t("Teclado travado · clique para destravar") : t("Travar o teclado por {0} s", S.kbdSecs || 30), html: lockSvg(S.kbdLocked) };
+  return null;
+}
+function lockKeys(secs) {
+  if (!WIN) return sayHere(t("Travar o teclado só funciona no Windows."));
+  S.kbdSecs = secs;
+  ipc("kbdlock:" + secs);
+}
+function macClick(id, el) {
+  if (id === "prateleira") { showPop(shelfPanel(), el); return true; }
+  if (id === "teclado") { S.kbdLocked ? ipc("kbdlock:0") : lockKeys(S.kbdSecs || 30); return true; }
+  return false;
+}
+function macWidgetMenu(id) {
+  if (id === "prateleira") return shelf().length ? [[t("Esvaziar a prateleira"), () => setLook({ shelf: [] })]] : [];
+  if (id === "teclado") return S.kbdLocked ? [[t("Destravar"), () => ipc("kbdlock:0")]] : [15, 30, 60].map(s => [t("Travar por {0} s", s), () => lockKeys(s)]);
+  return [];
+}
 
 // MARK: O que o app chama
 
@@ -4283,6 +4444,24 @@ window.Dock = {
   },
   github(g) { S.github = g; refreshWidgets(); if ($("pop").querySelector(".panel h2") && $("pop").querySelector(".panel h2").textContent === "GitHub") showPop(githubPanel(), document.querySelector('[data-w="github"]')); },
   /// "Abrir ao iniciar" de um app: ligado ou não (resposta ao menu Opções).
+  /// O conteúdo de uma pilha de pasta (ou de uma subpasta aberta nela).
+  pile(l) {
+    if (!l || !l.path) return;
+    const n = S.pileNav, p = pileOf(l.path);
+    if (p) { S.piles[l.path] = l; if (p.face === "pilha") renderSoon(); }
+    if (n && n.path === l.path && S.pop && n.el.isConnected) showPop(pilePanel(l), n.el);
+  },
+  /// As pastas que podem virar pilha, para o menu "Pilha de pasta…".
+  known(list) { showPop(knownPanel(list || [])); },
+  /// Pastas soltas na barra viram pilhas.
+  addPiles(dirs) { addPiles(dirs || []); },
+  /// Arquivos soltos na Prateleira: os novos primeiro.
+  shelf(paths) { setLook({ shelf: [...new Set([...(paths || []), ...shelf()])].slice(0, 30) }); },
+  kbdlock(on) {
+    S.kbdLocked = !!on;
+    render();
+    if (on) sayHere(t("Teclado travado. Clique no cadeado para destravar."));
+  },
   startup(path, on) {
     S.startup[path] = !!on;
     if (S.pop && S.optEl && S.optEl.isConnected && S.optEl.dataset.path === path && $("pop").querySelector(".opts")) showOptions(S.optEl);

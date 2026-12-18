@@ -30,7 +30,7 @@ jobs:
         run: bash scripts/piso-de-testes.sh core 153
       - name: Testes do app de desktop
         shell: bash
-        run: bash scripts/piso-de-testes.sh desktop 92
+        run: bash scripts/piso-de-testes.sh desktop 99
       - name: Testes do instalador
         shell: bash
         run: bash scripts/piso-de-testes.sh instalador 3
