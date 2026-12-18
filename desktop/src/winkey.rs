@@ -43,6 +43,19 @@ pub fn wanted(visible: bool, look: &serde_json::Value) -> bool {
     visible && look.get("menus").and_then(|m| m.as_str()) != Some("windows")
 }
 
+/// O atalho "Perguntar sobre esta janela": Win+Shift+F (F de Faísca). Abre o
+/// Iniciar já na pergunta, com a janela da frente junto.
+pub fn ask_key() -> global_hotkey::hotkey::HotKey {
+    use global_hotkey::hotkey::{Code, HotKey, Modifiers};
+    HotKey::new(Some(Modifiers::META | Modifiers::SHIFT), Code::KeyF)
+}
+
+/// O atalho fica registrado? Só se a pessoa ligou (vem desligado) e com o
+/// Iniciar da Faísca no lugar do Windows.
+pub fn ask_wanted(visible: bool, look: &serde_json::Value) -> bool {
+    wanted(visible, look) && look.get("askkey").and_then(|v| v.as_bool()) == Some(true)
+}
+
 pub use win::WinKey;
 
 mod win {
@@ -191,6 +204,17 @@ mod tests {
         // Só subir (o dedo que saiu de outra tecla) não é atalho.
         t.key(OTHER, false, false, false);
         assert!(t.key(WIN, false, false, false));
+    }
+
+    #[test]
+    fn atalho_de_pergunta_vem_desligado() {
+        assert!(!ask_wanted(true, &serde_json::Value::Null));
+        assert!(!ask_wanted(true, &serde_json::json!({"askkey": false})));
+        assert!(ask_wanted(true, &serde_json::json!({"askkey": true})));
+        // Sem a Dock ou com os menus do Windows, o atalho sai junto.
+        assert!(!ask_wanted(false, &serde_json::json!({"askkey": true})));
+        assert!(!ask_wanted(true, &serde_json::json!({"askkey": true, "menus": "windows"})));
+        assert_ne!(ask_key().id(), global_hotkey::hotkey::HotKey::new(None, global_hotkey::hotkey::Code::KeyF).id());
     }
 
     #[test]

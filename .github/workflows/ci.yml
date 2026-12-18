@@ -13,7 +13,7 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Testes do core
         shell: bash
-        run: bash scripts/piso-de-testes.sh core 163
+        run: bash scripts/piso-de-testes.sh core 167
       - name: Ponta a ponta (claude falso)
         run: cd core && cargo build --release && bash tests/e2e.sh
       - name: App
@@ -27,10 +27,10 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Testes do core
         shell: bash
-        run: bash scripts/piso-de-testes.sh core 163
+        run: bash scripts/piso-de-testes.sh core 167
       - name: Testes do app de desktop
         shell: bash
-        run: bash scripts/piso-de-testes.sh desktop 68
+        run: bash scripts/piso-de-testes.sh desktop 92
       - name: Testes do instalador
         shell: bash
         run: bash scripts/piso-de-testes.sh instalador 3
