@@ -2076,8 +2076,16 @@ fn main() {
                             // Sem moldura visível, o Windows ainda pode contar uma: entra na conta de baixo.
                             let frame = win.outer_size().height.saturating_sub(win.inner_size().height) as f64;
                             let y = if *place == "dock" { ay + ah - ph - frame - 4.0 * scale - if edge == Edge::Bottom { bar } else { 0.0 } } else { ay + if edge == Edge::Top { bar } else { 0.0 } };
+                            // No canto: em cima, à direita (ao lado da Dock, se ela mora nessa beira).
+                            let side = main.filter(|d| !d.hidden && !d.off).map(|d| d.size.0 * scale).unwrap_or(0.0);
+                            // A moldura invisível do Windows fica fora da área da página: desconta.
+                            let dx = match (win.inner_position(), win.outer_position()) {
+                                (Ok(i), Ok(o)) => (i.x - o.x) as f64,
+                                _ => 0.0,
+                            };
+                            let x = if *place == "canto" { ax + aw - pw - dx - 6.0 * scale - if edge == Edge::Right { side } else { 0.0 } } else { ax + (aw - pw) / 2.0 - dx };
                             win.set_inner_size(tao::dpi::PhysicalSize::new(pw as u32, ph as u32));
-                            win.set_outer_position(PhysicalPosition::new((ax + (aw - pw) / 2.0).round() as i32, y.round() as i32));
+                            win.set_outer_position(PhysicalPosition::new(x.round() as i32, y.round() as i32));
                         }
                         ilha_want = true;
                         if !sample.full && !win.is_visible() {
