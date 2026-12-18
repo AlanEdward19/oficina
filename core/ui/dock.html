@@ -2382,7 +2382,7 @@ function settingsPanel(tab = "aparencia") {
       <h3>${t("Aprovações guardadas")}</h3>
       <div class="actlist" id="grantlist" role="list" aria-label="${esc(t("Ações liberadas para sempre"))}"><p class="muted">${t("Carregando…")}</p></div>
       <p class="muted" style="margin:8px 0 0">${t("Pagar, apagar, enviar, compartilhar, publicar e push sempre perguntam. “Sempre” vale só para aquele agente, naquela ação e naquele projeto.")}</p>
-      <h3>${t("Desfazer tarefas")}</h3><div id="undolist" role="list" aria-label="${t("Tarefas com ponto de restauração")}"></div>`;
+      <h3>${t("Desfazer tarefas")}</h3><div id="undolist" role="list" aria-label="${t("Tarefas que dá para desfazer")}"></div>`;
     setTimeout(() => { loadActivity(f); loadGrants(); loadUndo(); }, 0);
   } else {
     body = `<p class="muted" style="margin:12px 0 4px">Cada ambiente tem seus apps. Troque com Ctrl+Alt+1 a 9 ou rolando sobre os nomes.</p>${S.state.envs.map((e, i) => {
@@ -3409,13 +3409,13 @@ async function revokeGrant(id) {
   loadGrants();
 }
 // Desfazer (`/v1/undo`): antes de um agente escrever num projeto com git, a
-// Oficina guarda um ponto de restauração. Aqui a pessoa vê a prévia e desfaz.
+// Oficina guarda um ponto para desfazer. Aqui a pessoa vê a prévia e desfaz.
 const UNDO_WHY = {
-  sem_ponto: "Esta tarefa não tem ponto de restauração.",
-  sem_git: "A pasta não usa git, então não há ponto de restauração.",
+  sem_ponto: "Esta tarefa não tem ponto para desfazer.",
+  sem_git: "O projeto não usa git, então não dá para desfazer.",
   desfeita: "Esta tarefa já foi desfeita.",
   sem_fim: "A tarefa ainda não acabou, ou foi interrompida: não dá para saber o que ela mudou.",
-  apagado: "O ponto de restauração não existe mais.",
+  apagado: "O ponto para desfazer não existe mais.",
   sem_mudancas: "A tarefa não mudou nenhum arquivo.",
   indice: "Há mudanças preparadas (git add) no projeto. Faça commit delas ou tire do índice e tente de novo.",
 };
@@ -3455,8 +3455,8 @@ async function undoPreview(id) {
   const n = ok.length, sent = p.commits.filter(c => c.enviado).length, nc = p.commits.length + p.mais_commits;
   div.innerHTML = `${n ? `<p>${n === 1 ? t("Volta 1 arquivo em {0}:", esc(p.projeto)) : t("Volta {0} arquivos em {1}:", n, esc(p.projeto))}</p><ul>${ok.map(li).join("")}</ul>` : ""}
     ${clash.length ? `<p class="warn">${t("Você mexeu nestes depois da tarefa. Ficam como estão, a não ser que marque:")}</p><ul>${clash.map(f => `<li><code>${esc(f.caminho)}</code><label class="muted"><input type="checkbox" data-undo-path="${esc(f.caminho)}"> ${t("voltar mesmo assim")}</label></li>`).join("")}</ul>` : ""}
-    ${nc ? `<p>${nc === 1 ? t("O commit do agente é revertido com um commit novo (git revert). O histórico fica.") : t("Os {0} commits do agente são revertidos com commits novos (git revert). O histórico fica.", nc)}</p>` : ""}
-    ${sent ? `<p class="warn">${t("{0} já foi enviado (push). O revert fica só nesta máquina até você enviar; o que está no servidor não é desfeito.", sent)}</p>` : ""}
+    ${nc ? `<p>${nc === 1 ? t("O commit do agente é desfeito com um commit novo (git revert). O histórico fica.") : t("Os {0} commits do agente são desfeitos com commits novos (git revert). O histórico fica.", nc)}</p>` : ""}
+    ${sent ? `<p class="warn">${t("{0} já foi enviado (push). O commit que desfaz fica só nesta máquina até você enviar; o que está no servidor não muda.", sent)}</p>` : ""}
     ${p.commits_fora ? `<p class="muted">${t("Os commits do agente não estão mais neste ramo: ficam como estão.")}</p>` : ""}
     <div class="acts"><button class="solid" data-h="${on((e, b) => { b.disabled = true; undoApply(id, div, b); })}">${t("Desfazer")}</button><button data-h="${on(() => div.remove())}">${t("Cancelar")}</button></div>`;
   wirePanel(div);
@@ -3469,7 +3469,7 @@ async function undoApply(id, div, btn) {
     const e = String(j.erro || ""), [code, rest] = [e.split(":")[0], e.slice(e.indexOf(":") + 1)];
     const msg = UNDO_WHY[code] ? t(UNDO_WHY[code])
       : code === "conflito_commit" ? t("{0} está num commit do agente e você mexeu depois. Marque para voltar ou guarde sua mudança antes.", rest)
-      : code === "revert" ? t("O git não conseguiu reverter os commits. Nada mudou.") + " " + rest
+      : code === "revert" ? t("O git não conseguiu desfazer os commits. Nada mudou.") + " " + rest
       : code === "arquivos" ? t("Alguns arquivos não voltaram: {0}", rest)
       : t("Não deu para desfazer.");
     for (const old of div.querySelectorAll("[role=alert]")) old.remove();
@@ -3479,7 +3479,7 @@ async function undoApply(id, div, btn) {
   }
   const parts = [j.voltaram === 1 ? t("Voltou 1 arquivo.") : t("Voltaram {0} arquivos.", j.voltaram)];
   if (j.mantidos.length) parts.push(j.mantidos.length === 1 ? t("1 ficou como você deixou.") : t("{0} ficaram como você deixou.", j.mantidos.length));
-  if (j.revertidos) parts.push(j.revertidos === 1 ? t("1 commit revertido.") : t("{0} commits revertidos.", j.revertidos));
+  if (j.revertidos) parts.push(j.revertidos === 1 ? t("1 commit desfeito.") : t("{0} commits desfeitos.", j.revertidos));
   if (j.enviados) parts.push(t("O que já tinha sido enviado (push) continua no servidor."));
   await loadUndo();
   const box = $("undo-" + id);

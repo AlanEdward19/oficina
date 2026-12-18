@@ -252,7 +252,7 @@ Roda no core, num ciclo de 500 ms (0,03% de CPU), e fica em `mind.json`.
   ninguém mexeu depois volta; o que a pessoa mexeu depois é conflito e só volta se ela marcar. Commits do agente são
   revertidos com `git revert` (commits novos), nunca com reset; o que já foi enviado com push continua no servidor, e a
   prévia diz isso. Pasta sem git não ganha ponto (nada de cópia da pasta). Ficam os 20 pontos mais novos, de até 7 dias;
-  os outros saem, com as refs, quando um novo é criado. Criar e desfazer entram na Atividade ("Ponto de restauração",
+  os outros saem, com as refs, quando um novo é criado. Criar e desfazer entram na Atividade ("Ponto para desfazer",
   "Desfazer"). Lista em `pontos.json`.
 - **O core volta sozinho.** O app confere a cada 5 s se o `oficinad` que ele ligou ainda está vivo e, se caiu, liga
   de novo: até 5 vezes em 10 minutos. O que o core escreve ao parar vai para `oficinad.log`, na pasta da Oficina

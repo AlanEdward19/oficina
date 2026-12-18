@@ -648,8 +648,8 @@ impl crate::engine::Engine {
         // Pasta sem git não ganha ponto; a lista do Desfazer já diz isso.
         match r {
             Ok(Ok(p)) if !p.git => {}
-            Ok(Ok(_)) => self.audit_undo(task, "Ponto de restauração", "criou", None),
-            _ => self.audit_undo(task, "Ponto de restauração", "falhou", None),
+            Ok(Ok(_)) => self.audit_undo(task, "Ponto para desfazer", "criou", None),
+            _ => self.audit_undo(task, "Ponto para desfazer", "falhou", None),
         }
         if self.store.get(task).is_some_and(|t| t.status == crate::store::Status::Cancelled) {
             self.checkpoint_end(task).await;
