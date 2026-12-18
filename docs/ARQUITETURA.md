@@ -236,7 +236,8 @@ Roda no core, num ciclo de 500 ms (0,03% de CPU), e fica em `mind.json`.
   menu, escreve em `HKCU\…\Run`. Clique no ícone da bandeja abre a conversa.
 - **Atividade** (Ajustes da Dock, só em casa): a lista do `/v1/activity`, mais nova primeiro, com filtro por quem
   pediu (você, Faísca, missões, repasses). Falhas em vermelho. A lista aberta da ilha termina em "Ver atividade", que traz a
-  Dock e abre essa aba (`Dock.settings(tab)`).
+  Dock e abre essa aba (`Dock.settings(tab)`). Com dois ou mais agentes trabalhando, ao lado aparece "Parar todos (N)",
+  que cancela as tarefas de todos de uma vez.
 - **O core volta sozinho.** O app confere a cada 5 s se o `oficinad` que ele ligou ainda está vivo e, se caiu, liga
   de novo: até 5 vezes em 10 minutos. O que o core escreve ao parar vai para `oficinad.log`, na pasta da Oficina
   (recomeça depois de 1 MB). `config.json` inválido não é pânico: o core sai com o código 78 e uma linha dizendo o

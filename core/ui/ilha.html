@@ -28,7 +28,7 @@
   .fail .dot { background: #ff453a; }
   .done .dot { background: #30d158; }
   .list { display: none; padding: 2px 8px 8px; border-top: .5px solid rgba(255,255,255,.1); }
-  .list .actlink { display: flex; justify-content: flex-end; padding-top: 4px; }
+  .list .actlink { display: flex; justify-content: flex-end; gap: 4px; padding-top: 4px; }
   #isle.open .list { display: block; max-height: 480px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.2) transparent; }
   .row { display: grid; grid-template-columns: 24px 1fr; gap: 2px 10px; padding: 9px 6px; }
   .row + .row { box-shadow: 0 -.5px 0 rgba(255,255,255,.08); }
@@ -135,7 +135,10 @@ function render() {
   isle.className = (S.open ? "open " : "") + kind;
   $("bar").innerHTML = summary(list);
   // Embaixo da lista, o caminho para o registro do que os agentes fizeram.
-  $("list").innerHTML = S.open ? list.concat(quiet()).map(row).join("") + `<div class="actlink" role="presentation"><button class="link" data-do="atividade">Ver atividade</button></div>` : "";
+  // Com dois ou mais trabalhando, um freio só para todos.
+  const running = list.filter(a => a.estado === "trabalhando" && a.tarefa_id);
+  const all = running.length > 1 ? `<button class="link" data-do="stopall"${running.some(a => S.busy.has(a.tarefa_id)) ? " disabled" : ""}>Parar todos (${running.length})</button>` : "";
+  $("list").innerHTML = S.open ? list.concat(quiet()).map(row).join("") + `<div class="actlink" role="presentation">${all}<button class="link" data-do="atividade">Ver atividade</button></div>` : "";
   report();
 }
 
@@ -205,6 +208,15 @@ isle.addEventListener("click", async e => {
   if (!b) { if (e.target.closest(".bar")) { S.pinned = !S.open; S.hover = S.pinned && S.hover; render(); } return; }
   if (b.dataset.do === "chat") { ipc("ilha:chat"); return; }
   if (b.dataset.do === "atividade") { S.pinned = S.hover = false; render(); ipc("ilha:atividade"); return; }
+  if (b.dataset.do === "stopall") {
+    const ids = visible().filter(a => a.estado === "trabalhando" && a.tarefa_id).map(a => a.tarefa_id);
+    ids.forEach(id => S.busy.add(id));
+    render();
+    await Promise.all(ids.map(id => api(`/v1/tasks/${encodeURIComponent(id)}/cancel`, "POST").catch(() => {})));
+    ids.forEach(id => S.busy.delete(id));
+    load();
+    return;
+  }
   const id = b.dataset.id;
   S.busy.add(id);
   render();
