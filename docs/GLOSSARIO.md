@@ -39,6 +39,8 @@ mesmo PR.
 | **ilha** | A faixa no topo da tela que mostra os agentes trabalhando e pede aprovações. "Ilha dos agentes" na primeira menção. | notch (no Windows e no Linux), barra de status, pílula, HUD |
 | **Dock** | A barra da Oficina com apps, ambientes e widgets. Feminino: "a Dock". | o Dock, barra, taskbar, lançador |
 | **ambiente** | Um conjunto de apps fixados na Dock; troca com Ctrl+Alt+1 a 9. | estação, área de trabalho, perfil, espaço, desktop |
+| **pilha de pasta** | Uma pasta na Dock (Downloads, Documentos…) que abre o conteúdo em leque, grade ou lista. Feminino: "a pilha". Não confundir com widgets empilhados. | stack, atalho de pasta, pasta fixada |
+| **Prateleira** | Widget que guarda arquivos soltos nele para achar depois; os arquivos ficam onde estão. | bandeja, área de espera, shelf |
 | **widget** | Uma peça da Dock que mostra uma informação ou um atalho (relógio, clima, Afazeres). | bloco, módulo, componente, applet |
 | **tema** | A aparência da Dock: cores, fundo e forma. | skin, estilo, visual |
 | **pacote de ícones** | Um conjunto de ícones que troca os dos apps na Dock. | icon pack, tema de ícones |

@@ -927,7 +927,7 @@ fn mtime(p: &Path) -> u64 {
 }
 
 /// Arquivos que contam: sem ocultos, sem desktop.ini, sem download pela metade.
-fn listed(name: &str) -> bool {
+pub(crate) fn listed(name: &str) -> bool {
     let lower = name.to_lowercase();
     !(name.starts_with('.') || lower == "desktop.ini" || [".crdownload", ".part", ".tmp", ".download"].iter().any(|x| lower.ends_with(x)))
 }
