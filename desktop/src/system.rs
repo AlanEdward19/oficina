@@ -1084,9 +1084,9 @@ pub fn github() -> serde_json::Value {
             use std::os::windows::process::CommandExt;
             cmd.creation_flags(0x0800_0000);
         }
-        let out = cmd.output().map_err(|_| "Instale o GitHub CLI (gh) e rode gh auth login.".to_string())?;
+        let out = cmd.output().map_err(|_| crate::lang::tr("Instale o GitHub CLI (gh) e rode gh auth login.").to_string())?;
         if !out.status.success() {
-            return Err("Rode gh auth login para entrar no GitHub.".into());
+            return Err(crate::lang::tr("Rode gh auth login para entrar no GitHub.").into());
         }
         Ok(parse_prs(&String::from_utf8_lossy(&out.stdout)))
     };
@@ -1161,14 +1161,14 @@ pub fn agenda(url: &str) -> serde_json::Value {
         cmd.creation_flags(0x0800_0000);
     }
     match cmd.output() {
-        Err(_) => serde_json::json!({"ok": false, "reason": "Não achei o curl neste computador."}),
-        Ok(o) if !o.status.success() => serde_json::json!({"ok": false, "reason": "Não consegui baixar a agenda. Confira o endereço."}),
+        Err(_) => serde_json::json!({"ok": false, "reason": crate::lang::tr("Não achei o curl neste computador.")}),
+        Ok(o) if !o.status.success() => serde_json::json!({"ok": false, "reason": crate::lang::tr("Não consegui baixar a agenda. Confira o endereço.")}),
         Ok(o) => {
             let text = String::from_utf8_lossy(&o.stdout).to_string();
             if text.contains("BEGIN:VCALENDAR") {
                 serde_json::json!({"ok": true, "ics": text})
             } else {
-                serde_json::json!({"ok": false, "reason": "Esse endereço não é de uma agenda iCal."})
+                serde_json::json!({"ok": false, "reason": crate::lang::tr("Esse endereço não é de uma agenda iCal.")})
             }
         }
     }

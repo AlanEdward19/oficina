@@ -149,7 +149,7 @@ def collect():
         for f in sorted((ROOT / d).rglob("*.rs")):
             if f.name == "lang.rs":
                 continue
-            scan_calls(f.read_text(encoding="utf-8"), ["tr", "trf"], keys, f.relative_to(ROOT).as_posix(), errors, plural)
+            scan_calls(f.read_text(encoding="utf-8"), ["tr", "trf", "texto"], keys, f.relative_to(ROOT).as_posix(), errors, plural)
     return keys, errors, plural
 
 

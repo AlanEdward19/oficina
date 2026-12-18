@@ -27,6 +27,11 @@ pub fn set_pref(tag: &str) {
 /// A lista do sistema, lida uma vez só.
 fn system() -> &'static [String] {
     static SYSTEM: OnceLock<Vec<String>> = OnceLock::new();
+    // Nos testes, pt-BR: as respostas esperadas são as do texto-fonte, seja qual
+    // for o idioma da máquina que roda.
+    #[cfg(test)]
+    return SYSTEM.get_or_init(|| vec!["pt-BR".into()]);
+    #[cfg(not(test))]
     SYSTEM.get_or_init(cadeia::system_languages)
 }
 
@@ -110,6 +115,12 @@ pub fn html_attrs(prefs: &[String]) -> String {
     if rtl(&lang) { format!("lang=\"{lang}\" dir=\"rtl\"") } else { format!("lang=\"{lang}\"") }
 }
 
+/// Marca um texto para traduzir depois com `tr` (botões guardados como
+/// `&'static str`): o build acha a chave, e o valor não muda.
+pub const fn texto(pt: &'static str) -> &'static str {
+    pt
+}
+
 /// Um texto do núcleo no idioma da pessoa (a escolha dos Ajustes, senão o sistema).
 #[allow(dead_code)]
 pub fn tr(pt: &str) -> String {
@@ -126,6 +137,11 @@ pub fn tr(pt: &str) -> String {
     pt.to_string()
 }
 
+/// Traduz um texto marcado antes com `texto("…")` (a chave já está no catálogo).
+pub fn traduz(pt: &str) -> String {
+    tr(pt)
+}
+
 /// Como `tr`, preenchendo `{0}`, `{1}`…
 #[allow(dead_code)]
 pub fn trf(pt: &str, args: &[&dyn std::fmt::Display]) -> String {
@@ -138,7 +154,11 @@ pub fn trf(pt: &str, args: &[&dyn std::fmt::Display]) -> String {
 
 /// A regra de idioma do prompt da Faísca e dos agentes.
 pub fn reply_rule() -> String {
-    let tag = first(&prefs(None));
+    reply_rule_for(&prefs(None))
+}
+
+fn reply_rule_for(prefs: &[String]) -> String {
+    let tag = first(prefs);
     let low = tag.to_ascii_lowercase();
     if low == "pt" || low.starts_with("pt-br") {
         return "Responda em português do Brasil.".into();
@@ -232,11 +252,11 @@ mod tests {
 
     #[test]
     fn regra_da_resposta() {
-        set_pref("ja-JP");
-        assert!(reply_rule().contains("Japanese"));
-        set_pref("pt-BR");
+        assert!(reply_rule_for(&v(&["ja-JP", "en-US"])).contains("Japanese (código ja-JP)"));
+        assert!(reply_rule_for(&v(&["xx-YY"])).contains("código xx-YY"));
+        assert_eq!(reply_rule_for(&v(&["pt-BR"])), "Responda em português do Brasil.");
+        // Nos testes o sistema é pt-BR.
         assert_eq!(reply_rule(), "Responda em português do Brasil.");
-        set_pref("");
     }
 
     #[test]

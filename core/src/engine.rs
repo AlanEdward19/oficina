@@ -261,9 +261,9 @@ impl Engine {
         }
         if t.target == Target::NewAgent {
             let result = AgentSpec::parse_line(t.prompt.as_deref().unwrap_or(""))
-                .ok_or_else(|| "Não entendi os dados do agente.".to_string())
+                .ok_or_else(|| crate::lang::tr("Não entendi os dados do agente."))
                 .and_then(|spec| self.create_agent(spec))
-                .map(|a| Some(format!("Pronto! {} está na fábrica ({}, esforço {}).", a.name, a.model, a.effort)));
+                .map(|a| Some(crate::lang::trf("Pronto! {0} está na fábrica ({1}, esforço {2}).", &[&a.name, &a.model, &a.effort])));
             self.store.update(id, |t| t.status = Status::Running);
             self.finish(id, result);
             return self.store.get(id);
@@ -305,7 +305,7 @@ impl Engine {
             return;
         }
         let Some(repo) = self.cfg.repo.clone() else {
-            return self.finish(id, Err("A Oficina ainda não tem repositório no GitHub. Defina \"repo\" no config.json.".into()));
+            return self.finish(id, Err(crate::lang::tr("A Oficina ainda não tem repositório no GitHub. Defina \"repo\" no config.json.")));
         };
         let first: String = text.lines().next().unwrap_or(text).chars().take(70).collect();
         let label = match kind {
@@ -340,8 +340,8 @@ impl Engine {
             }
         }
         let result = match out {
-            Err(_) => Err("O GitHub demorou demais para responder.".to_string()),
-            Ok(Err(e)) => Err(format!("Não consegui executar o gh: {e}")),
+            Err(_) => Err(crate::lang::tr("O GitHub demorou demais para responder.")),
+            Ok(Err(e)) => Err(crate::lang::trf("Não consegui executar o gh: {0}", &[&e])),
             Ok(Ok(o)) if o.status.success() => {
                 let url = String::from_utf8_lossy(&o.stdout).lines().rev()
                     .find(|l| l.starts_with("https://")).map(|l| l.trim().to_string());
@@ -349,9 +349,9 @@ impl Engine {
                     self.store.update(id, |t| t.url = Some(url));
                 }
                 Ok(Some(if agent {
-                    "Abri a issue e pedi para um agente implementar. Ele abre um pull request quando terminar.".to_string()
+                    crate::lang::tr("Abri a issue e pedi para um agente implementar. Ele abre um pull request quando terminar.")
                 } else {
-                    "Abri a issue no GitHub.".to_string()
+                    crate::lang::tr("Abri a issue no GitHub.")
                 }))
             }
             Ok(Ok(o)) => Err(tail(String::from_utf8_lossy(&o.stderr).trim())),
@@ -467,7 +467,7 @@ impl Engine {
                     decor::parse(&text, &theme, did, usage::now()).map(|d| {
                         let name = d.name.clone();
                         me.mind.add_decor(d);
-                        Some(format!("Pronto! Montei a casinha \"{name}\". Vou estrear na próxima soneca."))
+                        Some(crate::lang::trf("Pronto! Montei a casinha \"{0}\". Vou estrear na próxima soneca.", &[&name]))
                     })
                 }
                 Err(e) => Err(e),
@@ -489,7 +489,7 @@ impl Engine {
                     Ok(o) => {
                         let name = o.name.clone();
                         self.mind.add_outfit(o);
-                        Ok(Some(format!("Pronto! Vesti a roupinha \"{name}\". Ficou bom?")))
+                        Ok(Some(crate::lang::trf("Pronto! Vesti a roupinha \"{0}\". Ficou bom?", &[&name])))
                     }
                     Err(e) => Err(e),
                 }
@@ -498,7 +498,7 @@ impl Engine {
             Err(e) => match outfit::ready().into_iter().find(|o| o.theme == theme) {
                 Some(o) => {
                     self.mind.wear(Some(&o.id));
-                    Ok(Some(format!("Vesti a roupinha \"{}\", que eu já tinha guardada. Ficou bom?", o.name)))
+                    Ok(Some(crate::lang::trf("Vesti a roupinha \"{0}\", que eu já tinha guardada. Ficou bom?", &[&o.name])))
                 }
                 None => Err(e),
             },
@@ -508,9 +508,9 @@ impl Engine {
 
     /// Resume uma reunião com o Claude. Quem chama já pediu permissão.
     pub fn summarize_meeting(self: &Arc<Self>, id: &str) -> Result<Task, String> {
-        let m = self.meetings.get(id).ok_or("Essa reunião não existe.")?;
+        let m = self.meetings.get(id).ok_or(crate::lang::tr("Essa reunião não existe."))?;
         if m.segments.is_empty() {
-            return Err("A reunião não tem nada transcrito.".into());
+            return Err(crate::lang::tr("A reunião não tem nada transcrito."));
         }
         let task = self.store.create(format!("Resumir reunião: {}", m.title), Target::Chat, None, self.convs.current());
         let (me, tid, mid, prompt) = (self.clone(), task.id.clone(), m.id.clone(), m.summary_prompt());
@@ -597,7 +597,7 @@ impl Engine {
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null());
-        let mut child = cmd.spawn().map_err(|e| format!("Não consegui executar o claude: {e}"))?;
+        let mut child = cmd.spawn().map_err(|e| crate::lang::trf("Não consegui executar o claude: {0}", &[&e]))?;
         if let Some(mut stdin) = child.stdin.take() {
             let _ = stdin.write_all(prompt.as_bytes()).await;
         }
@@ -611,7 +611,7 @@ impl Engine {
                 return if is_error { Err(tail(&text)) } else { Ok(text) };
             }
         }
-        Err("O Claude não respondeu.".into())
+        Err(crate::lang::tr("O Claude não respondeu."))
     }
 
     async fn run_brain(self: &Arc<Self>, id: &str, text: &str, delegate: bool) {
@@ -689,7 +689,7 @@ impl Engine {
                     });
                     self.run_agent(id, &a.id, &prompt, Need::plain(&prompt), false).await;
                 }
-                None => self.finish(id, Err(format!("Não encontrei o agente {name} na fábrica."))),
+                None => self.finish(id, Err(crate::lang::trf("Não encontrei o agente {0} na fábrica.", &[&name]))),
             },
             // Criar agente pede aprovação, como tudo que muda a fábrica.
             Some((Dest::NewAgent, prompt)) => {
@@ -713,7 +713,7 @@ impl Engine {
                 });
             }
             Some((Dest::Presence(place), text)) => {
-                let result = self.go(&place, &text).map(|b| Some(format!("Fui até a {} e falei: \"{text}\"", b.room)));
+                let result = self.go(&place, &text).map(|b| Some(crate::lang::trf("Fui até a {0} e falei: \"{1}\"", &[&b.room, &text])));
                 self.finish(id, result);
             }
             None => self.finish(id, Ok(Some(out.text))),
@@ -753,7 +753,7 @@ impl Engine {
         let result = match self.open_cloud(id, prompt).await {
             Ok(url) => {
                 self.store.update(id, |t| t.url = Some(url));
-                Ok(Some("Agente iniciado na nuvem. Acompanhe pelo link.".to_string()))
+                Ok(Some(crate::lang::tr("Agente iniciado na nuvem. Acompanhe pelo link.")))
             }
             Err(e) => Err(e),
         };
@@ -764,7 +764,7 @@ impl Engine {
     /// Com o link em mãos a sessão já existe na nuvem e o processo local sai.
     pub(crate) async fn open_cloud(&self, id: &str, prompt: &str) -> Result<String, String> {
         if cfg!(windows) {
-            return Err("Agentes na nuvem ainda não funcionam no Windows: o `--cloud` precisa de um terminal Unix. Use o Mac ou /pc.".into());
+            return Err(crate::lang::tr("Agentes na nuvem ainda não funcionam no Windows: o `--cloud` precisa de um terminal Unix. Use o Mac ou /pc."));
         }
         let mut cmd = claude_cmd(&PathBuf::from("/usr/bin/script"));
         cmd.current_dir(self.paths.workspace())
@@ -774,7 +774,7 @@ impl Engine {
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null());
-        let mut child = cmd.spawn().map_err(|e| format!("Não consegui executar o claude: {e}"))?;
+        let mut child = cmd.spawn().map_err(|e| crate::lang::trf("Não consegui executar o claude: {0}", &[&e]))?;
         // Entrada aberta: se fechasse, o `script` enviaria ^D ao Claude.
         let _stdin = child.stdin.take();
         let pid = child.id().map(|p| p as i32);
@@ -809,7 +809,7 @@ impl Engine {
         match url {
             Ok(Some(found)) => found,
             Ok(None) => Err(tail(text.trim())),
-            Err(_) => Err(format!("O Claude não abriu a sessão na nuvem a tempo. {}", tail(text.trim()))),
+            Err(_) => Err(crate::lang::trf("O Claude não abriu a sessão na nuvem a tempo. {0}", &[&tail(text.trim())])),
         }
     }
 
@@ -828,7 +828,7 @@ impl Engine {
         ] {
             let status = Command::new("git").args(args).current_dir(&dir).status().await;
             if !status.is_ok_and(|s| s.success()) {
-                return Err("Não consegui preparar o repositório de trabalho.".into());
+                return Err(crate::lang::tr("Não consegui preparar o repositório de trabalho."));
             }
         }
         Ok(())
@@ -883,7 +883,7 @@ impl Engine {
         hold: bool,
     ) -> Result<RunOut, String> {
         cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
-        let mut child = cmd.spawn().map_err(|e| format!("Não consegui executar o claude: {e}"))?;
+        let mut child = cmd.spawn().map_err(|e| crate::lang::trf("Não consegui executar o claude: {0}", &[&e]))?;
         if let Some(pid) = child.id() {
             self.running.lock().unwrap().insert(id.to_string(), pid as i32);
         }
@@ -947,7 +947,7 @@ impl Engine {
                 session,
             }),
             None if status.is_ok_and(|s| s.success()) => Ok(RunOut { text, session }),
-            None => Err(tail(if stderr.is_empty() { "O claude terminou com erro." } else { &stderr })),
+            None => Err(if stderr.is_empty() { crate::lang::tr("O claude terminou com erro.") } else { tail(&stderr) }),
         }
     }
 
@@ -1011,23 +1011,23 @@ impl Engine {
             .stdout(Stdio::piped())
             .stderr(Stdio::null());
         let Ok(mut child) = cmd.spawn() else {
-            return (None, Some("Não consegui executar o claude.".into()));
+            return (None, Some(crate::lang::tr("Não consegui executar o claude.")));
         };
         if let Some(mut stdin) = child.stdin.take() {
             let _ = stdin.write_all(b"/usage").await;
         }
         let output = tokio::time::timeout(Duration::from_secs(20), child.wait_with_output()).await;
         let Ok(Ok(output)) = output else {
-            return (None, Some("O claude não respondeu a tempo.".into()));
+            return (None, Some(crate::lang::tr("O claude não respondeu a tempo.")));
         };
         let text = String::from_utf8_lossy(&output.stdout);
         if let Some(limits) = text.lines().find_map(usage::parse_limits) {
             return (Some(limits), None);
         }
         let note = if self.logged_in().await {
-            "Esta versão do Claude CLI não informou os limites."
+            crate::lang::tr("Esta versão do Claude CLI não informou os limites.")
         } else {
-            "Rode claude auth login para ver os limites."
+            crate::lang::tr("Rode claude auth login para ver os limites.")
         };
         (None, Some(note.into()))
     }
@@ -1069,12 +1069,12 @@ impl Engine {
             Some(name) => {
                 let peer = self.cfg.machines.iter().find(|p| p.name == name);
                 let Some(peer) = peer else {
-                    return Err(format!("Não conheço a máquina \"{name}\"."));
+                    return Err(crate::lang::trf("Não conheço a máquina \"{0}\".", &[&name]));
                 };
                 if self.peer_online(peer).await {
                     Ok(Where::Remote(peer.clone()))
                 } else {
-                    Err(format!("A máquina \"{name}\" está offline."))
+                    Err(crate::lang::trf("A máquina \"{0}\" está offline.", &[&name]))
                 }
             }
             None => {
@@ -1086,7 +1086,7 @@ impl Engine {
                         return Ok(Where::Remote(p.clone()));
                     }
                 }
-                Err("Nenhuma máquina online.".into())
+                Err(crate::lang::tr("Nenhuma máquina online."))
             }
         }
     }
@@ -1106,8 +1106,8 @@ impl Engine {
                 Ok(t) => t,
                 Err(e) => return self.finish(id, Err(format!("Resposta inválida de {}: {e}", peer.name))),
             },
-            Ok(r) => return self.finish(id, Err(format!("{} recusou a tarefa (HTTP {}).", peer.name, r.status))),
-            Err(e) => return self.finish(id, Err(format!("Falha ao falar com {}: {e}", peer.name))),
+            Ok(r) => return self.finish(id, Err(crate::lang::trf("{0} recusou a tarefa (HTTP {1}).", &[&peer.name, &r.status]))),
+            Err(e) => return self.finish(id, Err(crate::lang::trf("Falha ao falar com {0}: {1}", &[&peer.name, &e]))),
         };
 
         let task_url = url(format!("tasks/{}", remote.id));
@@ -1124,7 +1124,7 @@ impl Engine {
             let Some(t) = t else {
                 failures += 1;
                 if failures >= 10 {
-                    return self.finish(id, Err(format!("Perdi contato com {}.", peer.name)));
+                    return self.finish(id, Err(crate::lang::trf("Perdi contato com {0}.", &[&peer.name])));
                 }
                 continue;
             };
@@ -1136,7 +1136,7 @@ impl Engine {
             match t.status {
                 Status::Done => return self.finish(id, Ok(None)),
                 Status::Failed | Status::Cancelled => {
-                    let e = t.error.unwrap_or_else(|| format!("Tarefa interrompida em {}.", peer.name));
+                    let e = t.error.unwrap_or_else(|| crate::lang::trf("Tarefa interrompida em {0}.", &[&peer.name]));
                     return self.finish(id, Err(e));
                 }
                 _ => {}

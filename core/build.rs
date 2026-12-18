@@ -32,7 +32,7 @@ fn main() {
     let mut files = Vec::new();
     gerar::rust_files(&root.join("src"), &mut files);
     for f in files {
-        gerar::scan_calls(&fs::read_to_string(f).unwrap(), &["tr", "trf"], &mut all);
+        gerar::scan_calls(&fs::read_to_string(f).unwrap(), &["tr", "trf", "texto"], &mut all);
     }
     let catalogs = gerar::catalogs(&root.join("lang"));
     gerar::write(&out, &all, &catalogs, &pages);

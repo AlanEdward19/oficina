@@ -232,8 +232,12 @@ pub fn english_name(tag: &str) -> Option<&'static str> {
     cands.iter().find_map(|c| IDIOMAS.iter().find(|(t, ..)| t.eq_ignore_ascii_case(c)).map(|(_, _, en, _)| *en))
 }
 
-/// A lista de idiomas do sistema, em ordem de preferência.
+/// A lista de idiomas do sistema, em ordem de preferência. `OFICINA_IDIOMA`
+/// (ex.: `de-DE,en-US`) troca a lista inteira: para testes, capturas e CI.
 pub fn system_languages() -> Vec<String> {
+    if let Some(list) = std::env::var("OFICINA_IDIOMA").ok().filter(|s| !s.trim().is_empty()) {
+        return list.split(',').filter_map(normalize).collect();
+    }
     #[cfg(windows)]
     {
         // GetUserPreferredUILanguages com MUI_LANGUAGE_NAME: "ca-ES\0es-ES\0\0".

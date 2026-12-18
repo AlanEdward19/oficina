@@ -54,6 +54,10 @@ pub fn set(pref: &str) -> bool {
     if let Some(p) = cadeia::normalize(pref) {
         prefs.push(p);
     }
+    // Nos testes, pt-BR: as respostas esperadas são as do texto-fonte.
+    #[cfg(test)]
+    prefs.push("pt-BR".into());
+    #[cfg(not(test))]
     prefs.extend(cadeia::system_languages());
     if NOW.read().unwrap().as_ref().map(|n| n.prefs == prefs).unwrap_or(false) {
         return false;

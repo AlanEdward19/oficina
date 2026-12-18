@@ -113,7 +113,7 @@ impl Store {
         for t in &mut tasks {
             if matches!(t.status, Status::Queued | Status::Running) {
                 t.status = Status::Failed;
-                t.error = Some("Interrompida: o core foi reiniciado.".into());
+                t.error = Some(crate::lang::tr("Interrompida: o núcleo da Oficina reiniciou."));
             }
         }
         Arc::new(Self {

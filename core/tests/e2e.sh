@@ -5,6 +5,8 @@ here="$(cd "$(dirname "$0")" && pwd)"
 bin="$here/../target/release/oficinad"
 tmp="$(mktemp -d)"
 export FAKE_LOG="$tmp/args.log" OFICINA_CLAUDE="$here/fake_claude.sh" OFICINA_GH="$here/fake_gh.sh"
+# As respostas esperadas são em pt-BR, seja qual for o idioma da máquina.
+export OFICINA_IDIOMA=pt-BR
 chmod +x "$here/fake_gh.sh"
 export ANTHROPIC_API_KEY=nao-pode-vazar
 chmod +x "$OFICINA_CLAUDE"
