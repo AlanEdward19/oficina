@@ -46,6 +46,10 @@ pub struct AgentPresence {
     pub tokens: u64,
     /// Quanto do limite da sessão ele gastou (%), se o limite já foi lido.
     pub uso: Option<f32>,
+    /// O que espera a pessoa: `{ id, action, agent, project, scopes }`.
+    /// Responda com `POST /v1/approvals/{id}`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub approval: Option<crate::approvals::Request>,
 }
 
 /// Falhas seguidas, da mais nova para trás, até o último sucesso.
@@ -113,6 +117,7 @@ pub fn derive(id: &str, nome: &str, papel: &str, mission: Option<&Mission>, task
         avisar: estado == "aguardando_aprovacao" || (estado == "falhou" && falhas_seguidas == 1),
         tokens: 0,
         uso: None,
+        approval: task.filter(|_| estado == "aguardando_aprovacao").and_then(|t| t.approval.clone().or_else(|| crate::approvals::task_request(t, id, nome))),
     }
 }
 
@@ -162,13 +167,13 @@ impl crate::engine::Engine {
     pub async fn crew_loop(self: std::sync::Arc<Self>) {
         use tokio::sync::broadcast::error::RecvError;
         let mut rx = self.store.tx.subscribe();
-        let mut last: std::collections::HashMap<String, (String, Option<String>, Option<String>)> = Default::default();
+        let mut last: std::collections::HashMap<String, (String, Option<String>, Option<String>, Option<String>)> = Default::default();
         loop {
             match rx.recv().await {
                 Ok(crate::store::Event::Task { task }) => {
                     let id = task.agent.clone().unwrap_or_else(|| FAISCA.into());
                     let Some(p) = one(&id, &self.factory.agents(), &self.store.list(), now_ms()) else { continue };
-                    let key = (p.estado.to_string(), p.tarefa_id.clone(), p.etapa.clone());
+                    let key = (p.estado.to_string(), p.tarefa_id.clone(), p.etapa.clone(), p.approval.as_ref().map(|a| a.id.clone()));
                     if last.get(&id) != Some(&key) {
                         last.insert(id, key);
                         let _ = self.store.tx.send(crate::store::Event::Agent { agent: p });
@@ -201,6 +206,7 @@ mod tests {
             output: String::new(),
             url: None,
             error: None,
+            approval: None,
             created_at: at,
             updated_at: at,
         }

@@ -606,6 +606,7 @@
   .actrow .who { text-align: right; }
   .actrow b, .actrow .tool { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
   .actrow.fail .tool { color: #ff6b6b; }
+  .actrow.grant { grid-template-columns: 1fr 1fr 1.3fr auto; }
   .envrow input { flex: 1; font-size: 13px !important; border-bottom-color: transparent !important; padding: 2px !important; }
   .envrow input:focus { border-bottom-color: var(--tint) !important; }
   .envtheme { font: inherit; font-size: 12px; color: var(--faint); background: transparent; border: 0; border-bottom: 1px solid var(--line); padding: 2px 0; outline: none; cursor: pointer; }
@@ -2367,8 +2368,11 @@ function settingsPanel(tab = "aparencia") {
     const f = S.actWho || "";
     body = `<div class="setrow"><span>Quem pediu</span><div class="seg">${[["", "Todos"], ["pessoa", "Você"], ["faisca", "Faísca"], ["missao", "Missões"], ["repasse", "Repasses"]].map(([v, n]) => `<button class="${f === v ? "on" : ""}" data-h="${on(() => { S.actWho = v; showPop(settingsPanel(tab)); })}">${n}</button>`).join("")}</div></div>
       <div class="actlist" id="actlist" role="list" aria-label="Ferramentas que os agentes usaram"><p class="muted">Carregando…</p></div>
-      <p class="muted" style="margin:8px 0 0">Cada ferramenta que um agente usa, mais nova primeiro. Só o nome da ação fica guardado, nunca o conteúdo.</p>`;
-    setTimeout(() => loadActivity(f), 0);
+      <p class="muted" style="margin:8px 0 0">Cada ferramenta que um agente usa, mais nova primeiro. Só o nome da ação fica guardado, nunca o conteúdo.</p>
+      <h3>${t("Aprovações guardadas")}</h3>
+      <div class="actlist" id="grantlist" role="list" aria-label="${esc(t("Ações liberadas para sempre"))}"><p class="muted">${t("Carregando…")}</p></div>
+      <p class="muted" style="margin:8px 0 0">${t("Pagar, apagar, enviar, compartilhar, publicar e push sempre perguntam. “Sempre” vale só para aquele agente, naquela ação e naquele projeto.")}</p>`;
+    setTimeout(() => { loadActivity(f); loadGrants(); }, 0);
   } else {
     body = `<p class="muted" style="margin:12px 0 4px">Cada ambiente tem seus apps. Troque com Ctrl+Alt+1 a 9 ou rolando sobre os nomes.</p>${S.state.envs.map((e, i) => {
       const c = e.color || ENV_COLORS[i % ENV_COLORS.length];
@@ -3370,8 +3374,30 @@ async function loadActivity(who) {
     return (today ? "" : d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" }) + " ") + d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
   };
   el.innerHTML = rows.length
-    ? rows.map(r => `<div class="actrow${r.resultado === "falhou" ? " fail" : ""}" role="listitem"><span class="t">${when(r.ts)}</span><b>${esc(names[r.agente] || (r.agente ? "agente" : "nesta máquina"))}</b><span class="tool">${esc(r.ferramenta)}${r.resultado === "falhou" ? " · falhou" : ""}</span><span class="who">${esc(WHO[r.quem] || r.quem)}</span></div>`).join("")
+    ? rows.map(r => `<div class="actrow${["falhou", "negou", "sem resposta"].includes(r.resultado) ? " fail" : ""}" role="listitem"><span class="t">${when(r.ts)}</span><b>${esc(names[r.agente] || (r.agente ? "agente" : "nesta máquina"))}</b><span class="tool">${esc(r.ferramenta)}${r.resultado === "usou" ? "" : " · " + esc(actResult(r))}</span><span class="who">${esc(WHO[r.quem] || r.quem)}</span></div>`).join("")
     : `<p class="muted">Nada ainda${who ? " com esse filtro" : ""}. Quando um agente ler, editar ou rodar algo, aparece aqui.</p>`;
+}
+// Aprovações: o que aconteceu com a pergunta, e em que escopo.
+function actResult(r) {
+  const res = { falhou: t("falhou"), negou: t("negou"), liberou: t("liberou"), "sem resposta": t("sem resposta") }[r.resultado] || r.resultado;
+  const scope = { conversation: t("nesta conversa"), always: t("sempre") }[r.escopo];
+  return scope && r.resultado === "liberou" ? res + " " + scope : res;
+}
+// Aprovações guardadas (`/v1/approvals`): o que foi liberado para sempre, cada uma com Revogar.
+async function loadGrants() {
+  let list = [];
+  try { list = (await core("/v1/approvals")).saved || []; } catch (_) {}
+  const el = $("grantlist");
+  if (!el) return;
+  const until = g => g.until ? t("até {0}", new Date(g.until).toLocaleString(undefined, { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })) : t("sem prazo");
+  el.innerHTML = list.length
+    ? list.map(g => `<div class="actrow grant" role="listitem"><b>${esc(g.agent)}</b><span class="tool">${esc(g.action)}</span><span class="t">${esc(g.project_name)} · ${esc(until(g))}</span><button class="link" aria-label="${esc(t("Revogar {0} de {1}", g.action, g.agent))}" data-h="${on(() => revokeGrant(g.id))}">${t("Revogar")}</button></div>`).join("")
+    : `<p class="muted">${t("Nada liberado para sempre. Quando você responder “Sempre” a um agente, aparece aqui.")}</p>`;
+  wirePanel(el);
+}
+async function revokeGrant(id) {
+  try { await fetch("/v1/approvals/saved/" + encodeURIComponent(id), { method: "DELETE", headers: { Authorization: "Bearer " + C.token } }); } catch (_) {}
+  loadGrants();
 }
 async function core(path) {
   const r = await fetch(path, { headers: { Authorization: "Bearer " + C.token } });
