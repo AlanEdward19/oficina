@@ -560,6 +560,8 @@
   .menu { padding: 6px; min-width: 216px; }
   .menu .mi { display: flex; justify-content: space-between; gap: 18px; width: 100%; text-align: left; padding: 8px 12px; border-radius: 8px; line-height: 18px; color: var(--ink) !important; }
   .menu .mi:hover { background: var(--line); }
+  .menu .mi.jl span { max-width: 300px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .menu .note { margin: 2px 12px 8px; max-width: 280px; line-height: 1.4; }
   .menu .mi.danger { color: #e5484d !important; }
   .menu .mi kbd { font: inherit; color: var(--faint); font-size: 11px; }
   .menu .mt { padding: 7px 12px 5px; font-weight: 600; font-size: 12px; color: var(--faint); }
@@ -780,7 +782,7 @@ const DEFAULT_LOOK = { theme: "vidro", position: "baixo", size: null, effect: "a
 const S = {
   state: { envs: [], active: 0, apps: [], look: { ...DEFAULT_LOOK } },
   live: { run: {}, open: [], cpu: null, mem: null, battery: null, trash: 0, downloads: 0 },
-  icons: {}, installed: [], weather: null, usage: null, agents: null, mind: null, github: null, stack: {},
+  icons: {}, jumps: {}, installed: [], weather: null, usage: null, agents: null, mind: null, github: null, stack: {},
   focus: null, pop: null, hover: null, rest: [], mx: null, drag: null,
 };
 const look = () => S.state.look;
@@ -1440,7 +1442,9 @@ function render() {
   });
   // Como pedido em Ajustes › Windows: fixado só aparece se estiver aberto.
   if (lk.pinned === "abertos") for (let i = apps.length - 1; i >= 0; i--) if (!run[s.apps[i].path.toLowerCase()]) apps.splice(i, 1);
-  const open = (S.live.open || []).map(a => ({ key: "o:" + a.path, html: `<div class="it app run${a.front ? " front" : ""}" data-kind="open" data-path="${esc(a.path)}" data-tip="${esc(a.name)}"><div class="face">${appFace(a)}</div><div class="ind"></div></div>` }));
+  // O que a pessoa pediu para não mostrar (um app de administrador com janela fantasma, por exemplo).
+  const hidden = lk.hidden_apps || [];
+  const open = (S.live.open || []).filter(a => !hidden.includes(a.path.toLowerCase())).map(a => ({ key: "o:" + a.path, html: `<div class="it app run${a.front ? " front" : ""}" data-kind="open" data-path="${esc(a.path)}" data-tip="${esc(a.name)}"><div class="face">${appFace(a)}</div><div class="ind"></div></div>` }));
   const wtile = (id, w) => `<div class="it w ${w.cls}" data-kind="w" data-w="${id}" data-tip="${esc(w.tip)}"><div class="face"${w.style ? ` style="${w.style}"` : ""}>${w.html}</div>${w.badge ? `<div class="badge">${w.badge > 99 ? "99+" : w.badge}</div>` : ""}</div>`;
   const startW = allWidgets().includes("iniciar") && widget("iniciar");
   const start = startW ? [{ key: "w:iniciar", html: wtile("iniciar", startW) }] : [];
@@ -2113,15 +2117,15 @@ function context(el) {
   const k = el.dataset.kind;
   let items = [];
   if (k === "app" || k === "open") {
-    const pinned = k === "app", running = el.classList.contains("run");
-    items = [["t", el.dataset.tip],
-      running ? ["Mostrar", () => ipc("open:" + el.dataset.path)] : ["Abrir", () => { launchFx(el); ipc("open:" + el.dataset.path); }],
-      ["Nova janela", () => ipc("new:" + el.dataset.path), "Shift+clique"],
-      ["Mostrar na pasta", () => ipc("reveal:" + el.dataset.path)], ["Ícone…", () => showPop(iconPanel(el.dataset.path, el.dataset.tip), el)], "-",
-      pinned ? ["Tirar da Dock", () => { el.classList.add("poof"); setTimeout(() => ipc("remove:" + el.dataset.path), 280); }]
-             : ["Manter na Dock", () => ipc("pin:" + JSON.stringify({ name: el.dataset.tip, path: el.dataset.path }))]];
-    if (S.state.envs.length > 1 && pinned) items.push(["Mandar para…", () => showPop(menu(S.state.envs.map((e, i) => i === S.state.active ? null : [e.name, () => ipc(`send:${i}:${el.dataset.path}`)]).filter(Boolean)), el)]);
-    if (running) items.push("-", ["Fechar janelas", () => ipc("close:" + el.dataset.path), "", "danger"]);
+    // As ações do próprio app (Jump List) chegam do Windows num instante; na
+    // primeira vez o menu espera um pouco por elas para não crescer depois de aberto.
+    const path = el.dataset.path;
+    clearTimeout(S.jumpT);
+    const show = () => { clearTimeout(S.jumpT); S.jumpT = null; showPop(menu(appMenu(el)), el); S.ctxEl = el; };
+    ipc("jump:" + path);
+    if (S.jumps[path] || !window.ipc) show();
+    else { S.jumpFor = path; S.jumpShow = show; S.jumpT = setTimeout(show, 150); }
+    return;
   } else if (k === "w") {
     const id = el.dataset.w;
     const name = WIDGETS.find(w => w[0] === id)[1];
@@ -2157,6 +2161,32 @@ function context(el) {
   }
   showPop(menu(items), el);
 }
+/// O menu de um app: as ações dele (como na barra de tarefas), depois as da Dock.
+function appMenu(el) {
+  const path = el.dataset.path, pinned = el.dataset.kind === "app", running = el.classList.contains("run");
+  const jumps = (S.jumps[path] || []).map((j, n) => ({ ...j, n }));
+  const act = j => [j.title.length > 60 ? j.title.slice(0, 58) + "…" : j.title, () => { if (!running) launchFx(el); ipc(`jumpdo:${j.n}:${path}`); }, "", "jl"];
+  const items = [["t", el.dataset.tip]];
+  const groups = [...new Set(jumps.map(j => j.group).filter(Boolean))];
+  for (const g of groups) items.push(["t", g], ...jumps.filter(j => j.group === g).map(act));
+  const tasks = jumps.filter(j => !j.group);
+  if (tasks.length) items.push(...(groups.length ? [["t", "Tarefas"]] : []), ...tasks.map(act));
+  if (jumps.length) items.push("-");
+  // "Nova janela" do próprio app já faz o mesmo que a nossa.
+  const ownNew = tasks.some(j => /^(nova janela|new window)$/i.test(j.title.trim()));
+  items.push(running ? ["Mostrar", () => ipc("open:" + path)] : ["Abrir", () => { launchFx(el); ipc("open:" + path); }],
+    ...(ownNew ? [] : [["Nova janela", () => ipc("new:" + path), "Shift+clique"]]),
+    ["Mostrar na pasta", () => ipc("reveal:" + path)], ["Ícone…", () => showPop(iconPanel(path, el.dataset.tip), el)], "-",
+    pinned ? ["Tirar da Dock", () => { el.classList.add("poof"); setTimeout(() => ipc("remove:" + path), 280); }]
+           : ["Manter na Dock", () => ipc("pin:" + JSON.stringify({ name: el.dataset.tip, path }))]);
+  if (!pinned) items.push(["Não mostrar na Dock", () => hideApp(path)]);
+  if (S.state.envs.length > 1 && pinned) items.push(["Mandar para…", () => showPop(menu(S.state.envs.map((e, i) => i === S.state.active ? null : [e.name, () => ipc(`send:${i}:${path}`)]).filter(Boolean)), el)]);
+  if (running) items.push("-", ["Fechar janelas", () => ipc("close:" + path), "", "danger"]);
+  return items;
+}
+function hideApp(path) {
+  setLook({ hidden_apps: [...new Set([...(look().hidden_apps || []), path.toLowerCase()])] });
+}
 function barMenu() {
   return [["t", "Dock"], ["Adicionar app…", () => openPicker()], "-", ["Ajustes da Dock…", () => showPop(settingsPanel())], ["Widgets…", () => showPop(settingsPanel("widgets"))], ["Ambientes…", () => showPop(settingsPanel("ambientes"))], "-",
     ["Ocultar automaticamente", () => ipc("autohide")]].concat(pileOn() && pileAvg() >= .5 ? [["Limpar a neve", plowSnow]] : []).concat(pileOn() && men.length ? [["Trocar a roupa dos bonecos", dressMen], ["Desmanchar os bonecos de neve", meltMen]] : [])
@@ -2167,6 +2197,7 @@ function barMenu() {
 
 function showPop(html, anchor) {
   const pop = $("pop");
+  S.ctxEl = null;
   // Trocar o que um painel aberto mostra não o faz entrar de novo.
   const enter = !S.pop && !still();
   rest();
@@ -2214,6 +2245,8 @@ function rideDock() {
   $("pop").animate([{ transform: from }, { transform: "none" }], { duration, easing }).currentTime = a.currentTime;
 }
 function closePop() {
+  clearTimeout(S.jumpT);
+  S.jumpT = null;
   if (!S.pop) return;
   S.pop = null;
   ipc("pop:0");
@@ -2315,6 +2348,7 @@ function settingsPanel(tab = "aparencia") {
       <div class="setrow"><span>Monitores</span>${seg("screens", [[null, `Como no Windows (${now})`], ["todos", "Todos"], ["principal", "Só o principal"]])}</div>
       <div class="setrow"><span>Apps abertos</span>${seg("windows_on", [[null, `Como no Windows (${where})`], ["todas", "Em todas as Docks"], ["principal", "Na principal e onde a janela está"], ["onde", "Só onde a janela está"]])}</div>
       <div class="setrow"><span>Apps fixados</span>${seg("pinned", [[null, "Sempre na Dock"], ["abertos", "Só quando estão abertos"]])}</div>
+      ${(lk.hidden_apps || []).length ? `<div class="setrow"><span>Escondidos da Dock</span><div class="chips">${lk.hidden_apps.map(p => `<div class="chip" title="Mostrar de novo" data-h="${on(() => { setLook({ hidden_apps: lk.hidden_apps.filter(x => x !== p) }); showPop(settingsPanel(tab)); })}">${esc(p.split(/[\\/]/).pop().replace(/\.exe$/i, ""))} ✕</div>`).join("")}</div></div>` : ""}
       <div class="setrow"><span>Tecla Windows, relógio e som</span>${seg("menus", [[null, "Menus da Faísca"], ["windows", "Menus do Windows"]])}</div>
       <div style="margin-top:12px"><button data-h="${on(() => { ipc("winset:ms-settings:taskbar"); closePop(); })}">Abrir os ajustes da barra de tarefas</button></div>`;
   } else {
@@ -3750,6 +3784,22 @@ window.Dock = {
     if (S.rising) { if (S.rising.length) S.rising.length = 0; else S.rising.push(open); } else open();
   },
   say(text) { sayHere(String(text).slice(0, 240)); },
+  /// As ações da Jump List de um app, pedidas ao abrir o menu dele.
+  jump(path, list) {
+    const before = JSON.stringify(S.jumps[path] || null);
+    S.jumps[path] = Array.isArray(list) ? list : [];
+    if (S.jumpT && S.jumpFor === path) return S.jumpShow();
+    const el = S.ctxEl;
+    if (S.pop && el && el.dataset.path === path && before !== JSON.stringify(S.jumps[path])) { showPop(menu(appMenu(el)), el); S.ctxEl = el; }
+  },
+  /// O Windows não deixou fechar: o app roda como administrador.
+  closeDenied(path) {
+    const el = [...document.querySelectorAll(".it.app")].find(e => e.dataset.path === path);
+    if (!el) return;
+    el.classList.remove("shake"); void el.offsetWidth; el.classList.add("shake");
+    const open = el.dataset.kind === "open";
+    showPop(`<div class="panel menu"><div class="mt">${esc(el.dataset.tip)}</div><p class="muted note">Ele está aberto como administrador, e o Windows não deixa a Dock fechá-lo. Feche pelo próprio app${open ? " ou tire ele daqui" : ""}.</p>${open ? `<button class="mi" data-h="${on(() => { closePop(); hideApp(path); })}"><span>Não mostrar na Dock</span></button>` : ""}</div>`, el);
+  },
   /// A Faísca saiu para passear (ou voltou): a casinha fica vazia ou cheia.
   away(on) {
     // Ela acabou de sair: o que a casinha dizia vai com ela, não fica falando sozinha.

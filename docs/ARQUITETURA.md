@@ -153,9 +153,12 @@ Roda no core, num ciclo de 500 ms (0,03% de CPU), e fica em `mind.json`.
 - **Memória:** tempo por app e por hora, palavras recorrentes nos pedidos, fatos ditos com "lembre que…",
   roupinhas. Um resumo vai para o cérebro em cada conversa. "Esquecer tudo" apaga o pessoal.
 - **Iniciativas:** quando o impulso de iniciativa sobe e você não está concentrado, escolhe entre roupinha
-  (se o assunto é IA), abrir um app do seu horário, pausa depois de 1h30 de trabalho ou pesquisa na nuvem
+  (com tema tirado do que você faz), abrir um app do seu horário, pausa depois de 1h30 de trabalho ou pesquisa na nuvem
   sobre um interesse. Um bandit aprende o que você aceita. Tudo que gasta tokens pergunta antes.
 - **Roupinhas:** o Claude escolhe peças de um vocabulário fixo e cores; o app só desenha o que é válido.
+  O tema sai do que você faz de verdade: IA, apps usados por horas (Godot vira Game Dev, Figma vira Designer),
+  a linguagem do projeto (Rust vira Rustacean) e a época do ano (Natal, Halloween, festa junina, Carnaval).
+  A frase e os botões mudam de hora em hora; tema recusado não volta (`outfit_no` na memória).
 - **Iniciativas de trabalho:** CI vermelho no PR do branch atual (oferece um agente para investigar), 2h sem commit
   com arquivos alterados e o diário no fim do dia. Durante uma chamada nenhuma iniciativa aparece.
 
@@ -300,6 +303,14 @@ Roda no core, num ciclo de 500 ms (0,03% de CPU), e fica em `mind.json`.
   cortado na borda dela enquanto anda. O lugar fica em `translate` e o movimento em `transform`: juntos, ele
   vinha de lado. Pela tecla Windows com a Dock escondida, os dois sobem juntos, depois de a janela pintar.
   Campo de texto em painel recebe o foco com `preventScroll`: sem isso a página rola atrás dele.
+- **Botão direito num app** traz as ações do próprio app, como a barra de tarefas (a Jump List: "Nova janela
+  InPrivate" do Edge, pastas recentes do VS Code). `desktop/src/jump.rs` lê os arquivos que os apps gravam em
+  `Recent\CustomDestinations`; vale o arquivo mais novo cujas Tarefas apontam para o executável do app. A página
+  pede ao abrir o menu (`jump:`) e devolve só o número da ação (`jumpdo:`). Os recentes do sistema (outro formato,
+  `AutomaticDestinations`) ainda não entram.
+- **Fechar janelas** manda WM_CLOSE. App que pergunta antes ("Fechar todas as abas?") vem para a frente se estava
+  minimizado; app de administrador recusa o pedido e a Dock avisa. App aberto sem estar fixado pode sair da Dock
+  ("Não mostrar na Dock", em `hidden_apps`; volta em Ajustes › Windows).
 - **Quarto da Faísca** (botão direito nela ou bandeja): roupas, caminhas, jeito e mente. O desenho dela é um só
   (`core/ui/faisca.js`), para a janela do pet e a casinha. Dez roupas e cinco caminhas vêm prontas no core
   (`outfit::ready`, `decor::ready`); as outras quem desenha é o Claude, e se ele falhar num tema que já existe pronto,

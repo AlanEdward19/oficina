@@ -13,6 +13,7 @@
 #![cfg_attr(windows, windows_subsystem = "windows")]
 
 mod dock;
+mod jump;
 mod icons;
 mod media;
 mod packs;
@@ -1504,6 +1505,8 @@ fn main() {
     }
     let mut sample = system::Sample::default();
     let mut targets: std::collections::HashMap<String, Option<String>> = std::collections::HashMap::new();
+    // As ações da Jump List que cada menu mostrou: o clique devolve só o número.
+    let mut jumps: std::collections::HashMap<String, Vec<jump::Jump>> = std::collections::HashMap::new();
     // Processador e memória vão à Dock a cada 5 s, não a cada medida: cada
     // número novo redesenha a barra (no Linux sem placa de vídeo, isso pesa).
     let mut cpu_shown = serde_json::Value::Null;
@@ -1868,7 +1871,9 @@ fn main() {
                     if let Some(h) = peek.window_at(peek_at.0, peek_at.1) {
                         match button {
                             MouseButton::Left => system::focus(&[h], false),
-                            MouseButton::Middle => system::close(&[h]),
+                            MouseButton::Middle => {
+                                system::close(&[h]);
+                            }
                             _ => {}
                         }
                         peek.hide(peek_hwnd);
@@ -2141,7 +2146,29 @@ fn main() {
                         }
                     }
                     "new" => system::launch_new(arg),
-                    "close" => system::close(&app_windows(arg, &sample, &mut targets).iter().map(|w| w.hwnd).collect::<Vec<_>>()),
+                    "close" => {
+                        if !system::close(&app_windows(arg, &sample, &mut targets).iter().map(|w| w.hwnd).collect::<Vec<_>>())
+                            && let Some(d) = docks.get(i)
+                        {
+                            let _ = d.view.evaluate_script(&format!("Dock.closeDenied({})", serde_json::json!(arg)));
+                        }
+                    }
+                    "jump" => {
+                        let t = targets.entry(arg.to_string()).or_insert_with(|| dock::target(arg)).clone().unwrap_or_else(|| arg.to_lowercase());
+                        let list = jump::for_app(&t);
+                        if let Some(d) = docks.get(i) {
+                            let _ = d.view.evaluate_script(&format!("Dock.jump({}, {})", serde_json::json!(arg), serde_json::json!(list)));
+                        }
+                        jumps.insert(arg.to_string(), list);
+                    }
+                    "jumpdo" => {
+                        // "índice:caminho do app": a ação que a Dock mostrou por último para ele.
+                        if let Some((n, path)) = arg.split_once(':')
+                            && let Some(j) = n.parse::<usize>().ok().and_then(|n| jumps.get(path)?.get(n))
+                        {
+                            system::launch_with(&j.target, &j.args);
+                        }
+                    }
                     "reveal" => {
                         let t = targets.entry(arg.to_string()).or_insert_with(|| dock::target(arg)).clone();
                         let real = t.and_then(|_| dock::target(arg)).filter(|p| std::path::Path::new(p).exists());

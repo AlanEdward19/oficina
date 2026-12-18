@@ -489,12 +489,39 @@ mod win {
         }
     }
 
-    pub fn close(hwnds: &[isize]) {
-        use windows_sys::Win32::UI::WindowsAndMessaging::{PostMessageW, WM_CLOSE};
+    /// Pede a cada janela para fechar. Falso se o Windows barrou o pedido (app aberto
+    /// como administrador não aceita mensagens de um programa comum).
+    pub fn close(hwnds: &[isize]) -> bool {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{GetLastActivePopup, IsIconic, IsWindow, PostMessageW, SW_RESTORE, SetForegroundWindow, ShowWindow, WM_CLOSE};
+        let mut sent = hwnds.is_empty();
         for h in hwnds {
             // SAFETY: pedir para fechar; o app decide (e pode perguntar se salva).
-            unsafe { PostMessageW(*h as HWND, WM_CLOSE, 0, 0) };
+            sent |= unsafe { PostMessageW(*h as HWND, WM_CLOSE, 0, 0) } != 0;
         }
+        // Quem pergunta antes de fechar ("Fechar todas as abas?") pergunta dentro da
+        // janela; minimizada, ninguém veria. Daqui a pouco, se ela ainda está lá com
+        // uma pergunta aberta, ela vem para a frente.
+        let left = hwnds.to_vec();
+        std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(900));
+            for h in left {
+                // SAFETY: janelas que podem ter fechado: IsWindow confere antes.
+                unsafe {
+                    let w = h as HWND;
+                    if IsWindow(w) == 0 {
+                        continue;
+                    }
+                    let ask = GetLastActivePopup(w);
+                    if !ask.is_null() && ask != w {
+                        if IsIconic(w) != 0 {
+                            ShowWindow(w, SW_RESTORE);
+                        }
+                        SetForegroundWindow(ask);
+                    }
+                }
+            }
+        });
+        sent
     }
 
     /// Aperta uma combinação de teclas do sistema (Win, Win+A, mídia…).
@@ -665,11 +692,15 @@ pub fn focus(hwnds: &[isize], was_front: bool) {
     let _ = (hwnds, was_front);
 }
 
-pub fn close(hwnds: &[isize]) {
+/// Falso se o Windows não deixou pedir (app de administrador).
+pub fn close(hwnds: &[isize]) -> bool {
     #[cfg(windows)]
-    win::close(hwnds);
+    return win::close(hwnds);
     #[cfg(not(windows))]
-    let _ = hwnds;
+    {
+        let _ = hwnds;
+        true
+    }
 }
 
 /// Teclas que a Dock aperta pelo usuário: o Iniciar, os Ajustes rápidos, a
@@ -921,6 +952,31 @@ pub fn reveal(path: &str) {
 }
 
 /// Uma janela nova de um programa (Shift+clique ou botão do meio).
+/// Roda um programa com argumentos (as ações da Jump List).
+pub fn launch_with(path: &str, args: &str) {
+    #[cfg(windows)]
+    win::open(path, Some(args).filter(|a| !a.is_empty()));
+    #[cfg(not(windows))]
+    let _ = std::process::Command::new(path).args(args.split_whitespace()).spawn();
+}
+
+/// Texto "@arquivo,-id" ou "@{pacote?ms-resource://…}": o que ele quer dizer no idioma do Windows.
+pub fn indirect(text: &str) -> String {
+    #[cfg(windows)]
+    if text.starts_with('@') {
+        let src: Vec<u16> = text.encode_utf16().chain(Some(0)).collect();
+        let mut buf = vec![0u16; 512];
+        // SAFETY: origem terminada em zero e buffer do tamanho informado.
+        if unsafe { windows_sys::Win32::UI::Shell::SHLoadIndirectString(src.as_ptr(), buf.as_mut_ptr(), buf.len() as u32, std::ptr::null_mut()) } >= 0 {
+            let n = buf.iter().position(|&c| c == 0).unwrap_or(0);
+            if n > 0 {
+                return String::from_utf16_lossy(&buf[..n]);
+            }
+        }
+    }
+    text.to_string()
+}
+
 pub fn launch_new(path: &str) {
     #[cfg(windows)]
     win::open(path, None);
