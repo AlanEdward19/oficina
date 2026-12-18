@@ -533,7 +533,7 @@ async fn activity(State(app): State<App>, uri: axum::http::Uri) -> impl IntoResp
     Json(app.engine.audit.recent(quem.as_deref(), limite.min(1000)))
 }
 
-/// Aprovações: as perguntas abertas e o que foi liberado para sempre.
+/// Aprovações: as perguntas abertas e o que foi aprovado para sempre.
 async fn approvals_list(State(app): State<App>) -> impl IntoResponse {
     let a = &app.engine.approvals;
     Json(serde_json::json!({ "pending": a.pending_list(), "saved": a.saved(approvals::now_ms()) }))

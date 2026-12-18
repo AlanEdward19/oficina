@@ -89,7 +89,7 @@ Autenticação por `Authorization: Bearer <token>`, exceto `health`. Escuta só 
 | `POST /v1/messages` | `{text, target?: auto\|chat\|cloud\|machine, machine?}` |
 | `GET /v1/tasks`, `GET /v1/tasks/{id}` | Estado |
 | `POST /v1/tasks/{id}/approve`, `/cancel` | Aprovar ou cancelar |
-| `GET /v1/approvals`, `POST /v1/approvals/{id}`, `DELETE /v1/approvals/saved/{id}` | Aprovações por nome de ação: perguntas abertas e liberadas para sempre; responder com `{decision, scope, until?}` (uma vez, nesta conversa, sempre para agente + ação + projeto, ou negar). O agente pergunta pelo `--permission-prompt-tool`, um MCP do núcleo em `POST /mcp/{senha}` que só é chamado quando a ação não está liberada (`core/src/approvals.rs`, [APROVACOES.md](APROVACOES.md)) |
+| `GET /v1/approvals`, `POST /v1/approvals/{id}`, `DELETE /v1/approvals/saved/{id}` | Aprovações por nome de ação: aprovações abertas e aprovadas para sempre; responder com `{decision, scope, until?}` (Aprovar uma vez, nesta conversa ou sempre para agente + ação + projeto, ou Recusar). O agente pergunta pelo `--permission-prompt-tool`, um MCP do núcleo em `POST /mcp/{senha}` que só é chamado quando a ação não está liberada (`core/src/approvals.rs`, [APROVACOES.md](APROVACOES.md)) |
 | `GET /v1/undo` | Pontos de restauração, mais novo primeiro: `tarefa`, `projeto`, `ts`, `estado` (`pode`, `rodando`, `desfeita`, `sem_git`), `texto` e `agente` (`core/src/undo.rs`) |
 | `GET /v1/tasks/{id}/undo`, `POST /v1/tasks/{id}/undo` | Prévia de desfazer (`arquivos` com `acao` volta/apaga/recria e `conflito`, `commits` com `enviado`, ou `motivo`) e desfazer (`{sobrescrever: [caminhos em conflito que voltam mesmo assim]}`) |
 | `GET /v1/usage`, `POST /v1/usage/refresh` | Limites e tokens; responde na hora e atualiza em segundo plano |
@@ -97,7 +97,7 @@ Autenticação por `Authorization: Bearer <token>`, exceto `health`. Escuta só 
 | `GET/POST /v1/settings`, `GET /v1/factory` | Ajustes da assistente; agentes e equipes |
 | `POST /v1/agents`, `DELETE /v1/agents/{id}`, `POST …/missions`, `POST …/team` | Agentes e missões |
 | `GET /v1/agents` | Presença: a Faísca e cada agente com `estado` (ocioso, trabalhando, aguardando_aprovacao, concluido, falhou), `tarefa_id`, `etapa`, `progresso`, `cor`, `icone`, `falhas_seguidas`, `avisar` (regra de fadiga: só a primeira falha depois de um sucesso pede atenção; as seguintes ficam no contador) e, esperando aprovação, `approval: { id, action, agent, project, scopes }` (`core/src/crew.rs`) |
-| `GET /v1/activity?quem=&limite=` | Registro de atividade: cada ferramenta que um agente usou (`usou`) ou que voltou com erro (`falhou`), as respostas às aprovações (`liberou`, `negou`, `sem resposta`, com `escopo`), com a tarefa, o agente e quem pediu (`pessoa`, `faisca`, `missao`, `repasse`). Só o nome da ação, nunca o conteúdo. Fica em `atividade.jsonl`, que vira `atividade.1.jsonl` aos 2 MB (`core/src/audit.rs`) |
+| `GET /v1/activity?quem=&limite=` | Registro de atividade: cada ferramenta que um agente usou (`usou`) ou que voltou com erro (`falhou`), as respostas às aprovações (`aprovou`, `recusou`, `sem resposta`, com `escopo`), com a tarefa, o agente e quem pediu (`pessoa`, `faisca`, `missao`, `repasse`). Só o nome da ação, nunca o conteúdo. Fica em `atividade.jsonl`, que vira `atividade.1.jsonl` aos 2 MB (`core/src/audit.rs`) |
 | `POST /v1/teams`, `DELETE /v1/teams/{id}` | Equipes |
 | `GET /v1/meetings`, `POST /v1/meetings`, `GET/DELETE /v1/meetings/{id}` | Reuniões transcritas |
 | `POST /v1/meetings/{id}/segments`, `…/end`, `…/summarize` | Falas, fim e resumo (o resumo gasta tokens) |
@@ -239,7 +239,7 @@ Roda no core, num ciclo de 500 ms (0,03% de CPU), e fica em `mind.json`.
   menu, escreve em `HKCU\…\Run`. Clique no ícone da bandeja abre a conversa.
 - **Atividade** (Ajustes da Dock, só em casa): a lista do `/v1/activity`, mais nova primeiro, com filtro por quem
   pediu (você, Faísca, missões, repasses). Falhas e recusas em vermelho. Abaixo, "Aprovações guardadas": o que foi
-  liberado para sempre, cada uma com "Revogar". A lista aberta da ilha termina em "Ver atividade", que traz a
+  aprovado para sempre, cada uma com "Revogar". A lista aberta da ilha termina em "Ver atividade", que traz a
   Dock e abre essa aba (`Dock.settings(tab)`). Com dois ou mais agentes trabalhando, ao lado aparece "Parar todos (N)",
   que cancela as tarefas de todos de uma vez.
 - **Desfazer** (embaixo da Atividade): cada tarefa com ponto de restauração ganha "Desfazer…", que abre a prévia ("Volta 3

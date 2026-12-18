@@ -2380,8 +2380,8 @@ function settingsPanel(tab = "aparencia") {
       <div class="actlist" id="actlist" role="list" aria-label="Ferramentas que os agentes usaram"><p class="muted">Carregando…</p></div>
       <p class="muted" style="margin:8px 0 0">Cada ferramenta que um agente usa, mais nova primeiro. Só o nome da ação fica guardado, nunca o conteúdo.</p>
       <h3>${t("Aprovações guardadas")}</h3>
-      <div class="actlist" id="grantlist" role="list" aria-label="${esc(t("Ações liberadas para sempre"))}"><p class="muted">${t("Carregando…")}</p></div>
-      <p class="muted" style="margin:8px 0 0">${t("Pagar, apagar, enviar, compartilhar, publicar e push sempre perguntam. “Sempre” vale só para aquele agente, naquela ação e naquele projeto.")}</p>
+      <div class="actlist" id="grantlist" role="list" aria-label="${esc(t("Ações aprovadas para sempre"))}"><p class="muted">${t("Carregando…")}</p></div>
+      <p class="muted" style="margin:8px 0 0">${t("Pagar, apagar, enviar, compartilhar, publicar e push sempre pedem aprovação. “Sempre” vale só para aquele agente, naquela ação e naquele projeto.")}</p>
       <h3>${t("Desfazer tarefas")}</h3><div id="undolist" role="list" aria-label="${t("Tarefas que dá para desfazer")}"></div>`;
     setTimeout(() => { loadActivity(f); loadGrants(); loadUndo(); }, 0);
   } else {
@@ -3383,16 +3383,16 @@ async function loadActivity(who) {
     return (today ? "" : d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" }) + " ") + d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
   };
   el.innerHTML = rows.length
-    ? rows.map(r => `<div class="actrow${["falhou", "negou", "sem resposta"].includes(r.resultado) ? " fail" : ""}" role="listitem"><span class="t">${when(r.ts)}</span><b>${esc(names[r.agente] || (r.agente ? "agente" : "nesta máquina"))}</b><span class="tool">${esc(t(r.ferramenta))}${r.resultado === "usou" ? "" : " · " + esc(actResult(r))}</span><span class="who">${esc(WHO[r.quem] || r.quem)}</span></div>`).join("")
+    ? rows.map(r => `<div class="actrow${["falhou", "recusou", "sem resposta"].includes(r.resultado) ? " fail" : ""}" role="listitem"><span class="t">${when(r.ts)}</span><b>${esc(names[r.agente] || (r.agente ? "agente" : "nesta máquina"))}</b><span class="tool">${esc(t(r.ferramenta))}${r.resultado === "usou" ? "" : " · " + esc(actResult(r))}</span><span class="who">${esc(WHO[r.quem] || r.quem)}</span></div>`).join("")
     : `<p class="muted">Nada ainda${who ? " com esse filtro" : ""}. Quando um agente ler, editar ou rodar algo, aparece aqui.</p>`;
 }
 // Aprovações: o que aconteceu com a pergunta, e em que escopo.
 function actResult(r) {
-  const res = { falhou: t("falhou"), negou: t("negou"), criou: t("criou"), desfez: t("desfez"), liberou: t("liberou"), "sem resposta": t("sem resposta") }[r.resultado] || r.resultado;
+  const res = { falhou: t("falhou"), recusou: t("recusou"), aprovou: t("aprovou"), criou: t("criou"), desfez: t("desfez"), "sem resposta": t("sem resposta") }[r.resultado] || r.resultado;
   const scope = { conversation: t("nesta conversa"), always: t("sempre") }[r.escopo];
-  return scope && r.resultado === "liberou" ? res + " " + scope : res;
+  return scope && r.resultado === "aprovou" ? res + " " + scope : res;
 }
-// Aprovações guardadas (`/v1/approvals`): o que foi liberado para sempre, cada uma com Revogar.
+// Aprovações guardadas (`/v1/approvals`): o que foi aprovado para sempre, cada uma com Revogar.
 async function loadGrants() {
   let list = [];
   try { list = (await core("/v1/approvals")).saved || []; } catch (_) {}
@@ -3401,7 +3401,7 @@ async function loadGrants() {
   const until = g => g.until ? t("até {0}", new Date(g.until).toLocaleString(undefined, { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })) : t("sem prazo");
   el.innerHTML = list.length
     ? list.map(g => `<div class="actrow grant" role="listitem"><b>${esc(g.agent)}</b><span class="tool">${esc(g.action)}</span><span class="t">${esc(g.project_name)} · ${esc(until(g))}</span><button class="link" aria-label="${esc(t("Revogar {0} de {1}", g.action, g.agent))}" data-h="${on(() => revokeGrant(g.id))}">${t("Revogar")}</button></div>`).join("")
-    : `<p class="muted">${t("Nada liberado para sempre. Quando você responder “Sempre” a um agente, aparece aqui.")}</p>`;
+    : `<p class="muted">${t("Nenhuma aprovação guardada. Quando você aprovar uma ação para sempre, ela aparece aqui.")}</p>`;
   wirePanel(el);
 }
 async function revokeGrant(id) {
