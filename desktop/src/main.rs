@@ -145,6 +145,21 @@ fn rest_view(view: &WebView, rest: bool) {
     }
 }
 
+/// Todo WebView da Oficina nasce daqui. No Windows, os argumentos do navegador
+/// são os mesmos em todos (o WebView2 recusa argumentos diferentes na mesma
+/// pasta) e as páginas, todas do mesmo núcleo, dividem um processo de página só
+/// (`--process-per-site`) em vez de um por janela.
+fn view_builder(context: &mut wry::WebContext) -> WebViewBuilder<'_> {
+    let b = WebViewBuilder::new_with_web_context(context);
+    #[cfg(windows)]
+    let b = {
+        use wry::WebViewBuilderExtWindows;
+        // Os três primeiros são os que o wry já põe sozinho.
+        b.with_additional_browser_args("--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection --process-per-site")
+    };
+    b
+}
+
 /// Onde o WebView2 guarda os dados das páginas. No Windows fica fixo em
 /// %LOCALAPPDATA%\Oficina\WebView2: sem isso ele cria `Oficina.exe.WebView2` ao
 /// lado do executável, o que falha numa pasta só de leitura e recomeça do zero
@@ -394,7 +409,7 @@ fn make_ilha(target: &tao::event_loop::EventLoopWindowTarget<UserEvent>, mode: &
     #[cfg(target_os = "linux")]
     linux::float(&win, linux::Role::Ilha);
     let p = proxy.clone();
-    let view = WebViewBuilder::new_with_web_context(&mut web_context())
+    let view = view_builder(&mut web_context())
         .with_transparent(true)
         .with_initialization_script(mode.script())
         .with_url(mode.page("ilha.html"))
@@ -1356,7 +1371,7 @@ fn make_dock(target: &tao::event_loop::EventLoopWindowTarget<UserEvent>, i: usiz
     #[cfg(windows)]
     square_corners(&win);
     let p = proxy.clone();
-    let view: WebView = WebViewBuilder::new_with_web_context(&mut web_context())
+    let view: WebView = view_builder(&mut web_context())
         .with_transparent(true)
         .with_initialization_script(mode.script())
         .with_url(mode.page("dock.html"))
@@ -1833,12 +1848,15 @@ fn main() {
     let mut dock_peek_until: Option<Instant> = None;
     let mut docks: Vec<DockWin> = make_docks(&event_loop, &mode, &proxy);
     // A Faísca e a ilha depois da Dock: o primeiro WebView paga a partida do
-    // motor (perto de 1 s), e quem a pessoa espera ver primeiro é a Dock.
+    // motor (perto de 1 s), e quem a pessoa espera ver primeiro é a Dock. A
+    // página da Faísca só carrega quando a Dock avisa que está pronta (ou em 3 s):
+    // assim as duas não disputam o processador na abertura.
+    let mut pet_wait = Some((mode.page("pet.html"), Instant::now()));
     let p = proxy.clone();
-    let pet_view: WebView = WebViewBuilder::new_with_web_context(&mut web_context())
+    let pet_view: WebView = view_builder(&mut web_context())
         .with_transparent(true)
         .with_initialization_script(&mode.script())
-        .with_url(mode.page("pet.html"))
+        .with_url("about:blank")
         .with_ipc_handler(move |req| {
             let _ = p.send_event(UserEvent::Pet(req.body().clone()));
         })
@@ -2096,7 +2114,7 @@ fn main() {
     let open_chat = move |chat: &mut Option<(Window, WebView)>, target: &tao::event_loop::EventLoopWindowTarget<UserEvent>, show: bool| {
         if chat.is_none() {
             let Ok(win) = WindowBuilder::new().with_title(tr("Faísca")).with_visible(false).with_inner_size(LogicalSize::new(440.0, 640.0)).build(target) else { return };
-            let Ok(view) = WebViewBuilder::new_with_web_context(&mut web_context()).with_initialization_script(&chat_script).with_url(&chat_url).attach(&win) else { return };
+            let Ok(view) = view_builder(&mut web_context()).with_initialization_script(&chat_script).with_url(&chat_url).attach(&win) else { return };
             *chat = Some((win, view));
         }
         if let (true, Some((win, view))) = (show, chat.as_ref()) {
@@ -2245,6 +2263,11 @@ fn main() {
                         if dock_data.visible {
                             set_taskbar_visible(false);
                         }
+                    }
+                }
+                if pet_wait.as_ref().is_some_and(|(_, at)| at.elapsed() >= Duration::from_secs(3)) {
+                    if let Some((url, _)) = pet_wait.take() {
+                        let _ = pet_view.load_url(&url);
                     }
                 }
                 // A sobreposição de captura sumiu sem aviso: confere de carona neste acordar.
@@ -2721,6 +2744,9 @@ fn main() {
                 let mut changed = false;
                 match cmd {
                     "ready" => {
+                        if let Some((url, _)) = pet_wait.take() {
+                            let _ = pet_view.load_url(&url);
+                        }
                         if let (false, Some(d)) = (media_last.is_empty(), docks.get(i)) {
                             let _ = d.view.evaluate_script(&format!("Dock.media({media_last})"));
                         }
@@ -3237,6 +3263,8 @@ fn main() {
                             if let Some(t) = &tray {
                                 let _ = t.set_tooltip(Some(tr("Faísca (botão direito: menu)")));
                             }
+                            // Já carrega no idioma novo; não precisa esperar a Dock.
+                            pet_wait = None;
                             let _ = pet_view.load_url(&mode.page("pet.html"));
                             for d in &docks {
                                 let _ = d.view.load_url(&mode.page("dock.html"));

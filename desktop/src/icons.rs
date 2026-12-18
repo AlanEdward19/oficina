@@ -48,21 +48,34 @@ fn file(path: &str) -> Option<PathBuf> {
     Some(dir()?.join(name(path, dock::BIG_ICONS.load(Ordering::Relaxed))))
 }
 
-/// O ícone guardado, se houver.
+/// O ícone guardado, se houver. Um guardado sem compressão (versões antigas) é
+/// comprimido e regravado na primeira leitura.
 pub fn cached(path: &str) -> Option<Vec<u8>> {
-    fs::read(file(path)?).ok().filter(|b| b.starts_with(b"\x89PNG") && b.ends_with(b"IEND\xaeB`\x82"))
+    let f = file(path)?;
+    let png = fs::read(&f).ok().filter(|b| b.starts_with(b"\x89PNG") && b.ends_with(b"IEND\xaeB`\x82"))?;
+    match dock::repack(&png) {
+        Some(small) => {
+            save(&f, &small);
+            Some(small)
+        }
+        None => Some(png),
+    }
+}
+
+/// Grava ao lado e troca: ninguém lê um arquivo pela metade.
+fn save(f: &Path, png: &[u8]) {
+    let part = f.with_extension(format!("{}-{:?}", std::process::id(), std::thread::current().id()).replace(['(', ')'], ""));
+    let _ = fs::create_dir_all(f.parent().unwrap_or(f));
+    if fs::write(&part, png).is_ok() && fs::rename(&part, f).is_err() {
+        let _ = fs::remove_file(&part);
+    }
 }
 
 /// Tira o ícone do Shell e guarda para a próxima vez.
 pub fn fetch(path: &str) -> Option<Vec<u8>> {
     let png = dock::icon_png(path)?;
     if let Some(f) = file(path) {
-        // Grava ao lado e troca: ninguém lê um arquivo pela metade.
-        let part = f.with_extension(format!("{}-{:?}", std::process::id(), std::thread::current().id()).replace(['(', ')'], ""));
-        let _ = fs::create_dir_all(f.parent().unwrap_or(&f));
-        if fs::write(&part, &png).is_ok() && fs::rename(&part, &f).is_err() {
-            let _ = fs::remove_file(&part);
-        }
+        save(&f, &png);
     }
     Some(png)
 }
