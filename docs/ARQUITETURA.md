@@ -230,7 +230,7 @@ Roda no core, num ciclo de 500 ms (0,03% de CPU), e fica em `mind.json`.
   mente no Mac e as respostas são faladas com a voz do Windows. Se ninguém responde, o app liga o `oficinad` local e a
   Faísca mora ali.
 - **Ligar e desligar.** Uma Oficina só por sessão (mutex `Local\OficinaFaisca`): abrir de novo pelo Menu Iniciar só traz a
-  conversa da que já está aberta. **Sair da Oficina** fica no botão direito da Faísca (o mesmo menu da bandeja), da Dock e
+  conversa da que já está aberta. Se a que está aberta já está saindo (Sair e abrir de novo na sequência), a nova espera ela terminar (evento `Local\OficinaFaiscaSaindo`, até 10 s) e fica no lugar. **Sair da Oficina** fica no botão direito da Faísca (o mesmo menu da bandeja), da Dock e
   do ícone da bandeja; devolve a barra de tarefas e desliga o `oficinad` pelo `POST /v1/quit`, que guarda tudo antes de
   sair. Antes o core ficava ligado depois de "Sair". Se o app cair, a barra de tarefas volta. "Iniciar com o Windows", no
   menu, escreve em `HKCU\…\Run`. Clique no ícone da bandeja abre a conversa.

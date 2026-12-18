@@ -465,7 +465,10 @@ fn find_faisca(search: bool) -> Option<(Mode, bool)> {
 /// guardando tudo (o pedido `/v1/quit`); se não responder, é encerrado.
 fn shutdown(mode: &Mode) {
     #[cfg(windows)]
-    give_back_taskbar();
+    {
+        instance::leaving();
+        give_back_taskbar();
+    }
     if let Mode::Home { token } = mode {
         let _ = http_auth("127.0.0.1", MAIN_PORT, "/v1/quit", token);
         let until = Instant::now() + Duration::from_secs(3);
@@ -486,8 +489,11 @@ fn shutdown(mode: &Mode) {
 /// anterior fechar ("Procurar a Faísca na rede de novo").
 #[cfg(windows)]
 mod instance {
-    use windows_sys::Win32::Foundation::{HANDLE, WAIT_ABANDONED, WAIT_OBJECT_0};
-    use windows_sys::Win32::System::Threading::{CreateEventW, CreateMutexW, INFINITE, SetEvent, WaitForSingleObject};
+    use windows_sys::Win32::Foundation::{CloseHandle, HANDLE, WAIT_ABANDONED, WAIT_OBJECT_0};
+    use windows_sys::Win32::System::Threading::{CreateEventW, CreateMutexW, INFINITE, ResetEvent, SetEvent, WaitForSingleObject};
+
+    /// Aceso enquanto uma Oficina está saindo (evento manual).
+    const LEAVING: &str = r"Local\OficinaFaiscaSaindo";
 
     fn wide(s: &str) -> Vec<u16> {
         s.encode_utf16().chain(Some(0)).collect()
@@ -506,11 +512,35 @@ mod instance {
             if r == WAIT_OBJECT_0 || r == WAIT_ABANDONED {
                 return true;
             }
+            // A outra está saindo (alguém clicou em Sair e abriu de novo logo em
+            // seguida): espera ela terminar e fica no lugar, em vez de desistir.
+            let l = CreateEventW(std::ptr::null(), 1, 0, wide(LEAVING).as_ptr());
+            if !l.is_null() && WaitForSingleObject(l, 0) == WAIT_OBJECT_0 {
+                let r = WaitForSingleObject(m, 10_000);
+                ResetEvent(l);
+                CloseHandle(l);
+                if r == WAIT_OBJECT_0 || r == WAIT_ABANDONED {
+                    return true;
+                }
+            } else if !l.is_null() {
+                CloseHandle(l);
+            }
             let e = CreateEventW(std::ptr::null(), 0, 0, wide(r"Local\OficinaFaiscaAbrir").as_ptr());
             if !e.is_null() {
                 SetEvent(e);
             }
             false
+        }
+    }
+
+    /// Esta Oficina começou a sair: quem abrir agora espera por ela.
+    pub fn leaving() {
+        // SAFETY: nome terminado em zero; o handle fica aberto até o processo acabar.
+        unsafe {
+            let e = CreateEventW(std::ptr::null(), 1, 0, wide(LEAVING).as_ptr());
+            if !e.is_null() {
+                SetEvent(e);
+            }
         }
     }
 
