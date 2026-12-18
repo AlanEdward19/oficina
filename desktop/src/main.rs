@@ -258,6 +258,50 @@ fn join(host: &str, port: u16, home: &str) -> Option<Mode> {
 /// O `oficinad` que este app ligou, para desligar junto ao sair.
 static CORE: std::sync::Mutex<Option<std::process::Child>> = std::sync::Mutex::new(None);
 
+/// `oficinad.log`, na pasta da Oficina: onde o core escreve os erros. Passou de
+/// 1 MB, começa de novo.
+fn core_log() -> Option<fs::File> {
+    let path = data_dir().join("oficinad.log");
+    if fs::metadata(&path).is_ok_and(|m| m.len() > 1 << 20) {
+        return fs::File::create(path).ok();
+    }
+    fs::OpenOptions::new().create(true).append(true).open(path).ok()
+}
+
+/// O `oficinad` que este app ligou parou sozinho? Devolve o código de saída
+/// (-1 sem código). 78 é configuração inválida: reiniciar não resolve.
+fn core_died() -> Option<i32> {
+    let mut c = CORE.lock().ok()?;
+    let status = c.as_mut()?.try_wait().ok()??;
+    Some(status.code().unwrap_or(-1))
+}
+
+/// Avisa que o core não volta. As páginas vêm dele, então no Windows o aviso é
+/// uma caixa do sistema (num fio à parte, para não travar a Dock); fora dele, o balão.
+fn core_alert(text: &str, proxy: &tao::event_loop::EventLoopProxy<UserEvent>) {
+    #[cfg(windows)]
+    {
+        let _ = proxy;
+        let wide = |s: &str| s.encode_utf16().chain(std::iter::once(0)).collect::<Vec<u16>>();
+        let (body, title) = (wide(text), wide("Oficina"));
+        std::thread::spawn(move || unsafe {
+            use windows_sys::Win32::UI::WindowsAndMessaging::{MessageBoxW, MB_ICONWARNING, MB_OK, MB_SETFOREGROUND};
+            MessageBoxW(std::ptr::null_mut(), body.as_ptr(), title.as_ptr(), MB_OK | MB_ICONWARNING | MB_SETFOREGROUND);
+        });
+    }
+    #[cfg(not(windows))]
+    let _ = proxy.send_event(UserEvent::Tell(text.replace("\n\n", " ")));
+}
+
+/// Exit code do `oficinad` com `config.json` inválido (`EX_CONFIG`).
+const CORE_BAD_CONFIG: i32 = 78;
+
+/// Reiniciar o core que caiu agora? Até 5 vezes em 10 minutos; config
+/// inválida nunca (o aviso já diz o que fazer).
+fn core_retry(code: i32, recent: usize) -> bool {
+    code != CORE_BAD_CONFIG && recent < 5
+}
+
 /// Sem outra Oficina na rede: liga o `oficinad` deste computador.
 fn start_home() -> Option<Mode> {
     let healthy = || port_open(MAIN_PORT) && http("127.0.0.1", MAIN_PORT, "GET", "/v1/health", None).is_some_and(|(c, _)| c == 200);
@@ -269,13 +313,17 @@ fn start_home() -> Option<Mode> {
             use std::os::windows::process::CommandExt;
             cmd.creation_flags(0x0800_0000); // sem janela de console
         }
+        // O que ele disser ao parar (config inválida, por exemplo) fica num arquivo.
+        if let Some(log) = core_log() {
+            cmd.stderr(log);
+        }
         let child = cmd.spawn().ok()?;
         if let Ok(mut c) = CORE.lock() {
             *c = Some(child);
         }
-    
         let until = Instant::now() + Duration::from_secs(8);
-        while !healthy() && Instant::now() < until {
+        // Se ele já saiu (config inválida, por exemplo), não adianta esperar.
+        while !healthy() && Instant::now() < until && core_died().is_none() {
             std::thread::sleep(Duration::from_millis(15));
         }
     }
@@ -1491,6 +1539,11 @@ fn main() {
     // um minuto depois de fechada (o histórico volta do núcleo ao abrir de novo).
     let mut chat: Option<(Window, WebView)> = None;
     let mut chat_closed: Option<Instant> = None;
+    // Se o core que este app ligou cair, ele volta sozinho: no máximo 5 vezes em
+    // 10 minutos (depois disso, avisa uma vez e espera).
+    let mut core_check = Instant::now();
+    let mut core_restarts: Vec<Instant> = Vec::new();
+    let reviving = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
 
 
     // A Dock, como no Mac: ambientes, apps fixados e a casinha da Faísca. Uma
@@ -1881,6 +1934,34 @@ fn main() {
                         tray_until = None;
                         if dock_data.visible {
                             set_taskbar_visible(false);
+                        }
+                    }
+                }
+                if home_mode && core_check.elapsed() >= Duration::from_secs(5) {
+                    core_check = Instant::now();
+                    let died = if reviving.load(std::sync::atomic::Ordering::Relaxed) { None } else { core_died() };
+                    if let Some(code) = died {
+                        core_restarts.retain(|t| t.elapsed() < Duration::from_secs(600));
+                        if code == CORE_BAD_CONFIG {
+                            // Avisa uma vez e esquece o processo: só volta quando o app reabrir.
+                            if let Ok(mut c) = CORE.lock() {
+                                *c = None;
+                            }
+                            core_alert("O config.json da Oficina tem um erro, então a Faísca não conseguiu ligar.\n\nO que está errado fica no oficinad.log, na mesma pasta. Corrija e abra a Oficina de novo.", &proxy);
+                        } else if core_retry(code, core_restarts.len()) {
+                            core_restarts.push(Instant::now());
+                            reviving.store(true, std::sync::atomic::Ordering::Relaxed);
+                            let r = reviving.clone();
+                            std::thread::spawn(move || {
+                                let _ = start_home();
+                                r.store(false, std::sync::atomic::Ordering::Relaxed);
+                            });
+                        } else if core_restarts.len() == 5 {
+                            core_restarts.push(Instant::now());
+                            if let Ok(mut c) = CORE.lock() {
+                                *c = None;
+                            }
+                            core_alert("O núcleo da Faísca parou várias vezes seguidas.\n\nO motivo fica no oficinad.log, na pasta da Oficina.", &proxy);
                         }
                     }
                 }
@@ -3148,6 +3229,14 @@ fn settings_tint(token: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn nucleo_caido_volta_mas_config_errada_nao() {
+        assert!(core_retry(1, 0));
+        assert!(core_retry(-1, 4));
+        assert!(!core_retry(1, 5), "5 quedas em 10 minutos: para de tentar");
+        assert!(!core_retry(CORE_BAD_CONFIG, 0), "config inválida: reiniciar não resolve");
+    }
 
     #[test]
     fn ilha_nasce_so_com_agente_ativo() {
