@@ -3256,10 +3256,14 @@ const REDUCE = matchMedia("(prefers-reduced-motion: reduce)");
 /// O relógio da página: de segundo em segundo só quando algo anda por segundo
 /// (foco contando, ponteiro de segundos, pisca-pisca de época); no resto, de
 /// 5 em 5 s, para a página não acordar à toa.
-var tickFast = false;
+var tickFast = false, remindAt = 0, agendaAt = Date.now();
 function wantsFast() { return !!(S.focus || S.timer || watch().running || petMoving() || document.querySelector(".sec") || ["natal", "halloween"].includes(fam(theme()))); }
 function tick() {
   everySecond();
+  // Lembretes a cada 5 s e agenda a cada 30 s, no mesmo despertar do relógio.
+  const at = Date.now();
+  if (at - remindAt >= 4900) { remindAt = at; tickReminders(); }
+  if (at - agendaAt >= 29900) { agendaAt = at; tickAgenda(); }
   tickFast = wantsFast();
   clearTimeout(tickT);
   tickT = setTimeout(tick, tickFast ? 1000 - Date.now() % 1000 + 5 : 5000);
@@ -3642,7 +3646,11 @@ function landFlake(g, x) {
   if (i > 0) pile[i - 1] = Math.min(PILE_MAX, pile[i - 1] + .04);
   if (i < PILE_N - 1) pile[i + 1] = Math.min(PILE_MAX, pile[i + 1] + .04);
 }
+/// O canvas da neve só ganha contexto (e memória) quando há o que desenhar: o
+/// primeiro contexto 2D da página custa centenas de ms e atrasava a Dock ao abrir.
+let snowInk = false;
 function snowCanvas() {
+  snowInk = true;
   const cv = $("snow");
   if (cv.width !== innerWidth * devicePixelRatio || cv.height !== innerHeight * devicePixelRatio) { cv.width = innerWidth * devicePixelRatio; cv.height = innerHeight * devicePixelRatio; }
   const ctx = cv.getContext("2d");
@@ -3741,6 +3749,7 @@ function drawPile(ctx, g, withMen = true) {
 function paintPile() {
   if (snowRun && snowRun.raf) return; // a nevada redesenha sozinha
   if (plowRun) return;
+  if (!pileOn()) { if (snowInk) { const cv = $("snow"); cv.width = cv.height = 0; snowInk = false; } return; }
   const ctx = snowCanvas();
   ctx.clearRect(0, 0, innerWidth, innerHeight);
   drawPile(ctx, pileGeo());
@@ -3778,7 +3787,7 @@ function snow(onSnow) {
   const cv = $("snow");
   if (!onSnow) {
     if (snowRun) { cancelAnimationFrame(snowRun.raf); clearTimeout(snowRun.again); snowRun = null; }
-    cv.getContext("2d").clearRect(0, 0, cv.width, cv.height);
+    if (snowInk) cv.getContext("2d").clearRect(0, 0, cv.width, cv.height);
     paintPile();
     return;
   }
@@ -4060,19 +4069,23 @@ document.addEventListener("mousedown", e => { if (S.pop && !e.target.closest(".p
 window.addEventListener("blur", () => { closePop(); rest(); });
 new ResizeObserver(() => measure()).observe($("stage"));
 
-// Relógio no minuto certo; anéis e foco a cada segundo só se mudarem.
-const minute = () => { refreshWidgets(); setTimeout(minute, 60000 - Date.now() % 60000 + 30); };
+// Relógio no minuto certo; anéis e foco a cada segundo só se mudarem. O que é
+// lido de minuto em minuto (ou mais) vai junto, no mesmo despertar: sem
+// setInterval, a página só acorda pelo relógio (ver tick) e pelo minuto.
+let minutes = 0;
+const minute = () => {
+  minutes++;
+  refreshWidgets();
+  loadUsage(); loadAgents();
+  // O app avisa quando algo muda nela (ver mindSoon); isto é só garantia.
+  loadMind();
+  if (minutes % 5 === 0) loadGithub();
+  if (minutes % 15 === 0) loadAgenda();
+  if (minutes % 20 === 0) loadWeather();
+  setTimeout(minute, 60000 - Date.now() % 60000 + 30);
+};
 setTimeout(minute, 60000 - Date.now() % 60000 + 30);
 tick();
-setInterval(tickReminders, 5000);
-setInterval(tickAgenda, 30000);
-setInterval(loadAgenda, 15 * 60000);
-setInterval(loadWeather, 20 * 60000);
-setInterval(loadUsage, 60000);
-setInterval(loadAgents, 60000);
-// O app avisa quando algo muda nela (ver mindSoon); isto é só garantia.
-setInterval(loadMind, 60000);
-setInterval(loadGithub, 5 * 60000);
 render();
 ipc("ready");
 loadAgenda();

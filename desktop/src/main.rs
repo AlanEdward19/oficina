@@ -1580,6 +1580,9 @@ fn main() {
     // Se o core que este app ligou cair, ele volta sozinho: no máximo 5 vezes em
     // 10 minutos (depois disso, avisa uma vez e espera).
     let mut core_check = Instant::now();
+    // Monitores e área útil são conferidos a cada 3 s, mesmo com o mouse olhado
+    // a cada 250 ms (auto-ocultar): enumerar monitores a cada olhada é à toa.
+    let mut area_check = Instant::now();
     let mut core_restarts: Vec<Instant> = Vec::new();
     let reviving = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
 
@@ -1689,7 +1692,8 @@ fn main() {
         std::thread::spawn(move || {
             let mut sampler = system::Sampler::default();
             loop {
-                let s = sampler.sample(seen.load(std::sync::atomic::Ordering::Relaxed), net.load(std::sync::atomic::Ordering::Relaxed), kbd.load(std::sync::atomic::Ordering::Relaxed));
+                let hidden = pace.load(std::sync::atomic::Ordering::Relaxed) != 0;
+                let s = sampler.sample(seen.load(std::sync::atomic::Ordering::Relaxed), net.load(std::sync::atomic::Ordering::Relaxed), kbd.load(std::sync::atomic::Ordering::Relaxed), hidden);
                 if p.send_event(UserEvent::Live(Box::new(s))).is_err() {
                     break;
                 }
@@ -2025,31 +2029,34 @@ fn main() {
                     peek_hide = None;
                     peek.hide(peek_hwnd);
                 }
-                // Ligaram ou desligaram um monitor: as Docks nascem de novo, uma em cada.
-                let mut ids: Vec<isize> = target.available_monitors().map(|m| monitor_id(&m)).collect();
-                let mut have: Vec<isize> = docks.iter().map(|d| d.id).collect();
-                ids.sort_unstable();
-                have.sort_unstable();
-                if !ids.is_empty() && ids != have {
-                    docks = make_docks(target, &mode, &proxy);
-                    apply_screens(&mut docks, prefs.with_look(&dock_data.look));
-                    home_dock = docks.iter().position(|d| d.main).unwrap_or(0);
-                    refresh_walls(&docks, &proxy);
-                    // A ilha vai para o monitor principal de agora.
-                    ilha_again(&ilha);
-                }
-                for d in &mut docks {
-                    let area = monitor_area(&d.monitor);
-                    if area != d.area {
-                        d.area = area;
-                        place_dock(&d.win, &d.view, d.area, d.monitor.scale_factor(), d.size.0, d.size.1, edge_of(&dock_data.look));
-                        if d.main {
-                            ilha_again(&ilha);
+                if area_check.elapsed() >= Duration::from_secs(3) {
+                    area_check = Instant::now();
+                    // Ligaram ou desligaram um monitor: as Docks nascem de novo, uma em cada.
+                    let mut ids: Vec<isize> = target.available_monitors().map(|m| monitor_id(&m)).collect();
+                    let mut have: Vec<isize> = docks.iter().map(|d| d.id).collect();
+                    ids.sort_unstable();
+                    have.sort_unstable();
+                    if !ids.is_empty() && ids != have {
+                        docks = make_docks(target, &mode, &proxy);
+                        apply_screens(&mut docks, prefs.with_look(&dock_data.look));
+                        home_dock = docks.iter().position(|d| d.main).unwrap_or(0);
+                        refresh_walls(&docks, &proxy);
+                        // A ilha vai para o monitor principal de agora.
+                        ilha_again(&ilha);
+                    }
+                    for d in &mut docks {
+                        let area = monitor_area(&d.monitor);
+                        if area != d.area {
+                            d.area = area;
+                            place_dock(&d.win, &d.view, d.area, d.monitor.scale_factor(), d.size.0, d.size.1, edge_of(&dock_data.look));
+                            if d.main {
+                                ilha_again(&ilha);
+                            }
                         }
                     }
+                    #[cfg(windows)]
+                    fit_windows(&docks, &dock_data);
                 }
-                #[cfg(windows)]
-                fit_windows(&docks, &dock_data);
                 if watching {
                     let now = Instant::now();
                     // Quanto tempo a Dock espera, sem o mouse, para sumir (Ajustes › Aparência).
