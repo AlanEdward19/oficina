@@ -70,7 +70,7 @@ A new outfit or house piece needs two changes: its name goes in the core vocabul
 ### Code style
 
 - Match the style of the surrounding code.
-- Write interface text in Brazilian Portuguese, short and direct.
+- Write interface text in Brazilian Portuguese, short and direct, with the names in [docs/GLOSSARIO.md](docs/GLOSSARIO.md): one name per concept.
 - Screens follow the Bench language in `Theme.swift`: one surface, hierarchy through type and hairlines, one filled action per screen, and an accent taken from Faísca's color. No gradients, cards or rounded fonts.
 - Continuous animation goes to Core Animation, never to per-frame timers in the app.
 - In the web pages (`core/ui/`), nothing animates forever: no `infinite` CSS animation and no endless `requestAnimationFrame`. Each one redraws the window 60 times a second. Use short bursts triggered by an event, or a class toggled by the page's one-second tick, and stop when the page is hidden.
