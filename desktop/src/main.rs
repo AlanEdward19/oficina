@@ -24,6 +24,8 @@ mod system;
 mod tray;
 mod walk;
 mod start;
+#[cfg_attr(not(windows), allow(dead_code))]
+mod frente;
 mod taskbar;
 mod wall;
 #[cfg(any(windows, test))]
@@ -669,6 +671,12 @@ enum UserEvent {
     /// Tocaram na tecla Windows, sozinha.
     #[cfg(windows)]
     WinKey,
+    /// O atalho "Perguntar sobre esta janela": o Iniciar abre já na pergunta.
+    #[cfg(windows)]
+    AskKey,
+    /// Texto selecionado ou copiado (JSON), para a pergunta do Iniciar da Dock de um monitor.
+    #[cfg(windows)]
+    DockSel(usize, String),
     /// Um recado (lembrete, fim do foco): a Faísca fala ou, sem ela à vista, a Dock mostra.
     Tell(String),
     /// A barra de tarefas ou o papel de parede mudaram nas Configurações do Windows.
@@ -1709,6 +1717,12 @@ fn main() {
     // Quem estava na frente quando a tecla Windows abriu o menu: Esc devolve o foco.
     #[cfg(windows)]
     let mut start_from: Option<isize> = None;
+    // A janela que estava na frente quando o Iniciar abriu (só enquanto ele está aberto).
+    #[cfg(windows)]
+    let mut front: Option<frente::Front> = None;
+    // Só a hora da última cópia, para oferecer "Usar o que copiei". O conteúdo, nunca.
+    #[cfg(windows)]
+    frente::watch_clipboard();
     sync_tray(&mut tray_svc, &dock_data.look, &proxy);
 
     // O sistema medido fora do laço de eventos (a cada segundo e meio no
@@ -1800,6 +1814,9 @@ fn main() {
         }
         let _ = m.register(chat_key);
     }
+    // "Perguntar sobre esta janela" (Win+Shift+F), ligado nos Ajustes › Windows.
+    #[cfg(windows)]
+    let (ask_key, mut ask_key_on) = (winkey::ask_key(), false);
     let p = proxy.clone();
     GlobalHotKeyEvent::set_event_handler(Some(move |e: GlobalHotKeyEvent| {
         if e.state == HotKeyState::Pressed {
@@ -2134,6 +2151,10 @@ fn main() {
                 }
             }
             Event::UserEvent(UserEvent::Hotkey(id)) => {
+                #[cfg(windows)]
+                if id == ask_key.id() {
+                    let _ = proxy.send_event(UserEvent::AskKey);
+                }
                 if id == chat_key.id() {
                     match &chat {
                         Some((w, _)) if w.is_visible() => {
@@ -2747,6 +2768,7 @@ fn main() {
                             #[cfg(windows)]
                             if !d.popped {
                                 start_from = None;
+                                front = None;
                             }
                             if d.popped && d.covered {
                                 // Debaixo de uma captura, o painel não sobe para o topo.
@@ -2854,6 +2876,31 @@ fn main() {
                         let recent = prefs.recent;
                         std::thread::spawn(move || {
                             let _ = p.send_event(UserEvent::DockStart(i, start_list(recent)));
+                        });
+                        // Para perguntar à Faísca sobre ela: app e título, nada mais por ora.
+                        #[cfg(windows)]
+                        if let Some(d) = docks.get(i) {
+                            front = start::front(start_from, &sample);
+                            let json = front.as_ref().map_or(serde_json::Value::Null, |f| f.json(frente::copied_recently()));
+                            let _ = d.view.evaluate_script(&format!("Dock.front({json})"));
+                        }
+                    }
+                    // A linha de pergunta apareceu: o texto selecionado, lido de outra thread.
+                    #[cfg(windows)]
+                    "frente-sel" => {
+                        if let Some(h) = front.as_ref().filter(|f| !f.blind).map(|f| f.hwnd) {
+                            let p = proxy.clone();
+                            std::thread::spawn(move || {
+                                let _ = p.send_event(UserEvent::DockSel(i, frente::selection(h).json("selecao").to_string()));
+                            });
+                        }
+                    }
+                    // Tocaram em "Usar o que copiei": só agora a área de transferência é lida.
+                    #[cfg(windows)]
+                    "frente-clip" if front.is_some() => {
+                        let p = proxy.clone();
+                        std::thread::spawn(move || {
+                            let _ = p.send_event(UserEvent::DockSel(i, frente::Sel::from_read(false, frente::read_clipboard()).json("copia").to_string()));
                         });
                     }
                     "power" => start::power(arg),
@@ -3079,7 +3126,13 @@ fn main() {
                 }
             }
             #[cfg(windows)]
-            Event::UserEvent(UserEvent::WinKey) => {
+            Event::UserEvent(UserEvent::DockSel(i, json)) => {
+                if let Some(d) = docks.get(i) {
+                    let _ = d.view.evaluate_script(&format!("Dock.frontSel({json})"));
+                }
+            }
+            #[cfg(windows)]
+            Event::UserEvent(key @ (UserEvent::WinKey | UserEvent::AskKey)) => {
                 // No monitor do mouse, como a Dock; sem Dock nele, na principal.
                 let at = target.cursor_position().ok().and_then(|p| {
                     docks.iter().position(|d| {
@@ -3100,7 +3153,7 @@ fn main() {
                     if !d.popped {
                         let _ = d.view.focus();
                     }
-                    let _ = d.view.evaluate_script("Dock.startKey()");
+                    let _ = d.view.evaluate_script(if matches!(key, UserEvent::AskKey) { "Dock.startKey(true)" } else { "Dock.startKey()" });
                 }
             }
             Event::UserEvent(UserEvent::Tell(text)) => {
@@ -3238,6 +3291,13 @@ fn main() {
                 win_key = winkey::WinKey::start(move || {
                     let _ = p.send_event(UserEvent::WinKey);
                 });
+            }
+        }
+        #[cfg(windows)]
+        if ask_key_on != winkey::ask_wanted(dock_data.visible, &dock_data.look) {
+            ask_key_on = !ask_key_on;
+            if let Some(m) = &hotkeys {
+                let _ = if ask_key_on { m.register(ask_key) } else { m.unregister(ask_key) };
             }
         }
 
