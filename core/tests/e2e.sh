@@ -323,6 +323,13 @@ check 'com você no Mac, o botão da caixa espera' 'ocupada' "$(body -X POST htt
 check 'e ela te avisa' 'Alguém na Sala está me chamando' "$(mind | py 'd["thought"]["text"]')"
 check 'áudio precisa ser WAV' 400 "$(body -o /dev/null -w '%{http_code}' -X POST --data-binary 'não é wav' http://127.0.0.1:7914/v1/body/audio)"
 echo 'dispositivo sem pareamento'
+quiet=$(python3 -c '
+import socket; s=socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.settimeout(1)
+s.sendto(b"oficina?", ("127.0.0.1", 7914))
+try: print(s.recvfrom(64)[0].decode())
+except OSError: print("calada")')
+check 'sem pareamento não se anuncia' 'calada' "$quiet"
+api -o /dev/null -X POST -H 'content-type: application/json' -d '{"on":true}' http://127.0.0.1:7901/v1/bodies/auto
 found=$(python3 -c '
 import socket; s=socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.settimeout(3)
 s.sendto(b"oficina?", ("127.0.0.1", 7914)); print(s.recvfrom(64)[0].decode())')

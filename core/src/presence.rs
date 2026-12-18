@@ -109,10 +109,11 @@ struct Saved {
     auto_accept: bool,
 }
 
-/// Sem pareamento: a porta dos dispositivos abre e eles entram sozinhos.
+/// Instalação nova: a porta dos dispositivos fica fechada e ninguém entra
+/// sozinho. Parear por código abre a porta; quem já usava guarda o que tinha.
 impl Default for Saved {
     fn default() -> Self {
-        Self { bodies: Vec::new(), network: true, auto_accept: true }
+        Self { bodies: Vec::new(), network: false, auto_accept: false }
     }
 }
 
@@ -193,6 +194,12 @@ impl Presences {
         let mut s = self.saved.lock().unwrap();
         s.network = on;
         self.save(&s);
+    }
+
+    /// Responder à descoberta na rede ("oficina?"): só com o aceite automático
+    /// ligado ou com um código de pareamento valendo.
+    pub fn discoverable(&self, now: u64) -> bool {
+        self.saved.lock().unwrap().auto_accept || self.live.lock().unwrap().pairing.as_ref().is_some_and(|(_, until)| now <= *until)
     }
 
     /// Código de 6 dígitos, vale 10 minutos e uma vez.
@@ -627,6 +634,7 @@ mod tests {
     #[test]
     fn dispositivo_se_apresenta_sozinho() {
         let p = presences();
+        p.set_auto_accept(true);
         let (b, new) = p.hello("AA:BB:CC:DD:EE:FF", "", "", "", |r| format!("c-{r}"), 5).unwrap();
         assert!(new);
         assert_eq!((b.name.as_str(), b.room.as_str(), b.conversation.as_str()), ("Caixa 1", "sala", "c-sala"));
@@ -649,5 +657,16 @@ mod tests {
         assert!(farewell("Curta, direta e carinhosa.", "F").contains("tá?"));
         assert!(farewell("Paciente, explica o porquê das coisas", "F").contains("Pensa no que"));
         assert_eq!(farewell("pirata", "F"), "Estão me chamando. Até já!");
+    }
+
+    #[test]
+    fn instalacao_nova_fica_fechada() {
+        let p = presences();
+        assert!(!p.network());
+        assert!(!p.discoverable(100));
+        assert!(p.hello("AA:BB:CC:00:11:22", "", "", "caixa", |_| "c".into(), 100).is_err());
+        p.start_pairing(100);
+        assert!(p.discoverable(200));
+        assert!(!p.discoverable(100 + PAIRING_TTL + 1));
     }
 }

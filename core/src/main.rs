@@ -617,13 +617,14 @@ fn set_body_network(app: &App, on: bool) -> Result<(), String> {
         if let Ok(udp) = std::net::UdpSocket::bind(&addr).and_then(|u| u.set_nonblocking(true).map(|_| u)) {
             if let Ok(udp) = tokio::net::UdpSocket::from_std(udp) {
                 let port = listener_port(&addr);
-                let name = app.engine.name.clone();
+                let engine = app.engine.clone();
                 slot.push(tokio::spawn(async move {
                     let mut buf = [0u8; 64];
                     loop {
                         let Ok((n, from)) = udp.recv_from(&mut buf).await else { continue };
-                        if &buf[..n] == b"oficina?" {
-                            let _ = udp.send_to(format!("oficina:{port}:{name}").as_bytes(), from).await;
+                        // Só se anuncia com o pareamento aberto, e sem dizer o nome do computador.
+                        if &buf[..n] == b"oficina?" && engine.presence.discoverable(usage::now()) {
+                            let _ = udp.send_to(format!("oficina:{port}:").as_bytes(), from).await;
                         }
                     }
                 }));

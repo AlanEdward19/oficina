@@ -186,13 +186,15 @@ Roda no core, num ciclo de 500 ms (0,03% de CPU), e fica em `mind.json`.
 
 - **Uma Faísca, um lugar.** A mente fica no core do Mac ("casa"). Dispositivos são corpos (`presence.rs`); só quem tem a
   posse de presença fala e ouve. Ir para outro lugar manda "saiu" ao anterior e "chegou" ao novo.
-- **Sem pareamento.** O core abre uma porta só para dispositivos (`body_listen`, `0.0.0.0:7879`) e responde ao
-  broadcast UDP `oficina?` com `oficina:<porta>:<nome>`. A caixa se apresenta (`/v1/body/hello`) com o endereço MAC e,
-  com "Aceitar dispositivos sozinha" ligado (o padrão), entra na hora e recebe um token só dela; a Faísca avisa. O mesmo
-  aparelho, regravado, volta como o mesmo dispositivo com token novo. Lá só existem as rotas `/v1/body/*`; a API
-  principal continua só no localhost. O risco: qualquer aparelho da rede pode se apresentar. Por isso as duas chaves
-  em Dispositivos, o "Esquecer", e o que gasta ou mexe no Mac continua pedindo aprovação. O código de 6 dígitos
-  (`/v1/bodies/pairing`) fica para quem desligar o aceite automático.
+- **Porta dos dispositivos fechada por padrão.** O core tem uma porta só para dispositivos (`body_listen`,
+  `0.0.0.0:7879`), mas numa instalação nova ela fica fechada e "Aceitar dispositivos sozinha" vem desligado: nada
+  escuta fora do localhost sem você pedir. Gerar o código de 6 dígitos (`/v1/bodies/pairing`, vale 10 minutos e uma
+  vez) abre a porta; a caixa pareia com ele e recebe um token só dela. Com o aceite automático ligado em
+  Dispositivos, a caixa também pode se apresentar sozinha (`/v1/body/hello`) com o endereço MAC, e a Faísca avisa; o
+  mesmo aparelho, regravado, volta como o mesmo dispositivo com token novo. O broadcast UDP `oficina?` só tem
+  resposta (`oficina:<porta>:`, sem o nome do computador) com o aceite ligado ou um código valendo. Lá só existem as
+  rotas `/v1/body/*`; a API principal continua só no localhost. Quem já usava guarda o que tinha escolhido (as
+  chaves ficam em `presenca.json`).
 - **Voz:** o core pede ao app do Mac a fala sintetizada (`AVSpeechSynthesizer`, WAV 16 kHz) e a transcrição do que a
   caixa gravou (`SFSpeechRecognizer` no Mac). Os áudios ficam só na memória, no máximo 30 ou 24 MB. Sem o app, a caixa
   recebe só o texto.
