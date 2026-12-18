@@ -34,8 +34,9 @@ async function get(path) {
 function speak(text) {
   if (!("speechSynthesis" in window) || !text) return;
   const u = new SpeechSynthesisUtterance(text.replace(/[*_#`>]/g, ""));
-  u.lang = "pt-BR";
-  const v = speechSynthesis.getVoices().find(v => v.lang && v.lang.toLowerCase().startsWith("pt"));
+  u.lang = LOC;
+  const base = LOC.slice(0, 2).toLowerCase();
+  const v = speechSynthesis.getVoices().find(v => v.lang && v.lang.toLowerCase().startsWith(base));
   if (v) u.voice = v;
   speechSynthesis.speak(u);
 }
@@ -243,28 +244,34 @@ function mindEvent(kind) { if (C.mode === "casa") api("/v1/mind/events", [{ kind
 
 /// O que ela responde quando dizem sim.
 function accepted(action) {
-  const t = action && action.type;
-  if (t === "chat") ipc("chat");
-  else if (t === "outfit") Pet.tell("Já volto com a roupa nova!");
-  else if (t === "decor") Pet.tell("Vou arrumar a casinha. Te aviso quando ficar pronta.");
-  else if (t === "open_app") ipc("open-app:" + action.bundle);
-  else if (t === "task") Pet.tell("Mandei um agente pesquisar. Te aviso.");
+  const kind = action && action.type;
+  if (kind === "chat") ipc("chat");
+  else if (kind === "outfit") Pet.tell(t("Já volto com a roupa nova!"));
+  else if (kind === "decor") Pet.tell(t("Vou arrumar a casinha. Te aviso quando ficar pronta."));
+  else if (kind === "open_app") ipc("open-app:" + action.bundle);
+  else if (kind === "task") Pet.tell(t("Mandei um agente pesquisar. Te aviso."));
 }
 
 /// Reage às tarefas: comemora quando termina, murcha quando falha e levanta a
 /// mão quando alguma espera a sua aprovação.
 const work = new Map(), waiting = new Set();
-function taskChanged(t) {
-  if (!t) return;
-  const was = work.get(t.id), end = ["done", "failed", "cancelled"].includes(t.status);
-  if (end) work.delete(t.id); else work.set(t.id, t.status);
-  if (t.status === "awaiting_approval") waiting.add(t.id); else waiting.delete(t.id);
+function taskChanged(task) {
+  if (!task) return;
+  const was = work.get(task.id), end = ["done", "failed", "cancelled"].includes(task.status);
+  if (end) work.delete(task.id); else work.set(task.id, task.status);
+  if (task.status === "awaiting_approval") waiting.add(task.id); else waiting.delete(task.id);
   if ($("faisca").classList.toggle("waiting", waiting.size > 0) !== !!Pet.bang) { Pet.bang = waiting.size > 0; ipc("waiting:" + (Pet.bang ? 1 : 0)); }
-  if (!was || !end || t.status === "cancelled") return;
-  const ok = t.status === "done";
+  if (!was || !end || task.status === "cancelled") return;
+  const ok = task.status === "done";
   if (!Pet.atHome) { if (ok) Pet.play("spin", 650); Pet.face(ok ? "feliz" : "triste", 4000); }
   // Roupa e casinha ela mesma pediu ou prometeu: conta como foi.
-  if (/^(Criar roupinha|Decorar casinha)/.test(t.text || "")) Pet.tell(ok ? t.output : /executar o claude/i.test(t.error) ? "Para criar coisas novas eu preciso do Claude Code instalado neste computador. As do meu quarto já vêm prontas!" : "Não consegui criar agora. " + (t.error || ""));
+  if (/^(Criar roupinha|Decorar casinha)/.test(task.text || "")) Pet.tell(ok ? task.output : noClaude(task.error) ? t("Para criar coisas novas eu preciso do Claude Code instalado neste computador. As do meu quarto já vêm prontas!") : t("Não consegui criar agora. {0}", task.error || ""));
+}
+
+/// O núcleo não achou o claude: o erro começa com esta frase, no idioma da tela.
+function noClaude(err) {
+  const head = t("Não consegui executar o claude: {0}", "\u0000").split("\u0000")[0].trim();
+  return !!err && (err.startsWith(head) || err.startsWith(t("Não consegui executar o claude.")));
 }
 
 async function petCasa() {
@@ -312,7 +319,7 @@ async function petCorpo() {
     if (res.here && Pet.atHome) { ipc("out"); setTimeout(() => ipc("quiet"), 8000); }
     for (const c of res.commands || []) {
       ipc("relay:" + JSON.stringify(c));
-      if (c.kind === "arrive") Pet.say("Cheguei!");
+      if (c.kind === "arrive") Pet.say(t("Cheguei!"));
       if (c.kind === "say") { Pet.say(c.text); speak(c.text); }
       if (c.kind === "listen") ipc("listen");
     }
@@ -337,14 +344,14 @@ const Chat = {
 
 async function chatCasa() {
   let conv = localStorage.getItem("conversa") || null;
-  const render = t => {
-    if (conv && t.conversation !== conv) return;
-    if (t.text) Chat.add("me", t.text, t.id + "u");
-    const out = t.error || t.output || (t.status === "awaiting_approval" ? "Precisa da sua aprovação no Mac." : "…");
-    Chat.add("her", out, t.id);
+  const render = task => {
+    if (conv && task.conversation !== conv) return;
+    if (task.text) Chat.add("me", task.text, task.id + "u");
+    const out = task.error || task.output || (task.status === "awaiting_approval" ? t("Esperando sua aprovação.") : "…");
+    Chat.add("her", out, task.id);
   };
-  try { for (const t of await get("/v1/tasks")) render(t); } catch (_) {}
-  const where = p => { $("where").textContent = p.holder === "casa" ? "neste computador" : "na " + p.room; };
+  try { for (const task of await get("/v1/tasks")) render(task); } catch (_) {}
+  const where = p => { $("where").textContent = p.holder === "casa" ? t("neste computador") : t("em {0}", p.room); };
   try { where(await get("/v1/presence")); } catch (_) {}
   events(ev => {
     if (ev.kind === "task") render(ev.task);
@@ -353,21 +360,21 @@ async function chatCasa() {
   });
   const send = async text => {
     const r = await api("/v1/messages", { text, conversation: conv });
-    if (!r.ok) { Chat.add("note", "Não consegui enviar."); return; }
-    const t = await r.json();
-    conv = t.conversation;
+    if (!r.ok) { Chat.add("note", t("Não consegui enviar.")); return; }
+    const task = await r.json();
+    conv = task.conversation;
     localStorage.setItem("conversa", conv);
-    render(t);
+    render(task);
   };
   return send;
 }
 
 async function chatCorpo() {
-  $("where").textContent = "com a Faísca do " + (C.home || "Mac");
+  $("where").textContent = t("com a Faísca de {0}", C.home || "Mac");
   window.Oficina.receive = c => {
     if (c.kind === "say") Chat.add("her", c.text);
-    if (c.kind === "arrive") Chat.add("note", "Ela chegou aqui.");
-    if (c.kind === "leave") Chat.add("note", "Ela voltou para o " + (C.home || "Mac") + ".");
+    if (c.kind === "arrive") Chat.add("note", t("Ela chegou aqui."));
+    if (c.kind === "leave") Chat.add("note", t("Ela voltou para {0}.", C.home || "Mac"));
   };
   return async text => {
     for (let attempt = 0; attempt < 4; attempt++) {
@@ -377,12 +384,12 @@ async function chatCorpo() {
       // Ela está em outro lugar: chama para cá e tenta de novo.
       if (attempt === 0) {
         const c = await (await api("/v1/body/call", {})).json().catch(() => ({}));
-        Chat.add("note", c.result === "ocupada" ? "Ela está ocupada com alguém no " + (C.home || "Mac") + ". Já avisei." : "Chamando a Faísca…");
+        Chat.add("note", c.result === "ocupada" ? t("Ela está ocupada com alguém em {0}. Já avisei.", C.home || "Mac") : t("Chamando a Faísca…"));
         if (c.result === "ocupada") return;
       }
       await sleep(1500);
     }
-    Chat.add("note", "Ela não veio. Tente de novo daqui a pouco.");
+    Chat.add("note", t("Ela não veio. Tente de novo daqui a pouco."));
   };
 }
 
@@ -474,14 +481,14 @@ window.Oficina = {
       if (!r.ok) throw 0;
       rel = await r.json();
     } catch {
-      if (manual) Pet.tell("Não consegui ver se há build nova agora. Tente daqui a pouco.");
+      if (manual) Pet.tell(t("Não consegui ver se há versão nova agora. Tente daqui a pouco."));
       // Sem internet ou limite da API: tenta de novo daqui a 20 min.
       else setTimeout(() => this.update(build, platform, false), 20 * 60e3);
       return;
     }
     const n = Number((/^b(\d+)$/.exec(rel.tag_name || "") || [])[1]);
     if (!(n > build)) {
-      if (manual) Pet.tell(`Você já está na build mais nova (${build}).`);
+      if (manual) Pet.tell(t("Você já está na versão mais nova ({0}).", build));
       return;
     }
     const file = assets.map(n => (rel.assets || []).find(a => a.name === n)).find(Boolean);
@@ -491,10 +498,10 @@ window.Oficina = {
     if (!manual && localStorage.getItem("build-avisada") === String(n)) return;
     localStorage.setItem("build-avisada", String(n));
     // Só na Dock ou desligada, ela não sai para perguntar: o recado diz onde atualizar.
-    if ($("faisca") && this.docked) Pet.tell(`Saiu uma Oficina nova (build ${n}). Atualize pelo ícone da bandeja.`);
-    else if ($("faisca")) Pet.say(`Saiu uma Oficina nova (build ${n}).`, [
-      ["Atualizar", () => ipc(`update-open:${url}`), true],
-      ["Depois", () => {}],
+    if ($("faisca") && this.docked) Pet.tell(t("Saiu uma Oficina nova (versão {0}). Atualize pelo ícone da bandeja.", n));
+    else if ($("faisca")) Pet.say(t("Saiu uma Oficina nova (versão {0}).", n), [
+      [t("Atualizar"), () => ipc(`update-open:${url}`), true],
+      [t("Depois"), () => {}],
     ]);
   },
 };

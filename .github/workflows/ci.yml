@@ -11,9 +11,11 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Textos e idiomas (todo texto traduzido nos catálogos completos)
+        run: python3 scripts/textos.py
       - name: Testes do core
         shell: bash
-        run: bash scripts/piso-de-testes.sh core 153
+        run: bash scripts/piso-de-testes.sh core 167
       - name: Ponta a ponta (claude falso)
         run: cd core && cargo build --release && bash tests/e2e.sh
       - name: App
@@ -39,10 +41,10 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Testes do core
         shell: bash
-        run: bash scripts/piso-de-testes.sh core 153
+        run: bash scripts/piso-de-testes.sh core 167
       - name: Testes do app de desktop
         shell: bash
-        run: bash scripts/piso-de-testes.sh desktop 129
+        run: bash scripts/piso-de-testes.sh desktop 131
       - name: Testes do instalador
         shell: bash
         run: bash scripts/piso-de-testes.sh instalador 3
