@@ -151,7 +151,29 @@ const Logica = (() => {
   /// A inicial, se o núcleo não mandou (núcleo antigo).
   const mono = a => a.monograma || (String(a.nome || "?").trim()[0] || "?").toUpperCase();
 
-  return { SHOW_DONE, SHOW_FAIL, kind, word, visible, quiet, nextChange, use, headline, changes, said, recap, mono };
+  /// Fim do dia no fuso da pessoa (ms): o prazo de "hoje" (o núcleo não sabe o fuso).
+  function endOfDay(now) { const d = new Date(now); d.setHours(23, 59, 59, 999); return d.getTime(); }
+
+  /// O que o pedido quer, em palavras: "Quer usar Bash: git push" ou "Pede para criar agente".
+  function asks(ap) {
+    if (!ap || !ap.action) return null;
+    return ap.tool ? { lead: t("Quer usar {0}:", ap.tool), code: t(ap.action) } : { lead: t("Pede para {0}", t(ap.action)), code: "" };
+  }
+
+  /// As outras formas de aprovar (além de "uma vez"), só as que o núcleo oferece.
+  function scopes(ap, nome, now) {
+    const out = [];
+    if (!ap || !Array.isArray(ap.scopes)) return out;
+    const who = ap.agent || nome, what = t(ap.action || "");
+    if (ap.scopes.includes("conversation")) out.push({ scope: "conversation", text: t("Aprovar nesta conversa") });
+    if (ap.scopes.includes("always")) {
+      out.push({ scope: "always", until: endOfDay(now), text: ap.project ? t("Hoje, sempre que {0} pedir {1} em {2}", who, what, ap.project) : t("Hoje, sempre que {0} pedir {1}", who, what) });
+      out.push({ scope: "always", text: ap.project ? t("Sempre que {0} pedir {1} em {2}", who, what, ap.project) : t("Sempre que {0} pedir {1}", who, what) });
+    }
+    return out;
+  }
+
+  return { SHOW_DONE, SHOW_FAIL, endOfDay, asks, scopes, kind, word, visible, quiet, nextChange, use, headline, changes, said, recap, mono };
 })();
 /* logica:fim */
 
@@ -200,29 +222,23 @@ function row(a, first) {
     acts.push(`<button class="${first ? "go" : ""}" data-do="approve" data-id="${esc(a.tarefa_id)}"${dis}>${esc(t("Aprovar"))}</button>`,
       `<button data-do="deny" data-id="${esc(a.tarefa_id)}"${dis}>${esc(t("Recusar"))}</button>`);
     // O escopo (#17) só quando o núcleo oferece.
-    if (ap && Array.isArray(ap.scopes) && ap.scopes.length > 1) {
+    const opts = L.scopes(ap, a.nome, Date.now());
+    if (opts.length) {
       const openS = S.scopes === a.tarefa_id;
       acts.push(`<button data-do="scopes" data-id="${esc(a.tarefa_id)}" aria-expanded="${openS}"${dis}>${esc(t("Mais opções"))}</button>`);
-      if (openS) {
-        const s = [];
-        if (ap.scopes.includes("conversation")) s.push(`<button data-do="approve" data-scope="conversation" data-id="${esc(a.tarefa_id)}"${dis}>${esc(t("Aprovar nesta conversa"))}</button>`);
-        if (ap.scopes.includes("always")) {
-          const text = ap.project ? t("Sempre que {0} pedir {1} em {2}", ap.agent || a.nome, ap.action || "", ap.project) : t("Sempre que {0} pedir {1}", ap.agent || a.nome, ap.action || "");
-          s.push(`<button data-do="approve" data-scope="always" data-id="${esc(a.tarefa_id)}" title="${esc(text)}"${dis}>${esc(text)}</button>`);
-        }
-        more = `<div class="scopes">${s.join("")}</div>`;
-      }
+      if (openS) more = `<div class="scopes">${opts.map(o => `<button data-do="approve" data-scope="${o.scope}"${o.until ? ` data-until="${o.until}"` : ""} data-id="${esc(a.tarefa_id)}" title="${esc(o.text)}"${dis}>${esc(o.text)}</button>`).join("")}</div>`;
     }
   } else if (a.estado === "trabalhando" && a.tarefa_id) acts.push(`<button data-do="cancel" data-id="${esc(a.tarefa_id)}"${dis}>${esc(t("Parar"))}</button>`);
   acts.push(`<button data-do="chat">${esc(t("Abrir conversa"))}</button>`);
   const u = L.use(a);
   const w = L.word(a);
+  const ask = L.asks(ap);
   const label = [a.nome, w, a.tarefa, u && u.label].filter(Boolean).join(", ");
   const isNew = S.loaded && !S.seen.has(a.id + ":" + a.estado);
   return `<div class="row${isNew ? " new" : ""}" role="listitem" aria-label="${esc(label)}">${mark(a)}<div>`
     + `<div class="head"><b>${esc(a.nome)}</b><span class="word ${L.kind(a)}">${esc(w)}</span>${u ? `<span class="use" title="${esc(u.label)}">${esc(u.text)}</span>` : ""}</div>`
     + (a.tarefa ? `<div class="task">${esc(a.tarefa)}</div>` : "")
-    + (ap && ap.action ? `<div class="ask">${esc(t("Quer usar"))} <code>${esc(ap.action)}</code></div>` : "")
+    + (ask ? `<div class="ask">${esc(ask.lead)}${ask.code ? ` <code>${esc(ask.code)}</code>` : ""}</div>` : "")
     + `<div class="acts">${acts.join("")}</div>${more}</div></div>`;
 }
 
@@ -345,7 +361,7 @@ async function events() {
           const block = buf.slice(0, i);
           buf = buf.slice(i + 2);
           // Só o aviso de que alguém mudou; o resto (texto chegando) passa reto.
-          if (block.includes('"kind":"agent"') || block.includes('"kind":"resync"') || block.includes('"kind":"approval"')) hit = true;
+          if (block.includes('"kind":"agent"') || block.includes('"kind":"resync"') || block.includes('"kind":"approval"') || (block.includes('"kind":"task"') && block.includes('"approval"'))) hit = true;
         }
         // Uma rajada de eventos vira uma leitura só.
         if (hit && !due) due = setTimeout(() => { due = 0; load(); }, 120);
@@ -355,9 +371,10 @@ async function events() {
   }
 }
 
-async function decide(a, approve, scope) {
+async function decide(a, approve, scope, until) {
   const ap = a && a.approval && a.approval.id ? a.approval : null;
-  if (ap) return api(`/v1/approvals/${encodeURIComponent(ap.id)}`, "POST", { decision: approve ? "allow" : "deny", scope: scope || "once" });
+  // Negar não tem escopo; "hoje" é "sempre" com prazo.
+  if (ap) return api(`/v1/approvals/${encodeURIComponent(ap.id)}`, "POST", { decision: approve ? "allow" : "deny", scope: approve && scope ? scope : "once", ...(approve && scope === "always" && until ? { until: +until } : {}) });
   return api(`/v1/tasks/${encodeURIComponent(a ? a.tarefa_id : "")}/${approve ? "approve" : "cancel"}`, "POST");
 }
 
@@ -387,7 +404,7 @@ isle.addEventListener("click", async e => {
   S.scopes = "";
   render();
   try {
-    if (what === "approve" || what === "deny") await decide(a, what === "approve", b.dataset.scope);
+    if (what === "approve" || what === "deny") await decide(a, what === "approve", b.dataset.scope, b.dataset.until);
     else await api(`/v1/tasks/${encodeURIComponent(id)}/${what}`, "POST");
   } catch (_) {}
   S.busy.delete(id);

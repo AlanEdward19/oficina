@@ -84,6 +84,25 @@ test("o que mudou e o resumo da volta", () => {
   assert.deepStrictEqual(L.changes(before, before), []);
 });
 
+test("escopos da aprovação (#64)", () => {
+  const now = new Date(2026, 11, 18, 15, 0).getTime();
+  const fim = new Date(2026, 11, 18, 23, 59, 59, 999).getTime();
+  assert.strictEqual(L.endOfDay(now), fim);
+  const ap = { id: "x", action: "git push", category: "push", tool: "Bash", agent: "Ana", project: "loja", scopes: ["once", "conversation", "always"] };
+  assert.deepStrictEqual(L.scopes(ap, "Ana", now), [
+    { scope: "conversation", text: "Aprovar nesta conversa" },
+    { scope: "always", until: fim, text: "Hoje, sempre que Ana pedir git push em loja" },
+    { scope: "always", text: "Sempre que Ana pedir git push em loja" },
+  ]);
+  // Sem conversa, sem projeto.
+  assert.deepStrictEqual(L.scopes({ ...ap, project: null, scopes: ["once", "always"] }, "Ana", now).map(o => o.text), ["Hoje, sempre que Ana pedir git push", "Sempre que Ana pedir git push"]);
+  // Tarefa inteira: só "uma vez", sem menu.
+  assert.deepStrictEqual(L.scopes({ id: "y", action: "criar agente", category: "tarefa", tool: "", scopes: ["once"] }, "Faísca", now), []);
+  assert.deepStrictEqual(L.scopes(null, "Ana", now), []);
+  assert.deepStrictEqual(L.asks(ap), { lead: "Quer usar Bash:", code: "git push" });
+  assert.deepStrictEqual(L.asks({ action: "criar agente", tool: "" }), { lead: "Pede para criar agente", code: "" });
+});
+
 test("monograma", () => {
   assert.strictEqual(L.mono({ nome: "bia" }), "B");
   assert.strictEqual(L.mono({ nome: "bia", monograma: "X" }), "X");
@@ -105,7 +124,7 @@ test("a página segue as regras", () => {
   // Sem emoji: identidade é cor e monograma.
   assert(!/\p{Extended_Pictographic}/u.test(html.replace(/·|…/g, "")), "emoji na ilha");
   // O escopo da aprovação só aparece quando o núcleo manda os escopos.
-  assert(/ap\.scopes\.length > 1/.test(html));
+  assert(/opts\.length/.test(html) && /until/.test(html));
 });
 
 console.log(`${n} testes da ilha ok`);

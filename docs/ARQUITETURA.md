@@ -341,8 +341,10 @@ Roda no core, num ciclo de 500 ms (0,03% de CPU), e fica em `mind.json`.
   `status` (só quando alguém muda de estado). Quando o monitor principal ou a beira da Dock mudam, a ilha pede o lugar de
   novo (`Ilha.again()`). Com o mouse em cima abre a lista com Aprovar, Recusar, Parar e Abrir conversa
   (`/v1/tasks/{id}/approve|cancel`). Quando o pedido traz `approval: { id, action, agent, project, scopes }` (#17),
-  "Mais opções" oferece "Aprovar nesta conversa" e "Sempre que <agente> pedir <ação> em <projeto>", e a resposta vai
-  para `POST /v1/approvals/{id}` com `{ decision, scope }`; sem `scopes`, o menu não aparece.
+  "Mais opções" oferece "Aprovar nesta conversa", "Hoje, sempre que <agente> pedir <ação> em <projeto>" (`always` com
+  `until` no fim do dia no fuso da pessoa, que só a tela sabe) e "Sempre que…"; a resposta vai para
+  `POST /v1/approvals/{id}` com `{ decision, scope, until? }` (Recusar: `deny` com `once`). Só aparecem os escopos que o
+  núcleo oferece; tarefa inteira (`["once"]`) fica sem menu. `action` passa por `t()`.
   **Modo foco:** com um app em tela cheia que não esteja só maximizado (vídeo, jogo), o app esconde a ilha e avisa a
   página (`Ilha.focus(true)`; ela pergunta ao montar com `ilha:ready`). O mesmo vale para o widget Foco da Dock, que
   guarda o fim do foco em `localStorage` (`oficina.foco`); aí a página pede `ilha:wait` (some sem ser desfeita). Durante o
