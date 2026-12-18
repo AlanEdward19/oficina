@@ -693,6 +693,34 @@
   .ctray { display: flex; flex-wrap: wrap; gap: 4px; }
   .ctray img { width: 34px; height: 34px; padding: 8px; border-radius: 8px; cursor: pointer; }
   .ctray img:hover { background: var(--line); }
+  .ctile small { display: block; margin-top: 2px; color: var(--faint); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ctile span { min-width: 0; }
+  .chead { display: flex; align-items: center; gap: 6px; margin-bottom: 6px; }
+  .chead h2 { margin: 0; }
+  .chead .grow { flex: 1; }
+  .cback { width: 28px; height: 28px; border-radius: 8px; font-size: 20px; line-height: 1; }
+  .cback:hover { background: var(--line); }
+  .cswitch { width: 36px; height: 20px; padding: 0; border-radius: 10px; position: relative; flex-shrink: 0; box-shadow: inset 0 0 0 1.5px var(--faint); }
+  .cswitch i { position: absolute; top: 4px; left: 4px; width: 12px; height: 12px; border-radius: 50%; background: var(--faint); transition: left .15s; }
+  .cswitch.on { box-shadow: inset 0 0 0 1.5px var(--tint); }
+  .cswitch.on i { left: 20px; background: var(--tint); }
+  .clist { max-height: 300px; overflow: auto; margin: 0 -6px; }
+  .crow { display: flex; align-items: center; gap: 10px; padding: 9px 6px; border-top: 1px solid var(--line); cursor: pointer; }
+  .crow:first-child { border-top: 0; }
+  .crow:hover { background: color-mix(in srgb, var(--ink) 5%, transparent); }
+  .crow.static { cursor: default; }
+  .crow.static:hover { background: none; }
+  .crow svg { width: 18px; height: 18px; flex-shrink: 0; }
+  .crow .grow { flex: 1; min-width: 0; }
+  .crow b { display: block; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .crow b.wrap { white-space: normal; }
+  .crow small { display: block; color: var(--faint); font-size: 11px; }
+  .crow.on b, .crow.on > svg { color: var(--tint); }
+  .cform { display: flex; align-items: center; gap: 6px; padding: 2px 6px 10px; }
+  .cform input { flex: 1; }
+  .cform .grow { flex: 1; }
+  .cnote { margin: 8px 0; font-size: 12px; }
+  .csub .warn { color: #ff9f0a; }
   .cgrid { display: grid; grid-template-columns: repeat(7, 1fr); margin-top: 8px; text-align: center; }
   .cgrid > * { height: 34px; display: grid; place-items: center; position: relative; font-style: normal; }
   .cgrid i { color: var(--faint); font-size: 11px; }
@@ -2158,7 +2186,7 @@ function widgetClick(id, el) {
     case "tarefas": return showPop(tasksPanel(), el);
     case "cor": return pickColor(el);
     case "github": if (!S.github) loadGithub(); return showPop(githubPanel(), el);
-    case "ajustes": if (!ownMenus()) return ipc("key:quick"); ipc("central"); return showPop(centralPanel(), el);
+    case "ajustes": if (!ownMenus()) return ipc("key:quick"); S.csub = null; ipc("central"); ipc("painel:brilho"); return showPop(centralPanel(), el);
     case "lembretes": return showPop(remindersPanel(), el);
     case "conversor": return showPop(converterPanel(), el);
     case "agenda": if (look().ics && !S.agenda) loadAgenda(); return showPop(agendaPanel(), el);
@@ -2644,6 +2672,7 @@ const ICO = {
   bell: svg('<path d="M6.500 16.500V11a5.5 5.5 0 0 1 11 0v5.5l1.500 1.500H5zM10.500 20.500h3"/>'),
   vol: svg('<path d="M4 9.800h3l4-3.600v11.600l-4-3.600H4z" fill="currentColor"/><path d="M14.800 9a4 4 0 0 1 0 6M17.300 6.600a7.400 7.400 0 0 1 0 10.800"/>'),
   mute: svg('<path d="M4 9.800h3l4-3.600v11.600l-4-3.600H4z" fill="currentColor"/><path d="M15 9.500l5 5M20 9.500l-5 5"/>'),
+  sun: svg('<circle cx="12" cy="12" r="3.6"/><path d="M12 3.5v2M12 18.5v2M3.5 12h2M18.5 12h2M6 6l1.4 1.4M16.6 16.6L18 18M6 18l1.4-1.4M16.6 7.4L18 6"/>'),
 };
 /// Páginas das Configurações do Windows que a busca do Iniciar encontra.
 const WINSET = [["Wi-Fi e rede", "network-status", "internet rede wifi"], ["Bluetooth e dispositivos", "bluetooth", "fone mouse teclado parear"], ["Tela", "display", "monitor resolução escala brilho"],
@@ -2865,25 +2894,29 @@ function startContext(it, e) {
 
 /// Wi-Fi, som e bandeja num lugar só.
 function centralPanel() {
-  const c = S.central || {}, m = S.media, b = S.live.battery, t = S.tray || [];
+  if (S.csub) return centralSub(S.csub);
+  const c = S.central || {}, m = S.media, b = S.live.battery, t = S.tray || [], lum = S.cp && S.cp.brilho ? S.cp.brilho.level : null;
   const uri = u => on(() => { ipc("winset:" + u); closePop(); }), key = k => on(() => { closePop(); ipc("key:" + k); });
-  const tile = (ico, name, h) => `<div class="ctile" data-h="${h}">${ICO[ico]}<span>${name}</span></div>`;
+  const tile = (ico, name, k, h) => { const note = k ? tileNote(k) : ""; return `<div class="ctile" data-h="${h || on(() => openSub(k))}">${ICO[ico]}<span>${name}${note ? `<small>${esc(note)}</small>` : ""}</span></div>`; };
+  // A captura do sistema depois que a central saiu da frente, senão ela entra no recorte.
+  const shot = on(() => { closePop(); setTimeout(() => ipc("painel:capturar"), 260); });
   const known = c.volume != null;
   return `<div class="panel central" style="width:340px">
     ${known ? `<div class="cvol"><button title="${c.mute ? "Ligar o som" : "Silenciar"}" data-h="${on(() => { c.mute = !c.mute; ipc("mute:" + (c.mute ? 1 : 0)); refreshCentral(); })}">${ICO[c.mute ? "mute" : "vol"]}</button>
       <input type="range" min="0" max="100" value="${c.volume}" aria-label="Volume" data-ev="input" data-h="${on(e => { c.volume = +e.target.value; $("cvoln").textContent = c.volume; if (c.mute) { c.mute = false; ipc("mute:0"); } ipc("volume:" + c.volume); })}"><b class="num" id="cvoln">${c.volume}</b></div>` : ""}
+    ${lum != null ? `<div class="cvol"><span title="${window.t("Brilho")}">${ICO.sun}</span><input type="range" min="0" max="100" value="${lum}" aria-label="${window.t("Brilho")}" data-ev="change" data-h="${on(e => { S.cp.brilho.level = +e.target.value; $("clumn").textContent = e.target.value; ipc("painel:brilho:" + e.target.value); })}"><b class="num" id="clumn">${lum}</b></div>` : ""}
     ${m ? `<div class="cmedia"${m.art ? ` style="--art:url('${m.art}')"` : ""}><i></i><span><b>${esc(m.title)}</b><small>${esc(m.artist)}</small></span>
       ${[["prev", "‹‹", "Anterior"], ["play", m.playing ? "❚❚" : "►", "Tocar ou pausar"], ["next", "››", "Próxima"]].map(([k, g, n]) => `<button title="${n}" data-h="${on(() => { ipc("key:" + k); if (k === "play") { m.playing = !m.playing; refreshCentral(); } })}">${g}</button>`).join("")}</div>` : ""}
-    <div class="ctiles">${tile("wifi", "Wi-Fi", uri("ms-availablenetworks:"))}${tile("blue", "Bluetooth", uri("ms-settings:bluetooth"))}${tile("moon", "Luz noturna", uri("ms-settings:nightlight"))}
-      ${WIN ? tile("screen", "Projetar", key("project")) : ""}${tile("shot", "Capturar", key("shot"))}${WIN ? tile("bell", "Avisos", key("calendar")) : ""}</div>
+    <div class="ctiles">${tile("wifi", window.t("Wi-Fi"), "wifi")}${tile("blue", window.t("Bluetooth"), "bt")}${tile("moon", window.t("Luz noturna"), "noite")}
+      ${WIN ? tile("screen", window.t("Projetar"), "projetar") : ""}${tile("shot", window.t("Capturar"), "", shot)}${tile("bell", window.t("Avisos"), "avisos")}</div>
     ${t.length ? `<h3>Bandeja</h3><div class="ctray">${t.map(i => `<img data-tray="${esc(i.id)}" title="${esc(i.tip)}" src="data:image/png;base64,${i.png}" alt="${esc(i.tip)}">`).join("")}</div>` : ""}
     <div class="sfoot"><span class="muted">${b ? `Bateria ${b.percent}%${b.charging ? ", carregando" : ""}` : ""}</span><span class="grow"></span>
       ${WIN ? `<button data-h="${key("quick")}">Painel do Windows</button>` : ""}<button title="${SETS()}" data-h="${uri("ms-settings:")}">${ICO.gear}</button></div></div>`;
 }
 function refreshCentral() {
   const p = S.pop && $("pop").querySelector(".central");
-  // Arrastando o volume, espera: refazer soltaria o controle da mão.
-  if (!p || p.querySelector("input:active")) return;
+  // Arrastando o volume, ou digitando a senha do Wi-Fi, espera: refazer soltaria o controle da mão.
+  if (!p || p.querySelector("input:active") || (document.activeElement && document.activeElement.id === "wifipw")) return;
   tpl.innerHTML = centralPanel();
   const fresh = tpl.content.firstElementChild;
   fresh.style.translate = p.style.translate;
@@ -2903,6 +2936,112 @@ function trayClick(i, kind) {
 document.addEventListener("click", e => { const i = e.target.closest(".ctray [data-tray]"); if (i) trayClick(i, "l"); });
 document.addEventListener("dblclick", e => { const i = e.target.closest(".ctray [data-tray]"); if (i) trayClick(i, "d"); });
 document.addEventListener("contextmenu", e => { const i = e.target.closest(".ctray [data-tray]"); if (i) { e.preventDefault(); trayClick(i, "r"); } });
+
+// MARK: Central: painéis próprios (Wi-Fi, Bluetooth, Luz noturna, Projetar, Avisos)
+// Cada bloco abre um painel aqui dentro, nunca o do Windows. O estado só é lido
+// quando o painel abre (`painel:<nome>`); a resposta chega em `Dock.painel`.
+
+/// Ondas do Wi-Fi com o sinal: as barras que faltam ficam apagadas.
+function wifiBars(n) {
+  const a = (k, d) => `<path d="${d}" opacity="${n >= k ? 1 : .25}"/>`;
+  return svg(`${a(4, "M3 9.5a13 13 0 0 1 18 0")}${a(3, "M5.6 12.4a9.2 9.2 0 0 1 12.8 0")}${a(2, "M8.3 15.2a5.3 5.3 0 0 1 7.4 0")}<circle cx="12" cy="18.2" r="1.3" fill="currentColor" opacity="${n >= 1 ? 1 : .25}"/>`);
+}
+/// Abre um dos painéis da central e pede o estado dele.
+function openSub(k) {
+  S.csub = k;
+  S.wifiAsk = null;
+  S.wifiMsg = null;
+  if (["wifi", "bt", "projetar"].includes(k)) ipc("painel:" + k);
+  refreshCentral();
+}
+/// O que cada bloco mostra embaixo do nome, pelo último estado lido.
+function tileNote(k) {
+  const p = S.cp || {};
+  if (k === "wifi" && p.wifi && p.wifi.radio != null) {
+    const cur = (p.wifi.nets || []).find(n => n.on);
+    return !p.wifi.radio ? t("Desligado") : cur ? cur.ssid : t("Ligado");
+  }
+  if (k === "bt" && p.bt && p.bt.radio != null) return p.bt.radio ? t("Ligado") : t("Desligado");
+  if (k === "avisos") return look().dnd ? t("Não perturbe") : S.avisos && S.avisos.length ? (S.avisos.length === 1 ? t("1 aviso") : t("{0} avisos", S.avisos.length)) : "";
+  return "";
+}
+function centralSub(k) {
+  const p = S.cp || {};
+  const back = on(() => { S.csub = null; S.wifiAsk = null; refreshCentral(); });
+  const sw = (state, h, label) => `<button class="cswitch${state ? " on" : ""}" role="switch" aria-checked="${!!state}" aria-label="${label}" data-h="${h}"><i></i></button>`;
+  const head = (title, right = "") => `<div class="chead"><button class="cback" title="${t("Voltar")}" data-h="${back}">‹</button><h2>${title}</h2><span class="grow"></span>${right}</div>`;
+  const wrap = body => `<div class="panel central csub" style="width:340px">${body}</div>`;
+  const busy = `<p class="muted cnote">${t("Lendo…")}</p>`;
+  if (k === "wifi") {
+    const w = p.wifi;
+    const toggle = w && w.radio != null ? sw(w.radio, on(() => { w.radio = !w.radio; w.nets = []; w.scanning = w.radio; ipc("painel:wifi-radio:" + (w.radio ? 1 : 0)); refreshCentral(); }), t("Wi-Fi")) : "";
+    let body = busy;
+    if (w && w.radio == null) body = `<p class="muted cnote">${t("Este computador não tem Wi-Fi, ou ele não está disponível aqui.")}</p>`;
+    else if (w && !w.radio) body = `<p class="muted cnote">${t("Wi-Fi desligado.")}</p>`;
+    else if (w) {
+      const rows = (w.nets || []).map(n => {
+        const state = S.wifiBusy === n.ssid ? t("Conectando…") : n.on ? t("Conectado") : n.known ? t("Salva") : n.secure ? t("Protegida") : t("Aberta");
+        const pick = on(() => {
+          if (n.on) { S.wifiAsk = S.wifiAsk === n.ssid ? null : n.ssid; return refreshCentral(); }
+          if (n.known || !n.secure) return wifiJoin(n.ssid, "");
+          S.wifiAsk = n.ssid;
+          refreshCentral();
+          setTimeout(() => $("wifipw") && $("wifipw").focus(), 30);
+        });
+        const open = S.wifiAsk === n.ssid;
+        const form = !open ? "" : n.on
+          ? `<div class="cform"><span class="grow"></span><button data-h="${on(() => { S.wifiAsk = null; ipc("painel:wifi-sair"); })}">${t("Desconectar")}</button></div>`
+          : `<div class="cform"><input type="password" id="wifipw" autocomplete="off" placeholder="${t("Senha da rede")}" aria-label="${t("Senha da rede")}" data-ev="keydown" data-h="${on(e => { if (e.key === "Enter") wifiJoin(n.ssid, e.target.value); })}">
+              <button class="solid" data-h="${on(() => wifiJoin(n.ssid, $("wifipw").value))}">${t("Conectar")}</button></div>`;
+        return `<div class="crow${n.on ? " on" : ""}" data-h="${pick}">${wifiBars(n.bars)}<span class="grow"><b>${esc(n.ssid)}</b><small>${state}</small></span>${n.secure ? `<small class="muted">🔒︎</small>` : ""}</div>${form}`;
+      }).join("");
+      body = `${S.wifiMsg ? `<p class="warn cnote">${esc(S.wifiMsg)}</p>` : ""}<div class="clist">${rows || `<p class="muted cnote">${t("Nenhuma rede por perto.")}</p>`}</div>${w.scanning ? `<p class="muted cnote">${t("Procurando redes…")}</p>` : ""}`;
+    }
+    return wrap(head(t("Wi-Fi"), toggle) + body + `<div class="sfoot"><span class="grow"></span><button data-h="${on(() => { ipc("winset:ms-settings:network-wifi"); closePop(); })}">${t("Mais opções de Wi-Fi")}</button></div>`);
+  }
+  if (k === "bt") {
+    const b = p.bt;
+    const toggle = b && b.radio != null ? sw(b.radio, on(() => { b.radio = !b.radio; ipc("painel:bt-radio:" + (b.radio ? 1 : 0)); refreshCentral(); }), t("Bluetooth")) : "";
+    let body = busy;
+    if (b) {
+      const rows = (b.devices || []).map(d => `<div class="crow static${d.on ? " on" : ""}"><span class="grow"><b>${esc(d.name)}</b><small>${d.on ? t("Conectado") : t("Pareado")}</small></span></div>`).join("");
+      body = `${b.radio == null ? `<p class="muted cnote">${t("Bluetooth não está disponível aqui.")}</p>` : b.radio ? "" : `<p class="muted cnote">${t("Bluetooth desligado.")}</p>`}
+        ${rows ? `<h3>${t("Pareados")}</h3><div class="clist">${rows}</div><p class="muted cnote">${t("Para conectar ou desconectar um aparelho, use as Configurações do Windows: ele não deixa outros apps fazerem isso.")}</p>` : ""}`;
+    }
+    return wrap(head(t("Bluetooth"), toggle) + body + `<div class="sfoot"><span class="grow"></span><button data-h="${on(() => { ipc("painel:bt-novo"); closePop(); })}">${t("Adicionar dispositivo…")}</button></div>`);
+  }
+  if (k === "projetar") {
+    const cur = p.projetar ? p.projetar.mode : undefined;
+    const modes = [["internal", t("Só esta tela")], ["clone", t("Duplicar")], ["extend", t("Estender")], ["external", t("Só a segunda tela")]];
+    const body = cur === undefined ? busy : cur === null ? `<p class="muted cnote">${t("Projetar não está disponível aqui.")}</p>`
+      : `<div class="clist">${modes.map(([m, n]) => `<div class="crow${cur === m ? " on" : ""}" data-h="${on(() => { p.projetar.mode = m; ipc("painel:projetar:" + m); refreshCentral(); })}"><span class="grow"><b>${n}</b></span>${cur === m ? "✓" : ""}</div>`).join("")}</div>`;
+    return wrap(head(t("Projetar")) + body);
+  }
+  if (k === "noite") {
+    return wrap(head(t("Luz noturna")) + `<p class="cnote">${t("O Windows não deixa outros apps ligarem a Luz noturna: ela não tem uma API pública. Ligue e ajuste o horário nas Configurações.")}</p>
+      <div class="sfoot"><span class="grow"></span><button data-h="${on(() => { ipc("painel:noite"); closePop(); })}">${t("Abrir a Luz noturna")}</button></div>`);
+  }
+  if (k === "avisos") {
+    const list = S.avisos || [], next = (look().reminders || []).filter(r => r.at > Date.now()).slice(0, 3);
+    const dnd = sw(look().dnd, on(() => { setLook({ dnd: !look().dnd }); refreshCentral(); }), t("Não perturbe"));
+    return wrap(head(t("Avisos")) + `<div class="crow static"><span class="grow"><b>${t("Não perturbe")}</b><small>${t("A Faísca não fala e a Dock não aparece; os avisos ficam aqui.")}</small></span>${dnd}</div>
+      ${list.length ? `<div class="clist">${list.map(a => `<div class="crow static"><span class="num muted">${fmtTime(new Date(a.at))}</span><span class="grow"><b class="wrap">${esc(a.t)}</b></span></div>`).join("")}</div>` : `<p class="muted cnote">${t("Nenhum aviso desde que a Oficina abriu.")}</p>`}
+      ${next.length ? `<h3>${t("A seguir")}</h3>${next.map(r => `<div class="cev"><span class="num">${esc(whenText(r.at))}</span><span>${esc(r.t)}</span></div>`).join("")}` : ""}
+      ${list.length ? `<div class="sfoot"><span class="grow"></span><button data-h="${on(() => { S.avisos = []; refreshCentral(); })}">${t("Limpar")}</button></div>` : ""}`);
+  }
+  S.csub = null;
+  return centralPanel();
+}
+/// Entra numa rede. A senha vai direto para o Windows e não fica guardada aqui.
+function wifiJoin(ssid, senha) {
+  // Sai do campo da senha: com ele em foco a central não se redesenha.
+  if ($("wifipw")) { $("wifipw").value = ""; $("wifipw").blur(); }
+  S.wifiBusy = ssid;
+  S.wifiAsk = null;
+  S.wifiMsg = null;
+  ipc("painel:wifi-entrar:" + JSON.stringify({ ssid, senha }));
+  refreshCentral();
+}
 
 /// O mês, com o que houver na agenda conectada ao widget Agenda.
 function calendarPanel(off = 0) {
@@ -4434,6 +4573,23 @@ window.Dock = {
     refreshCentral();
   },
   picker(list) { S.installed = list; if ($("plist")) filterPicker($("search").value); if ($("csearch")) showPop(collectionEdit($("csearch").value), document.querySelector('[data-w="colecao"]')); },
+  /// Resposta de um painel da central (só dados conferidos entram).
+  painel(name, d) {
+    S.cp = S.cp || {};
+    if (!d || typeof d !== "object") return;
+    if (name === "wifi") S.cp.wifi = { radio: typeof d.radio === "boolean" ? d.radio : null, scanning: !!d.scanning, nets: (Array.isArray(d.nets) ? d.nets : []).slice(0, 40).map(n => ({ ssid: String(n.ssid || "").slice(0, 32), bars: Math.max(0, Math.min(4, n.bars | 0)), secure: !!n.secure, known: !!n.known, on: !!n.on })) };
+    else if (name === "wifi-fim") { S.wifiBusy = null; S.wifiMsg = d.ok ? null : t("Não deu para entrar em {0}. Confira a senha.", String(d.ssid || "").slice(0, 32)); }
+    else if (name === "bt") S.cp.bt = { radio: typeof d.radio === "boolean" ? d.radio : null, devices: (Array.isArray(d.devices) ? d.devices : []).slice(0, 40).map(x => ({ name: String(x.name || "").slice(0, 80), on: !!x.on })) };
+    else if (name === "projetar") S.cp.projetar = { mode: ["internal", "clone", "extend", "external"].includes(d.mode) ? d.mode : null };
+    else if (name === "brilho") S.cp.brilho = { level: Number.isInteger(d.level) ? Math.max(0, Math.min(100, d.level)) : null };
+    else return;
+    refreshCentral();
+  },
+  /// Um recado da Faísca (lembrete, fim do foco…): fica nos Avisos da central.
+  aviso(text) {
+    S.avisos = [{ t: String(text).slice(0, 240), at: Date.now() }, ...(S.avisos || [])].slice(0, 30);
+    if (S.csub === "avisos" || !S.csub) refreshCentral();
+  },
   /// O app da bandeja terminou de responder ao clique (menu fechado, janela
   /// dele aberta): a central fecha. `false`: não havia o que esperar.
   trayDone(close) { S.trayHold = false; if (close) closePop(); },

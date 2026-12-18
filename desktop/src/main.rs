@@ -42,6 +42,8 @@ mod winkey;
 mod com;
 mod audio;
 mod captura;
+mod central;
+mod wifi;
 #[cfg(windows)]
 mod vigia;
 mod linux;
@@ -682,6 +684,8 @@ enum UserEvent {
     DockWall(usize, String),
     /// Apps, recentes e nome da pessoa, em JSON, para o menu Iniciar da Dock de um monitor.
     DockStart(usize, String),
+    /// Resposta de um painel da central (Wi-Fi, Bluetooth…): nome e dados, para uma Dock.
+    DockPainel(usize, String, String),
     /// Tocaram na tecla Windows, sozinha.
     #[cfg(windows)]
     WinKey,
@@ -1584,6 +1588,13 @@ fn keep_front(pet: &Window, dock: &Window) {
 fn pet_floor(d: &DockWin, edge: Edge, dock_on: bool) -> (walk::Floor, Option<f64>) {
     let (ax, ay, aw, ah) = d.area;
     let mut floor = walk::Floor { bar: None, ground: ay + ah, left: ax, right: ax + aw };
+    // A Faísca afunda 3 pt no chão (`put_pet`): no Windows e no Mac isso cai em
+    // cima da barra do sistema; no Linux, sem painel embaixo, o chão é a borda
+    // da tela e o pé dela sumia.
+    #[cfg(target_os = "linux")]
+    {
+        floor.ground -= 3.0 * d.monitor.scale_factor();
+    }
     let mut door = None;
     if dock_on && edge == Edge::Bottom {
         if let Some((bar, home)) = d.geo.and_then(|g| Some((on_screen(d, g.0, edge)?, on_screen(d, g.1, edge)?))) {
@@ -2945,6 +2956,15 @@ fn main() {
                     "say" => {
                         let _ = proxy.send_event(UserEvent::Tell(arg.to_string()));
                     }
+                    // Os painéis da central: lidos só quando abrem, numa thread.
+                    "painel" => {
+                        let (p, arg) = (proxy.clone(), arg.to_string());
+                        std::thread::spawn(move || {
+                            central::painel(&arg, &|name, data| {
+                                let _ = p.send_event(UserEvent::DockPainel(i, name.to_string(), data.to_string()));
+                            });
+                        });
+                    }
                     "mascot" => {
                         if let Some(m) = dock::Mascot::parse(arg) {
                             dock_data.set_mascot(m);
@@ -3448,7 +3468,13 @@ fn main() {
             }
             Event::UserEvent(UserEvent::Tell(text)) => {
                 let text = serde_json::json!(text);
-                if pet.is_visible() {
+                // Todo recado fica nos Avisos da central; com Não perturbe, só fica lá.
+                for d in &docks {
+                    let _ = d.view.evaluate_script(&format!("Dock.aviso({text})"));
+                }
+                if dock_data.look.get("dnd").and_then(|v| v.as_bool()) == Some(true) {
+                    // Não perturbe: nem a Faísca fala nem a Dock aparece.
+                } else if pet.is_visible() {
                     let _ = pet_view.evaluate_script(&format!("Oficina.say({text})"));
                 } else if let (true, Some(d)) = (dock_data.visible, docks.get_mut(home_dock)) {
                     dock_peek_until = Some(Instant::now() + Duration::from_secs(8));
@@ -3457,6 +3483,11 @@ fn main() {
                         bring_back(d, edge_of(&dock_data.look));
                     }
                     let _ = d.view.evaluate_script(&format!("Dock.say({text})"));
+                }
+            }
+            Event::UserEvent(UserEvent::DockPainel(i, name, data)) => {
+                if let Some(d) = docks.get(i) {
+                    let _ = d.view.evaluate_script(&format!("Dock.painel({}, {data})", serde_json::json!(name)));
                 }
             }
             Event::UserEvent(UserEvent::DockStart(i, json)) => {
