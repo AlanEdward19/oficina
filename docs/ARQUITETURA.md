@@ -90,6 +90,8 @@ Autenticação por `Authorization: Bearer <token>`, exceto `health`. Escuta só 
 | `GET /v1/tasks`, `GET /v1/tasks/{id}` | Estado |
 | `POST /v1/tasks/{id}/approve`, `/cancel` | Aprovar ou cancelar |
 | `GET /v1/approvals`, `POST /v1/approvals/{id}`, `DELETE /v1/approvals/saved/{id}` | Aprovações por nome de ação: perguntas abertas e liberadas para sempre; responder com `{decision, scope, until?}` (uma vez, nesta conversa, sempre para agente + ação + projeto, ou negar). O agente pergunta pelo `--permission-prompt-tool`, um MCP do núcleo em `POST /mcp/{senha}` que só é chamado quando a ação não está liberada (`core/src/approvals.rs`, [APROVACOES.md](APROVACOES.md)) |
+| `GET /v1/undo` | Pontos de restauração, mais novo primeiro: `tarefa`, `projeto`, `ts`, `estado` (`pode`, `rodando`, `desfeita`, `sem_git`), `texto` e `agente` (`core/src/undo.rs`) |
+| `GET /v1/tasks/{id}/undo`, `POST /v1/tasks/{id}/undo` | Prévia de desfazer (`arquivos` com `acao` volta/apaga/recria e `conflito`, `commits` com `enviado`, ou `motivo`) e desfazer (`{sobrescrever: [caminhos em conflito que voltam mesmo assim]}`) |
 | `GET /v1/usage`, `POST /v1/usage/refresh` | Limites e tokens; responde na hora e atualiza em segundo plano |
 | `GET/POST /v1/conversations`, `GET/DELETE /v1/conversations/{id}`, `POST …/rename` | Conversas e histórico |
 | `GET/POST /v1/settings`, `GET /v1/factory` | Ajustes da assistente; agentes e equipes |
@@ -240,6 +242,18 @@ Roda no core, num ciclo de 500 ms (0,03% de CPU), e fica em `mind.json`.
   liberado para sempre, cada uma com "Revogar". A lista aberta da ilha termina em "Ver atividade", que traz a
   Dock e abre essa aba (`Dock.settings(tab)`). Com dois ou mais agentes trabalhando, ao lado aparece "Parar todos (N)",
   que cancela as tarefas de todos de uma vez.
+- **Desfazer** (embaixo da Atividade): cada tarefa com ponto de restauração ganha "Desfazer…", que abre a prévia ("Volta 3
+  arquivos em oficina: …") com a ação "Desfazer". Antes de um agente que pode escrever começar num projeto com git
+  (`run_agent` sem ser só leitura, e `run_machine`), o núcleo tira uma foto da pasta inteira, inclusive o que não está em
+  commit e os arquivos novos que o `.gitignore` não esconde: uma cópia do índice recebe `git add -A` (só relê o que mudou),
+  vira árvore e commit solto em `refs/oficina/antes/<tarefa>`. O índice, a branch e o stash da pessoa não mudam. Quando a
+  tarefa acaba, outra foto vai para `refs/oficina/depois/<tarefa>`. São cinco processos `git` na hora em que a tarefa
+  começa e cinco quando acaba; nada em segundo plano. Desfazer compara antes, depois e agora: o que a tarefa mudou e
+  ninguém mexeu depois volta; o que a pessoa mexeu depois é conflito e só volta se ela marcar. Commits do agente são
+  revertidos com `git revert` (commits novos), nunca com reset; o que já foi enviado com push continua no servidor, e a
+  prévia diz isso. Pasta sem git não ganha ponto (nada de cópia da pasta). Ficam os 20 pontos mais novos, de até 7 dias;
+  os outros saem, com as refs, quando um novo é criado. Criar e desfazer entram na Atividade ("Ponto para desfazer",
+  "Desfazer"). Lista em `pontos.json`.
 - **O core volta sozinho.** O app confere a cada 5 s se o `oficinad` que ele ligou ainda está vivo e, se caiu, liga
   de novo: até 5 vezes em 10 minutos. O que o core escreve ao parar vai para `oficinad.log`, na pasta da Oficina
   (recomeça depois de 1 MB). `config.json` inválido não é pânico: o core sai com o código 78 e uma linha dizendo o
