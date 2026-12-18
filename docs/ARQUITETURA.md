@@ -318,7 +318,7 @@ Roda no core, num ciclo de 500 ms (0,03% de CPU), e fica em `mind.json`.
   programas e scripts da lista de um app da Loja não entram (abrir pelo Windows os rodaria). A página pede ao
   abrir o menu (`jump:`) e devolve só o número da ação (`jumpdo:`).
 - **Ilha dos agentes** (Windows e Linux): uma pílula escura no topo do monitor principal (`core/ui/ilha.html`, numa
-  janela sem moldura que fica escondida até ter o que mostrar). Lê `GET /v1/agents` ao conectar e de novo a cada evento
+  janela sem moldura). Ela só existe enquanto tem o que mostrar: o app ouve o `/v1/events` num fio parado no `read` e cria a ilha quando um agente começa a trabalhar, pede aprovação ou falha pela primeira vez; escondida há 1 min, o WebView dela sai da memória (como a conversa). A página lê `GET /v1/agents` ao conectar e de novo a cada evento
   `agent` do `/v1/events`; o resto do SSE passa reto. Mostra quem trabalha (com a etapa e o progresso da missão), quem
   espera aprovação (a ilha abre sozinha 6 s) e quem terminou (15 s) ou falhou (90 s). A ordem é aprovação, erro, trabalhando, terminou; até 3 rostos na pílula e "+K" para o resto. Clicar na pílula fixa a lista aberta (Esc ou outro clique fecha); a lista tem rótulos para leitor de tela. Quando o monitor principal ou a beira da Dock mudam, a ilha pede o lugar de novo (`Ilha.again()`). Com o mouse em cima abre a lista
   com Aprovar, Recusar, Parar e Abrir conversa, que chamam `/v1/tasks/{id}/approve|cancel` direto. Some com um app em
