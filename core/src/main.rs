@@ -18,6 +18,7 @@ mod presence;
 mod route;
 mod router;
 mod store;
+mod undo;
 mod usage;
 
 use axum::{
@@ -152,6 +153,43 @@ async fn approve(State(app): State<App>, Path(id): Path<String>) -> Response {
 
 async fn cancel(State(app): State<App>, Path(id): Path<String>) -> Response {
     found(app.engine.cancel(&id))
+}
+
+/// Os pontos de restauração (`undo.rs`), mais novo primeiro, com o pedido e o agente.
+async fn undo_list(State(app): State<App>) -> impl IntoResponse {
+    let e = &app.engine;
+    let list: Vec<serde_json::Value> = e.points.summaries().into_iter().map(|s| {
+        let t = e.store.get(&s.tarefa);
+        let mut v = serde_json::to_value(&s).unwrap_or_default();
+        v["texto"] = t.as_ref().map(|t| t.text.lines().find(|l| !l.trim().is_empty()).unwrap_or("").chars().take(90).collect::<String>()).into();
+        v["agente"] = t.and_then(|t| t.agent).into();
+        v
+    }).collect();
+    Json(list)
+}
+
+/// A prévia de desfazer: arquivos que voltam, conflitos e commits.
+async fn undo_preview(State(app): State<App>, Path(id): Path<String>) -> Response {
+    let points = app.engine.points.clone();
+    match on_disk(move || points.preview(&id)).await {
+        Some(plan) => Json(plan).into_response(),
+        None => StatusCode::INTERNAL_SERVER_ERROR.into_response(),
+    }
+}
+
+#[derive(Deserialize, Default)]
+struct UndoBody {
+    #[serde(default)]
+    sobrescrever: Vec<String>,
+}
+
+/// Desfaz. `sobrescrever`: arquivos em conflito que a pessoa escolheu voltar.
+async fn undo_apply(State(app): State<App>, Path(id): Path<String>, body: Option<Json<UndoBody>>) -> Response {
+    let body = body.map(|b| b.0).unwrap_or_default();
+    match app.engine.undo(&id, body.sobrescrever).await {
+        Ok(done) => Json(done).into_response(),
+        Err(e) => (StatusCode::CONFLICT, Json(serde_json::json!({ "erro": e }))).into_response(),
+    }
 }
 
 async fn usage(State(app): State<App>) -> impl IntoResponse {
@@ -1067,6 +1105,8 @@ async fn main() {
         .route("/v1/tasks/{id}", get(task))
         .route("/v1/tasks/{id}/approve", post(approve))
         .route("/v1/tasks/{id}/cancel", post(cancel))
+        .route("/v1/tasks/{id}/undo", get(undo_preview).post(undo_apply))
+        .route("/v1/undo", get(undo_list))
         .route("/v1/events", get(events))
         .route("/v1/brain/reset", post(brain_reset))
         .route("/v1/quit", post(quit))

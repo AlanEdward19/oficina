@@ -69,6 +69,8 @@ pub struct Engine {
     pub audit: crate::audit::Audit,
     /// Tokens por tarefa, para o custo de cada agente na ilha (`custo.rs`).
     pub costs: crate::custo::Custos,
+    /// Pontos de restauração das tarefas que escrevem (`undo.rs`).
+    pub points: Arc<crate::undo::Points>,
     /// Aprovações por nome de ação (`approvals.rs`).
     pub approvals: crate::approvals::Approvals,
     /// Última vez que o PR do branch atual foi consultado no GitHub.
@@ -154,6 +156,7 @@ pub(crate) const STREAM_ARGS: [&str; 6] = [
 impl Engine {
     pub fn new(store: Arc<Store>, cfg: Config, paths: Paths) -> Arc<Self> {
         let audit = crate::audit::Audit::new(&paths.home);
+        let points = Arc::new(crate::undo::Points::open(&paths.home));
         let approvals = crate::approvals::Approvals::open(paths.home.join("aprovacoes.json"));
         let local = Semaphore::new(cfg.max_local_tasks.max(1));
         let mind = Arc::new(Mind::open(paths.home.join("mind.json"), store.tx.clone()));
@@ -190,6 +193,7 @@ impl Engine {
             hardware,
             presence,
             voice: Voice::default(),
+            points,
             audit,
             costs: crate::custo::Custos::open(paths_home_costs, usage::now() * 1000),
             approvals,
@@ -751,7 +755,11 @@ impl Engine {
                 let _asks = self.approval_run(id, &mut cmd);
                 let tools = self.cfg.allowed_tools.iter().filter(|t| !crate::approvals::rule_is_sensitive(t));
                 cmd.args(["--permission-mode", "acceptEdits", "--allowedTools"]).args(tools);
+                if !self.checkpoint(id, &self.paths.workspace()).await {
+                    return self.finish(id, Err("Cancelada.".into()));
+                }
                 let result = self.stream(id, cmd, prompt, false).await;
+                self.checkpoint_end(id).await;
                 self.finish(id, result.map(|o| Some(o.text)));
             }
         }
