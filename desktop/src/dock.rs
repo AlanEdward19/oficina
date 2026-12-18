@@ -252,18 +252,18 @@ pub fn target(path: &str) -> Option<String> {
     }
 }
 
-fn u16_at(b: &[u8], i: usize) -> Option<usize> {
+pub(crate) fn u16_at(b: &[u8], i: usize) -> Option<usize> {
     Some(u16::from_le_bytes(b.get(i..i + 2)?.try_into().ok()?) as usize)
 }
-fn u32_at(b: &[u8], i: usize) -> Option<usize> {
+pub(crate) fn u32_at(b: &[u8], i: usize) -> Option<usize> {
     Some(u32::from_le_bytes(b.get(i..i + 4)?.try_into().ok()?) as usize)
 }
-fn cstr(b: &[u8], i: usize) -> Option<String> {
+pub(crate) fn cstr(b: &[u8], i: usize) -> Option<String> {
     let rest = b.get(i..)?;
     let end = rest.iter().position(|&c| c == 0)?;
     Some(rest[..end].iter().map(|&c| c as char).collect())
 }
-fn wstr(b: &[u8], i: usize) -> Option<String> {
+pub(crate) fn wstr(b: &[u8], i: usize) -> Option<String> {
     let rest = b.get(i..)?;
     let units: Vec<u16> = rest.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).take_while(|&u| u != 0).collect();
     Some(String::from_utf16_lossy(&units))
