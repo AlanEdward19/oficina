@@ -494,6 +494,8 @@ mod instance {
 
     /// Aceso enquanto uma Oficina está saindo (evento manual).
     const LEAVING: &str = r"Local\OficinaFaiscaSaindo";
+    /// Quanto quem abre espera pela Oficina que está saindo.
+    const LEAVING_WAIT_MS: u32 = 30_000;
 
     fn wide(s: &str) -> Vec<u16> {
         s.encode_utf16().chain(Some(0)).collect()
@@ -516,7 +518,9 @@ mod instance {
             // seguida): espera ela terminar e fica no lugar, em vez de desistir.
             let l = CreateEventW(std::ptr::null(), 1, 0, wide(LEAVING).as_ptr());
             if !l.is_null() && WaitForSingleObject(l, 0) == WAIT_OBJECT_0 {
-                let r = WaitForSingleObject(m, 10_000);
+                // Com o PC ocupado, sair pode levar mais que alguns segundos
+                // (o core tem até 3 s para guardar tudo). Esperar é melhor que sumir.
+                let r = WaitForSingleObject(m, LEAVING_WAIT_MS);
                 ResetEvent(l);
                 CloseHandle(l);
                 if r == WAIT_OBJECT_0 || r == WAIT_ABANDONED {
@@ -1539,6 +1543,8 @@ fn main() {
         });
         let p = proxy.clone();
         instance::on_quit(move || {
+            // Já avisa quem abrir agora, antes de o laço principal chegar no pedido.
+            instance::leaving();
             let _ = p.send_event(UserEvent::Quit);
         });
     }
