@@ -11,6 +11,7 @@ mod engine;
 mod factory;
 mod hardware;
 mod janela;
+mod lang;
 mod meeting;
 mod mind;
 mod peer;
@@ -705,12 +706,51 @@ const UI: &[(&str, &str, &str)] = &[
     ("style.css", "text/css; charset=utf-8", include_str!("../ui/style.css")),
 ];
 
-/// Arquivos estáticos, sem segredo nenhum: o token vem do app de desktop.
-async fn ui(Path(file): Path<String>) -> Response {
-    match UI.iter().find(|(name, _, _)| *name == file) {
-        Some((_, kind, body)) => ([(header::CONTENT_TYPE, *kind), (header::CACHE_CONTROL, "no-cache")], *body).into_response(),
-        None => StatusCode::NOT_FOUND.into_response(),
+/// Parada, a Oficina não gasta: as páginas só acordam por evento ou pelo relógio
+/// que já existe (o `tick` e o `minute` da Dock, o compasso da ilha à vista). Um
+/// `setInterval` acorda a página para sempre, mesmo sem nada mudar; uma animação
+/// `infinite` redesenha a janela 60 vezes por segundo.
+#[cfg(test)]
+mod paginas_paradas {
+    /// Os únicos permitidos, com quantos cada arquivo pode ter. Para pôr outro,
+    /// meça a CPU parada antes e depois (telas.yml) e explique no PR.
+    const PERMITIDOS: &[(&str, usize)] = &[
+        // O compasso de 1 s da ilha, que só roda com ela à vista e alguém trabalhando.
+        ("ilha.html", 1),
+    ];
+
+    #[test]
+    fn sem_relogio_novo_nem_animacao_sem_fim() {
+        for (name, _, body) in super::UI {
+            let n = body.matches("setInterval(").count();
+            let max = PERMITIDOS.iter().find(|(f, _)| f == name).map_or(0, |p| p.1);
+            assert!(n <= max, "{name} tem {n} setInterval (o limite é {max}): use um evento ou o relógio que já existe");
+            assert!(!body.contains("infinite"), "{name} tem animação infinite: use uma rajada curta disparada por evento");
+        }
     }
+}
+
+/// Arquivos estáticos, sem segredo nenhum: o token vem do app de desktop.
+/// As páginas saem no idioma da pessoa: fora do pt-BR, o catálogo delas vai no
+/// começo do `<head>` (sem pedido a mais e sem piscar em português). `?l=` traz
+/// a lista de idiomas do computador em que a tela abre.
+async fn ui(Path(file): Path<String>, uri: axum::http::Uri) -> Response {
+    let headers = |kind: &'static str| [(header::CONTENT_TYPE, kind), (header::CACHE_CONTROL, "no-cache")];
+    if file == "idiomas.json" {
+        return (headers("application/json"), lang::list_json()).into_response();
+    }
+    let Some((_, kind, body)) = UI.iter().find(|(name, _, _)| *name == file) else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    if file.ends_with(".html") {
+        let list = uri.query().and_then(|q| q.split('&').find_map(|p| p.strip_prefix("l="))).map(|l| l.replace("%2C", ","));
+        let prefs = lang::prefs(list.as_deref());
+        if let Some(head) = lang::page_head(&file, &prefs) {
+            let page = body.replacen("<html lang=\"pt-BR\"", &format!("<html {}", lang::html_attrs(&prefs)), 1).replacen("<head>", &format!("<head>{head}"), 1);
+            return (headers(kind), page).into_response();
+        }
+    }
+    (headers(kind), *body).into_response()
 }
 
 // MARK: Presença (as suas rotas)

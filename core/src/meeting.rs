@@ -77,10 +77,10 @@ impl Meeting {
         let chars: Vec<char> = full.chars().collect();
         let text: String = if chars.len() > 60_000 { chars[chars.len() - 60_000..].iter().collect() } else { full };
         format!(
-            "Resuma a transcrição da reunião \"{}\" ({}). Responda em português do Brasil, em Markdown, com três seções: \
+            "Resuma a transcrição da reunião \"{}\" ({}). {} Escreva em Markdown, com três seções: \
 ## Decisões, ## Tarefas (uma por linha, com o dono quando der para saber) e ## Dúvidas em aberto. \
 Seja curto. \"Você\" é o usuário; \"Outros\" são os demais participantes.\n\nTranscrição:\n{text}",
-            self.title, self.app
+            self.title, self.app, crate::lang::reply_rule()
         )
     }
 }

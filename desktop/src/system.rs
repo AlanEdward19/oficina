@@ -63,9 +63,14 @@ pub struct Sampler {
     /// todas as unidades): medidos a cada `SLOW` medidas, ou quando Downloads foi visto.
     slow: Option<(Option<Battery>, u64, usize, u64)>,
     count: u32,
-    /// A Lixeira só é contada de novo (72 ms no Windows) quando as pastas dela
-    /// mudam, ou a cada minuto por garantia.
+    /// A Lixeira só é contada de novo (uns 100 ms de processador no Windows) quando
+    /// as pastas dela mudam, ou a cada `TRASH_AGAIN` por garantia.
     trash_seen: Option<(u128, Instant)>,
+    /// O último processador medido e quando: ele só vai à Dock a cada 5 s.
+    cpu_pct: Option<f64>,
+    cpu_at: Option<Instant>,
+    /// A última medida foi com a Dock escondida: a próxima à vista refaz as lentas.
+    was_hidden: bool,
     /// Downloads só é percorrida de novo quando a pasta muda ou a hora vista muda.
     downloads_seen: Option<(u128, u64, usize)>,
     net_last: Option<(u64, u64, Instant)>,
@@ -74,11 +79,17 @@ pub struct Sampler {
 
 /// De quantas em quantas medidas (de 1,5 s) olhar Lixeira, Downloads e bateria.
 const SLOW: u32 = 6;
+/// A Lixeira é recontada, mesmo sem mudar, só de tanto em tanto.
+const TRASH_AGAIN: std::time::Duration = std::time::Duration::from_secs(600);
+/// O processador vai à Dock a cada 5 s (`cpu_shown` no app); medir mais que isso é à toa.
+const CPU_EVERY: std::time::Duration = std::time::Duration::from_millis(4500);
 
 impl Sampler {
     /// `want_net`: medir a rede (o widget Rede está na Dock); `want_kbd`: ler o
-    /// layout do teclado (o widget Layout está na Dock).
-    pub fn sample(&mut self, downloads_seen: u64, want_net: bool, want_kbd: bool) -> Sample {
+    /// layout do teclado (o widget Layout está na Dock). `hidden`: nenhuma Dock à
+    /// vista; só vale o que o app usa sem ela (janelas, tela cheia) e o resto
+    /// fica como estava até ela voltar.
+    pub fn sample(&mut self, downloads_seen: u64, want_net: bool, want_kbd: bool, hidden: bool) -> Sample {
         let mut wins = windows(&mut self.exes);
         if let Some(w) = wins.iter().find(|w| w.front) {
             self.last_front = w.hwnd;
@@ -93,15 +104,21 @@ impl Sampler {
             }
         }
         let names = wins.iter().filter_map(|w| self.names.get(&w.exe).map(|n| (w.exe.clone(), n.clone()))).collect();
-        let cpu = cpu_times().and_then(|(idle, total)| {
-            let pct = self.cpu_last.and_then(|(i0, t0)| {
-                let (di, dt) = (idle.saturating_sub(i0), total.saturating_sub(t0));
-                (dt > 0).then(|| 100.0 * (1.0 - di as f64 / dt as f64))
+        // Entre uma medida e outra vale a média do intervalo todo, então medir de
+        // 5 em 5 s (e nada com a Dock escondida) não perde nada.
+        if !hidden && self.cpu_at.is_none_or(|t| t.elapsed() >= CPU_EVERY) {
+            self.cpu_at = Some(Instant::now());
+            self.cpu_pct = cpu_times().and_then(|(idle, total)| {
+                let pct = self.cpu_last.and_then(|(i0, t0)| {
+                    let (di, dt) = (idle.saturating_sub(i0), total.saturating_sub(t0));
+                    (dt > 0).then(|| 100.0 * (1.0 - di as f64 / dt as f64))
+                });
+                self.cpu_last = Some((idle, total));
+                pct
             });
-            self.cpu_last = Some((idle, total));
-            pct
-        });
-        let stale = self.count.is_multiple_of(SLOW) || self.slow.as_ref().is_none_or(|s| s.3 != downloads_seen);
+        }
+        let stale = !hidden && (self.was_hidden || self.count.is_multiple_of(SLOW) || self.slow.as_ref().is_none_or(|s| s.3 != downloads_seen));
+        self.was_hidden = hidden;
         self.count = self.count.wrapping_add(1);
         if stale {
             let trash = self.trash();
@@ -109,20 +126,20 @@ impl Sampler {
             self.slow = Some((battery(), trash, downloads, downloads_seen));
         }
         let (battery, trash, downloads, _) = self.slow.clone().unwrap_or_default();
-        let net = if want_net { net_bytes().and_then(|(rx, tx)| self.net_rate(rx, tx, Instant::now())) } else { self.net_last = None; None };
+        let net = if want_net && !hidden { net_bytes().and_then(|(rx, tx)| self.net_rate(rx, tx, Instant::now())) } else { self.net_last = None; None };
         // No Windows a leitura é uma chamada barata; no Linux é um programa,
         // então só nas medidas lentas. Com a Dock na frente vale o último.
         if !want_kbd {
             self.kbd_last = None;
-        } else if (cfg!(windows) || stale || self.kbd_last.is_none()) && !foreground_is_mine() {
+        } else if !hidden && (cfg!(windows) || stale || self.kbd_last.is_none()) && !foreground_is_mine() {
             self.kbd_last = keyboard_layout().or(self.kbd_last.take());
         }
-        Sample { wins, names, cpu, mem: memory(), battery, trash, downloads, net, kbd: self.kbd_last.clone(), full: front_full() }
+        Sample { wins, names, cpu: self.cpu_pct, mem: memory(), battery, trash, downloads, net, kbd: self.kbd_last.clone(), full: front_full() }
     }
 
     fn trash(&mut self) -> u64 {
         let stamp = trash_stamp();
-        let fresh = self.trash_seen.is_some_and(|(s, at)| stamp.is_some_and(|n| n == s) && at.elapsed().as_secs() < 60);
+        let fresh = self.trash_seen.is_some_and(|(s, at)| stamp.is_some_and(|n| n == s) && at.elapsed() < TRASH_AGAIN);
         match (fresh, self.slow.as_ref()) {
             (true, Some(slow)) => slow.1,
             _ => {
@@ -1110,9 +1127,9 @@ pub fn github() -> serde_json::Value {
             use std::os::windows::process::CommandExt;
             cmd.creation_flags(0x0800_0000);
         }
-        let out = cmd.output().map_err(|_| "Instale o GitHub CLI (gh) e rode gh auth login.".to_string())?;
+        let out = cmd.output().map_err(|_| crate::lang::tr("Instale o GitHub CLI (gh) e rode gh auth login.").to_string())?;
         if !out.status.success() {
-            return Err("Rode gh auth login para entrar no GitHub.".into());
+            return Err(crate::lang::tr("Rode gh auth login para entrar no GitHub.").into());
         }
         Ok(parse_prs(&String::from_utf8_lossy(&out.stdout)))
     };
@@ -1187,14 +1204,14 @@ pub fn agenda(url: &str) -> serde_json::Value {
         cmd.creation_flags(0x0800_0000);
     }
     match cmd.output() {
-        Err(_) => serde_json::json!({"ok": false, "reason": "Não achei o curl neste computador."}),
-        Ok(o) if !o.status.success() => serde_json::json!({"ok": false, "reason": "Não consegui baixar a agenda. Confira o endereço."}),
+        Err(_) => serde_json::json!({"ok": false, "reason": crate::lang::tr("Não achei o curl neste computador.")}),
+        Ok(o) if !o.status.success() => serde_json::json!({"ok": false, "reason": crate::lang::tr("Não consegui baixar a agenda. Confira o endereço.")}),
         Ok(o) => {
             let text = String::from_utf8_lossy(&o.stdout).to_string();
             if text.contains("BEGIN:VCALENDAR") {
                 serde_json::json!({"ok": true, "ics": text})
             } else {
-                serde_json::json!({"ok": false, "reason": "Esse endereço não é de uma agenda iCal."})
+                serde_json::json!({"ok": false, "reason": crate::lang::tr("Esse endereço não é de uma agenda iCal.")})
             }
         }
     }
