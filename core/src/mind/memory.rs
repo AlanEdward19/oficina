@@ -53,6 +53,8 @@ pub struct Memory {
     pub diary: Diary,
     /// Apps de chamada em que ela nunca pergunta se deve ouvir.
     pub call_never: Vec<String>,
+    /// Temas de roupinha que a pessoa recusou.
+    pub outfit_no: Vec<String>,
 }
 
 const AI_HINTS: &[&str] = &["claude", "chatgpt", "openai", "cursor", "windsurf", "ollama", "lmstudio", "copilot", "codex"];

@@ -237,6 +237,18 @@ fn local_day(ts: u64) -> u32 {
     t.year as u32 * 10000 + t.month * 100 + t.day
 }
 
+/// (mês, dia) no fuso local; nos testes, um dia sem festa.
+#[cfg(not(test))]
+fn month_day(ts: u64) -> (u32, u32) {
+    let t = crate::platform::local_time(ts);
+    (t.month, t.day)
+}
+
+#[cfg(test)]
+fn month_day(_: u64) -> (u32, u32) {
+    (3, 10)
+}
+
 /// "15:30" no fuso local.
 fn local_hm(ts: u64) -> String {
     let t = crate::platform::local_time(ts);
@@ -723,6 +735,10 @@ impl Mind {
         }
         let i = s.initiative.take().unwrap();
         s.mem.bandit.entry(base_kind(&i.kind)).or_default().declined += 1;
+        // Recusou esse tema: ela não volta a pedir a mesma roupa.
+        if let Some(theme) = i.kind.strip_prefix("outfit:") {
+            s.mem.outfit_no.push(theme.to_string());
+        }
         if let Some(word) = i.kind.strip_prefix("research:") {
             s.mem.researched.push(word.to_string());
         }
@@ -1006,6 +1022,84 @@ fn context_of(s: &State, now: u64) -> WorkContext {
     }
 }
 
+/// Temas de roupinha tirados do que a pessoa faz de verdade, com o motivo em palavras.
+/// Fica de fora o que ela já tem, o que está vestindo e o que já recusaram.
+fn outfit_ideas(s: &State, now: u64) -> Vec<(String, String)> {
+    let mem = &s.mem;
+    let mut v: Vec<(String, String)> = Vec::new();
+    if mem.ai_minutes() >= 15.0 || mem.ai_interest() >= 3 {
+        let app = mem.apps.iter().filter(|(b, a)| memory::is_ai(b, &a.name)).max_by(|a, b| a.1.secs.total_cmp(&b.1.secs));
+        let why = match app {
+            Some((_, a)) if a.secs >= 1800.0 => format!("você já passou {} no {} comigo por perto", human_minutes(a.secs / 60.0), a.name),
+            _ => "percebi que a gente anda mexendo bastante com IA".into(),
+        };
+        v.push(("AI Engineer".into(), why));
+    }
+    const APPS: &[(&[&str], &str)] = &[
+        (&["godot", "unity", "unreal", "blender"], "Game Dev"),
+        (&["figma", "photoshop", "illustrator", "krita", "canva", "affinity"], "Designer"),
+        (&["spotify", "ableton", "fl studio", "reaper", "audacity", "logic pro"], "DJ"),
+        (&["excel", "powerpoint", "numbers", "keynote"], "Executiva"),
+        (&["steam", "epic games", "battle.net", "riot", "xbox"], "Gamer"),
+        (&["obs", "premiere", "davinci", "capcut", "final cut"], "Streamer"),
+        (&["kicad", "arduino", "freecad", "fusion", "prusa", "cura"], "Inventora"),
+    ];
+    let mut apps: Vec<_> = mem.apps.values().filter(|a| a.secs >= 7200.0).collect();
+    apps.sort_by(|a, b| b.secs.total_cmp(&a.secs));
+    for a in apps {
+        let name = a.name.to_lowercase();
+        if let Some((_, theme)) = APPS.iter().find(|(hints, _)| hints.iter().any(|h| name.contains(h))) {
+            if !v.iter().any(|(t, _)| t == theme) {
+                v.push((theme.to_string(), format!("vi você passar {} no {}", human_minutes(a.secs / 60.0), a.name)));
+            }
+        }
+    }
+    const LANGS: &[(&str, &str)] = &[
+        ("Rust", "Rustacean"), ("Python", "Pythonista"), ("Swift", "Dev Apple"), ("Go", "Gopher"),
+        ("TypeScript", "Dev Web"), ("JavaScript", "Dev Web"), ("Arduino", "Inventora"), ("KiCad", "Inventora"),
+    ];
+    let recent = now.saturating_sub(s.work.last) < 2 * 3600;
+    if let (true, Some(git)) = (recent, &s.work.git) {
+        if let Some((lang, theme)) = git.languages.iter().find_map(|l| LANGS.iter().find(|(n, _)| n == l)) {
+            let why = match &s.work.project {
+                Some(p) => format!("esse {p} é quase todo em {lang}"),
+                None => format!("você anda escrevendo bastante {lang}"),
+            };
+            if !v.iter().any(|(t, _)| t == theme) {
+                v.push((theme.to_string(), why));
+            }
+        }
+    }
+    let season = match month_day(now) {
+        (12, d) if d <= 25 => Some(("Natal", "o Natal tá chegando")),
+        (10, d) if d >= 15 => Some(("Halloween", "o Halloween tá chegando")),
+        (6, _) => Some(("Festa junina", "é época de festa junina")),
+        (2, _) => Some(("Carnaval", "o Carnaval tá aí")),
+        _ => None,
+    };
+    if let Some((theme, why)) = season {
+        v.push((theme.into(), why.into()));
+    }
+    let worn = mem.outfit.as_ref().and_then(|id| mem.find_outfit(id)).map(|o| o.theme.to_lowercase());
+    v.retain(|(theme, _)| {
+        let k = theme.to_lowercase();
+        !mem.outfits.iter().any(|o| o.theme.to_lowercase() == k)
+            && worn.as_deref() != Some(k.as_str())
+            && !mem.outfit_no.iter().any(|n| n.to_lowercase() == k)
+    });
+    v
+}
+
+fn capital(s: &str) -> String {
+    let mut c = s.chars();
+    c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()
+}
+
+fn lower(s: &str) -> String {
+    let mut c = s.chars();
+    c.next().map(|f| f.to_lowercase().chain(c).collect()).unwrap_or_default()
+}
+
 fn base_kind(kind: &str) -> String {
     kind.split(':').next().unwrap_or(kind).to_string()
 }
@@ -1014,25 +1108,40 @@ fn best(s: &State, now: u64, forced: bool) -> Option<Candidate> {
     let hour = local_hour(now);
     let mut c = Vec::new();
     let mem = &s.mem;
-    let ai_outfit = mem.outfits.iter().any(|o| o.theme == "AI Engineer") || mem.outfit.as_deref() == Some("pronta:ia");
-    if (mem.ai_minutes() >= 15.0 || mem.ai_interest() >= 3) && !ai_outfit {
+    // Muda de hora em hora: o mesmo pedido não volta sempre com as mesmas palavras.
+    let salt = now / 3600 + s.seq;
+    let ideas = outfit_ideas(s, now);
+    if !ideas.is_empty() {
+        let (theme, why) = &ideas[(salt as usize / 7) % ideas.len()];
+        let why = capital(why);
+        let text = match salt % 4 {
+            0 => format!("{why}. Posso gastar uns tokens para criar uma roupinha de {theme} pra mim?"),
+            1 => format!("Tive uma ideia! {why}… Que tal eu ganhar uma roupa de {theme}? Gasta uns tokens."),
+            2 => format!("{why}, né? Tô me imaginando de {theme}. Crio a roupinha? Gasta uns tokens."),
+            _ => format!("Ei, {}. Uma roupa de {theme} combinaria comigo. Posso criar? São uns tokens.", lower(&why)),
+        };
         c.push(Candidate {
-            kind: "outfit".into(),
+            kind: format!("outfit:{theme}"),
             score: 1.0,
-            text: "Percebi que a gente anda mexendo bastante com IA. Posso gastar uns tokens para criar uma roupinha de AI Engineer pra mim?".into(),
-            accept: "Pode criar!",
-            decline: "Agora não",
-            action: Action::Outfit { theme: "AI Engineer".into() },
+            text,
+            accept: pick(&["Pode criar!", "Quero ver!", "Cria!"], salt),
+            decline: pick(&["Agora não", "Depois", "Hoje não"], salt / 3),
+            action: Action::Outfit { theme: theme.clone() },
         });
     }
     if let Some(o) = mem.outfit.as_ref().and_then(|id| mem.find_outfit(id)) {
         if !mem.decors.iter().any(|d| d.theme == o.theme) {
+            let t = &o.theme;
             c.push(Candidate {
                 kind: "decor".into(),
                 score: 0.8,
-                text: format!("Que tal uma caminha combinando com minha roupa de {}? Posso gastar uns tokens para criar?", o.theme),
-                accept: "Pode criar!",
-                decline: "Agora não",
+                text: match salt % 3 {
+                    0 => format!("Que tal uma caminha combinando com minha roupa de {t}? Posso gastar uns tokens para criar?"),
+                    1 => format!("Minha roupa de {t} pede uma casinha no mesmo estilo. Arrumo? Gasta uns tokens."),
+                    _ => format!("Tô pensando em redecorar a casinha no tema {t}. Posso? São uns tokens."),
+                },
+                accept: pick(&["Pode criar!", "Quero ver!", "Arruma!"], salt),
+                decline: pick(&["Agora não", "Depois"], salt / 3),
                 action: Action::Decor { theme: o.theme.clone() },
             });
         }
@@ -1276,10 +1385,26 @@ mod tests {
         m.observe_task("monta um agente de IA");
         m.observe_task("quero entender IA e LLM");
         let i = m.suggest().unwrap();
-        assert_eq!(i.kind, "outfit");
-        assert!(i.text.contains("tokens"));
+        assert_eq!(i.kind, "outfit:AI Engineer");
+        assert!(i.text.contains("tokens") && i.text.contains("AI Engineer"));
         assert!(m.decline(&i.id));
         assert!(!m.decline(&i.id));
+        // Recusou: a mesma roupa não volta.
+        assert!(!outfit_ideas(&m.state.lock().unwrap(), now()).iter().any(|(t, _)| t == "AI Engineer"));
+    }
+
+    #[test]
+    fn roupinha_vem_do_que_a_pessoa_usa() {
+        let m = mind();
+        {
+            let mut s = m.state.lock().unwrap();
+            s.mem.add_app_time("org.godot", "Godot", 3.0 * 3600.0, 10, now());
+            s.mem.add_app_time("com.anthropic.claude", "Claude", 3600.0, 10, now());
+        }
+        let s = m.state.lock().unwrap();
+        let ideas = outfit_ideas(&s, now());
+        assert!(ideas.iter().any(|(t, why)| t == "Game Dev" && why.contains("Godot")), "{ideas:?}");
+        assert!(ideas.iter().any(|(t, why)| t == "AI Engineer" && why.contains("Claude")), "{ideas:?}");
     }
 
     #[test]
