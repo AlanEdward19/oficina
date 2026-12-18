@@ -1587,6 +1587,11 @@ fn main() {
         // composição do WebView2: fica opaca. Com WS_EX_NOREDIRECTIONBITMAP funciona.
         pet_builder = pet_builder.with_skip_taskbar(true).with_no_redirection_bitmap(true);
     }
+    // No GTK ela nasce escondida: fora da tela, o gerenciador de janelas a traria para o meio.
+    #[cfg(target_os = "linux")]
+    {
+        pet_builder = pet_builder.with_visible(false);
+    }
     let pet = pet_builder.build(&event_loop).expect("janela do pet");
     #[cfg(target_os = "linux")]
     linux::float(&pet, linux::Role::Bar);

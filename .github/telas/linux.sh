@@ -99,6 +99,16 @@ p=$!
 for _ in $(seq 1 60); do curl -s -m1 -o /dev/null http://127.0.0.1:7878/v1/health && break; sleep 1; done
 sleep 20
 import -window root "$out/ilha-sem-agente.png"
+# Cada janela da Oficina: nome, moldura pedida, tipo, estado e onde está.
+janelas() {
+  xprop -root _NET_CLIENT_LIST _NET_ACTIVE_WINDOW _NET_WORKAREA
+  for w in $(xdotool search --pid $p 2>/dev/null); do
+    echo "-- $w"; xprop -id "$w" WM_NAME _MOTIF_WM_HINTS _NET_WM_WINDOW_TYPE _NET_WM_STATE 2>&1
+    xwininfo -id "$w" 2>&1 | grep -E "Absolute|Width|Height|Map State"
+  done
+}
+janelas > "$out/x11-antes.txt" 2>&1
+measure openbox-sem-agente 30
 tok=$(cat "$HOME/.local/share/oficina/token")
 api() { curl -s -m 8 -H "Authorization: Bearer $tok" -H 'content-type: application/json' "$@"; }
 api -X POST -d '{"name":"Bia","role":"Escreve testes"}' http://127.0.0.1:7878/v1/agents > /dev/null
@@ -107,7 +117,7 @@ api -X POST -d "{\"text\":\"revisar os testes\",\"conversation\":\"$conv\"}" htt
 sleep 15
 api http://127.0.0.1:7878/v1/agents > "$out/ilha-agentes.json"
 # A lista do gerenciador e o tipo da ilha, para conferir sem olhar a imagem.
-{ xprop -root _NET_CLIENT_LIST; for w in $(xdotool search --name '^Agentes$' 2>/dev/null); do xprop -id "$w" _NET_WM_WINDOW_TYPE _NET_WM_STATE; done; } > "$out/ilha-x11.txt" 2>&1
+janelas > "$out/x11-ilha.txt" 2>&1
 measure ilha 30
 # Mouse em cima: a lista abre.
 xdotool mousemove 683 16; sleep 2
