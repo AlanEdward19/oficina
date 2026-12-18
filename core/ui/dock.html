@@ -805,6 +805,10 @@ const C = window.OFICINA || { mode: "casa", token: "" };
 /// No Windows (WebView2) alguns atalhos do próprio sistema valem; no Linux não.
 const WIN = /Windows/.test(navigator.userAgent);
 const STEPS = !WIN && /Linux/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent);
+/// No Linux os menus próprios (Iniciar, central, calendário) também valem: o app
+/// leva os pedidos ao sistema (desktop/src/linux). Os atalhos só do Windows ficam de fora.
+const LINUX = STEPS;
+const SETS = () => WIN ? t("Configurações do Windows") : t("Configurações do sistema");
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -1560,9 +1564,9 @@ function wireItem(el) {
     e.preventDefault();
     // O menu de um ícone da bandeja é o do próprio programa.
     const ti = e.target.closest("[data-tray]");
-    if (ti) { $("tip").classList.remove("on"); ipc(`trayclick:${ti.dataset.tray},r`); } else context(el);
+    if (ti) trayClick(ti, "r"); else context(el);
   };
-  el.ondblclick = e => { const ti = e.target.closest("[data-tray]"); if (ti) ipc(`trayclick:${ti.dataset.tray},d`); };
+  el.ondblclick = e => { const ti = e.target.closest("[data-tray]"); if (ti) trayClick(ti, "d"); };
   el.onauxclick = e => { if (e.button === 1 && (el.dataset.kind === "app" || el.dataset.kind === "open")) ipc("new:" + el.dataset.path); };
   for (const b of el.querySelectorAll(".env")) b.onclick = e => { e.stopPropagation(); ipc("switch:" + b.dataset.env); };
   if (el.dataset.kind !== "app") return;
@@ -1955,7 +1959,7 @@ function click(el, e) {
   // O clique que sobra de tirar a Faísca da casinha não é um clique nela.
   if (k === "home" && performance.now() - (S.pulledAt || -1e9) < 400) return;
   const ti = e.target.closest("[data-tray]");
-  if (ti) { $("tip").classList.remove("on"); return ipc(`trayclick:${ti.dataset.tray},l`); }
+  if (ti) return trayClick(ti, "l");
   if (e.target.closest("[data-tray-more]")) return ipc("tray");
   if (k !== "home" && guarded()) return;
   const mk = e.target.closest("[data-k]");
@@ -2620,7 +2624,7 @@ function filterPicker(q) {
 // MARK: Menu Iniciar, central e calendário
 
 /// Os menus da Faísca no lugar dos do Windows (Ajustes › Windows).
-const ownMenus = () => WIN && look().menus !== "windows";
+const ownMenus = () => (WIN || LINUX) && look().menus !== "windows";
 const svg = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
 const ICO = {
   search: svg('<circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5"/>'),
@@ -2666,7 +2670,7 @@ function openStart(el, ask = false) {
   showPop(`<div class="panel startm"><label class="ssearch">${ICO.search}<input type="text" id="sq" autocomplete="off" spellcheck="false" placeholder="Pesquisar apps, configurações e arquivos"></label>
     <div id="sbody"></div>
     <div class="sfoot"><span class="who"></span><span class="grow"></span>
-      <button data-do="files" title="Explorador de Arquivos">${ICO.folder}</button><button data-do="settings" title="Configurações do Windows">${ICO.gear}</button><button data-do="power" title="Ligar e desligar">${ICO.power}</button></div></div>`, el);
+      <button data-do="files" title="${WIN ? t("Explorador de Arquivos") : t("Arquivos")}">${ICO.folder}</button><button data-do="settings" title="${SETS()}">${ICO.gear}</button><button data-do="power" title="Ligar e desligar">${ICO.power}</button></div></div>`, el);
   const p = $("pop").querySelector(".startm");
   $("sq").addEventListener("input", paintStart);
   $("sq").addEventListener("keydown", startKeys);
@@ -2708,7 +2712,7 @@ function paintStart() {
     const askRow = C.mode === "casa" ? `<h3>${t("Faísca")}</h3><div id="sask">${askBlock(typed)}</div>` : "";
     const question = /\?$|\s\S+\s/.test(typed) || !apps.length;
     html = (question ? askRow : "") + (apps.length ? `<h3>Apps</h3>${apps.map(a => startTile(a, "rowpick approw")).join("")}` : "")
-      + (sets.length ? `<h3>Configurações do Windows</h3>${sets.map(x => `<div class="rowpick approw" data-go data-set="${x[1]}"><span class="ic line">${ICO.gear}</span><span class="nm">${x[0]}</span></div>`).join("")}` : "")
+      + (sets.length ? `<h3>${SETS()}</h3>${sets.map(x => `<div class="rowpick approw" data-go data-set="${x[1]}"><span class="ic line">${ICO.gear}</span><span class="nm">${x[0]}</span></div>`).join("")}` : "")
       + (files.length ? `<h3>Arquivos recentes</h3>${files.map(f => startTile(f, "rowpick approw doc")).join("")}` : "")
       + (question ? "" : askRow)
       + `<h3>Na internet</h3><div class="rowpick approw" data-go data-web="${esc(typed)}"><span class="ic line">${ICO.web}</span><span class="nm">Pesquisar “${esc(typed)}”</span></div>`;
@@ -2850,7 +2854,7 @@ function startContext(it, e) {
   const docked = S.state.apps.some(x => x.path === a.path);
   const done = f => () => { f(); if (S.pop) paintStart(); };
   putCtx([["Abrir", () => startGo(it)],
-    ...(store || file ? [] : [["Abrir como administrador", () => { ipc("admin:" + a.path); closePop(); }]]),
+    ...(store || file || !WIN ? [] : [["Abrir como administrador", () => { ipc("admin:" + a.path); closePop(); }]]),
     ...(store ? [] : [["Mostrar na pasta", () => { ipc("reveal:" + a.path); closePop(); }]]),
     ...(file ? [] : ["-", [pinned ? "Desafixar do Iniciar" : "Fixar no Iniciar", done(() => setLook({ startpins: pinned ? pins.filter(x => x.path !== a.path) : [...pins, a].slice(0, 36) }))],
       docked ? ["Tirar da Dock", () => ipc("remove:" + a.path)] : ["Colocar na Dock", () => ipc("add:" + JSON.stringify(a))]])], e.clientX - p.left, e.clientY - p.top);
@@ -2868,10 +2872,10 @@ function centralPanel() {
     ${m ? `<div class="cmedia"${m.art ? ` style="--art:url('${m.art}')"` : ""}><i></i><span><b>${esc(m.title)}</b><small>${esc(m.artist)}</small></span>
       ${[["prev", "‹‹", "Anterior"], ["play", m.playing ? "❚❚" : "►", "Tocar ou pausar"], ["next", "››", "Próxima"]].map(([k, g, n]) => `<button title="${n}" data-h="${on(() => { ipc("key:" + k); if (k === "play") { m.playing = !m.playing; refreshCentral(); } })}">${g}</button>`).join("")}</div>` : ""}
     <div class="ctiles">${tile("wifi", "Wi-Fi", uri("ms-availablenetworks:"))}${tile("blue", "Bluetooth", uri("ms-settings:bluetooth"))}${tile("moon", "Luz noturna", uri("ms-settings:nightlight"))}
-      ${tile("screen", "Projetar", key("project"))}${tile("shot", "Capturar", key("shot"))}${tile("bell", "Avisos", key("calendar"))}</div>
+      ${WIN ? tile("screen", "Projetar", key("project")) : ""}${tile("shot", "Capturar", key("shot"))}${WIN ? tile("bell", "Avisos", key("calendar")) : ""}</div>
     ${t.length ? `<h3>Bandeja</h3><div class="ctray">${t.map(i => `<img data-tray="${esc(i.id)}" title="${esc(i.tip)}" src="data:image/png;base64,${i.png}" alt="${esc(i.tip)}">`).join("")}</div>` : ""}
     <div class="sfoot"><span class="muted">${b ? `Bateria ${b.percent}%${b.charging ? ", carregando" : ""}` : ""}</span><span class="grow"></span>
-      <button data-h="${key("quick")}">Painel do Windows</button><button title="Configurações do Windows" data-h="${uri("ms-settings:")}">${ICO.gear}</button></div></div>`;
+      ${WIN ? `<button data-h="${key("quick")}">Painel do Windows</button>` : ""}<button title="${SETS()}" data-h="${uri("ms-settings:")}">${ICO.gear}</button></div></div>`;
 }
 function refreshCentral() {
   const p = S.pop && $("pop").querySelector(".central");
@@ -2884,9 +2888,18 @@ function refreshCentral() {
   p.replaceWith(fresh);
   wirePanel(fresh);
 }
-document.addEventListener("click", e => { const i = e.target.closest(".ctray [data-tray]"); if (i) ipc(`trayclick:${i.dataset.tray},l`); });
-document.addEventListener("dblclick", e => { const i = e.target.closest(".ctray [data-tray]"); if (i) ipc(`trayclick:${i.dataset.tray},d`); });
-document.addEventListener("contextmenu", e => { const i = e.target.closest(".ctray [data-tray]"); if (i) { e.preventDefault(); ipc(`trayclick:${i.dataset.tray},r`); } });
+/// Repassa o clique ao app dono do ícone, com o lugar do ícone na janela: o menu
+/// dele abre ali. Enquanto ele responde (menu aberto), a central não fecha ao
+/// perder o foco; o app avisa quando terminou (`Dock.trayDone`).
+function trayClick(i, kind) {
+  const r = i.getBoundingClientRect();
+  $("tip").classList.remove("on");
+  S.trayHold = true;
+  ipc(`trayclick:${i.dataset.tray},${kind},${[r.left, r.top, r.width, r.height].map(n => n.toFixed(1)).join(",")}`);
+}
+document.addEventListener("click", e => { const i = e.target.closest(".ctray [data-tray]"); if (i) trayClick(i, "l"); });
+document.addEventListener("dblclick", e => { const i = e.target.closest(".ctray [data-tray]"); if (i) trayClick(i, "d"); });
+document.addEventListener("contextmenu", e => { const i = e.target.closest(".ctray [data-tray]"); if (i) { e.preventDefault(); trayClick(i, "r"); } });
 
 /// O mês, com o que houver na agenda conectada ao widget Agenda e as rotinas dos agentes
 /// (`/v1/routines`). Clicar num dia mostra as rotinas dele; clicar numa rotina abre os detalhes.
@@ -2920,7 +2933,7 @@ function calendarPanel(off = 0, sel) {
     <div class="cgrid num">${wk.map(d => `<i>${esc(d)}</i>`).join("")}${cells}</div>
     ${next.length ? `<h3>${esc(t("A seguir"))}</h3>${next.map(e => `<div class="cev"><span class="num">${esc(evWhen(e))}</span><span>${esc(e.t)}</span></div>`).join("")}` : ""}
     ${home && sel ? `<h3>${esc(t("Rotinas · {0}", dayName))}</h3>${picked.length ? picked.sort((a, b) => a.at - b.at).map(({ r, at, done }) => `<div class="cev rrow${r.pausada || done ? " off" : ""}" role="button" tabindex="0" data-h="${on(() => showPop(routinePanel(r.id, off, sel), calEl()))}"><span class="num">${esc(new Date(at).toLocaleTimeString(LOC(), { hour: "2-digit", minute: "2-digit" }))}</span><span class="rwhat"><b>${esc(r.nome || t("agente"))}</b> ${esc(r.instrucao)}</span>${done || r.pausada ? `<span class="rst${done && done.resultado === "falhou" ? " bad" : ""}">${esc(done ? t(RESULT[done.resultado] || done.resultado) : t("pausada"))}</span>` : ""}</div>`).join("") : `<p class="muted">${esc(R ? t("Nenhuma rotina neste dia.") : t("Carregando…"))}</p>`}` : ""}
-    <div class="sfoot">${home ? `<button data-h="${on(() => showPop(routineForm(null, off, sel), calEl()))}">${esc(t("Nova rotina…"))}</button>` : ""}<span class="grow"></span><button data-h="${on(() => { closePop(); ipc("calendar"); })}">${esc(t("Notificações do Windows"))}</button></div></div>`;
+    <div class="sfoot">${home ? `<button data-h="${on(() => showPop(routineForm(null, off, sel), calEl()))}">${esc(t("Nova rotina…"))}</button>` : ""}<span class="grow"></span>${WIN ? `<button data-h="${on(() => { closePop(); ipc("calendar"); })}">${esc(t("Notificações do Windows"))}</button>` : ""}</div></div>`;
 }
 // Teclado: Enter abre a rotina da lista; Enter ou espaço marcam as caixas do formulário.
 document.addEventListener("keydown", e => {
@@ -3498,10 +3511,14 @@ const REDUCE = matchMedia("(prefers-reduced-motion: reduce)");
 /// O relógio da página: de segundo em segundo só quando algo anda por segundo
 /// (foco contando, ponteiro de segundos, pisca-pisca de época); no resto, de
 /// 5 em 5 s, para a página não acordar à toa.
-var tickFast = false;
+var tickFast = false, remindAt = 0, agendaAt = Date.now();
 function wantsFast() { return !!(S.focus || S.timer || watch().running || petMoving() || document.querySelector(".sec") || ["natal", "halloween"].includes(fam(theme()))); }
 function tick() {
   everySecond();
+  // Lembretes a cada 5 s e agenda a cada 30 s, no mesmo despertar do relógio.
+  const at = Date.now();
+  if (at - remindAt >= 4900) { remindAt = at; tickReminders(); }
+  if (at - agendaAt >= 29900) { agendaAt = at; tickAgenda(); }
   tickFast = wantsFast();
   clearTimeout(tickT);
   tickT = setTimeout(tick, tickFast ? 1000 - Date.now() % 1000 + 5 : 5000);
@@ -3984,7 +4001,11 @@ function landFlake(g, x) {
   if (i > 0) pile[i - 1] = Math.min(PILE_MAX, pile[i - 1] + .04);
   if (i < PILE_N - 1) pile[i + 1] = Math.min(PILE_MAX, pile[i + 1] + .04);
 }
+/// O canvas da neve só ganha contexto (e memória) quando há o que desenhar: o
+/// primeiro contexto 2D da página custa centenas de ms e atrasava a Dock ao abrir.
+let snowInk = false;
 function snowCanvas() {
+  snowInk = true;
   const cv = $("snow");
   if (cv.width !== innerWidth * devicePixelRatio || cv.height !== innerHeight * devicePixelRatio) { cv.width = innerWidth * devicePixelRatio; cv.height = innerHeight * devicePixelRatio; }
   const ctx = cv.getContext("2d");
@@ -4083,6 +4104,7 @@ function drawPile(ctx, g, withMen = true) {
 function paintPile() {
   if (snowRun && snowRun.raf) return; // a nevada redesenha sozinha
   if (plowRun) return;
+  if (!pileOn()) { if (snowInk) { const cv = $("snow"); cv.width = cv.height = 0; snowInk = false; } return; }
   const ctx = snowCanvas();
   ctx.clearRect(0, 0, innerWidth, innerHeight);
   drawPile(ctx, pileGeo());
@@ -4120,7 +4142,7 @@ function snow(onSnow) {
   const cv = $("snow");
   if (!onSnow) {
     if (snowRun) { cancelAnimationFrame(snowRun.raf); clearTimeout(snowRun.again); snowRun = null; }
-    cv.getContext("2d").clearRect(0, 0, cv.width, cv.height);
+    if (snowInk) cv.getContext("2d").clearRect(0, 0, cv.width, cv.height);
     paintPile();
     return;
   }
@@ -4399,6 +4421,9 @@ window.Dock = {
     refreshCentral();
   },
   picker(list) { S.installed = list; if ($("plist")) filterPicker($("search").value); if ($("csearch")) showPop(collectionEdit($("csearch").value), document.querySelector('[data-w="colecao"]')); },
+  /// O app da bandeja terminou de responder ao clique (menu fechado, janela
+  /// dele aberta): a central fecha. `false`: não havia o que esperar.
+  trayDone(close) { S.trayHold = false; if (close) closePop(); },
   tray(list) {
     // Só entra o que tem cara de ícone: nome curto e PNG em base64.
     S.tray = Array.isArray(list) ? list.filter(i => i && typeof i.id === "string" && /^[\w-]{1,40}$/.test(i.id) && typeof i.png === "string" && /^[A-Za-z0-9+/=]+$/.test(i.png))
@@ -4538,22 +4563,28 @@ $("row").addEventListener("wheel", e => {
 }, { passive: false });
 document.addEventListener("keydown", e => { if (e.key === "Escape") { if (S.pop) ipc("back"); closePop(); } });
 document.addEventListener("mousedown", e => { if (S.pop && !e.target.closest(".panel") && !e.target.closest(".it")) closePop(); });
-window.addEventListener("blur", () => { closePop(); rest(); });
+// O menu de um app da bandeja pega o foco: a central espera por ele (`trayDone`).
+window.addEventListener("blur", () => { if (!S.trayHold) closePop(); rest(); });
+window.addEventListener("focus", () => { if (S.trayHold) { S.trayHold = false; ipc("trayhold:0"); } });
 new ResizeObserver(() => measure()).observe($("stage"));
 
-// Relógio no minuto certo; anéis e foco a cada segundo só se mudarem.
-const minute = () => { refreshWidgets(); setTimeout(minute, 60000 - Date.now() % 60000 + 30); };
+// Relógio no minuto certo; anéis e foco a cada segundo só se mudarem. O que é
+// lido de minuto em minuto (ou mais) vai junto, no mesmo despertar: sem
+// setInterval, a página só acorda pelo relógio (ver tick) e pelo minuto.
+let minutes = 0;
+const minute = () => {
+  minutes++;
+  refreshWidgets();
+  loadUsage(); loadAgents();
+  // O app avisa quando algo muda nela (ver mindSoon); isto é só garantia.
+  loadMind();
+  if (minutes % 5 === 0) loadGithub();
+  if (minutes % 15 === 0) loadAgenda();
+  if (minutes % 20 === 0) loadWeather();
+  setTimeout(minute, 60000 - Date.now() % 60000 + 30);
+};
 setTimeout(minute, 60000 - Date.now() % 60000 + 30);
 tick();
-setInterval(tickReminders, 5000);
-setInterval(tickAgenda, 30000);
-setInterval(loadAgenda, 15 * 60000);
-setInterval(loadWeather, 20 * 60000);
-setInterval(loadUsage, 60000);
-setInterval(loadAgents, 60000);
-// O app avisa quando algo muda nela (ver mindSoon); isto é só garantia.
-setInterval(loadMind, 60000);
-setInterval(loadGithub, 5 * 60000);
 render();
 ipc("ready");
 loadAgenda();
