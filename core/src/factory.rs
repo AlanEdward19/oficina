@@ -485,7 +485,10 @@ impl Engine {
         if a.place == "nuvem" {
             return self.run_agent_cloud(task, &a, prompt).await;
         }
-        let dir = a.project.clone().map(PathBuf::from).filter(|p| p.is_dir()).unwrap_or_else(|| self.paths.workspace());
+        // Rotina pode trazer outra pasta e pedir só leitura (`routines.rs`).
+        let (routine_dir, routine_ro) = self.routines.run_mode(task, self.store.get(task).and_then(|t| t.conversation).as_deref());
+        let read_only = read_only || routine_ro;
+        let dir = routine_dir.or_else(|| a.project.clone().map(PathBuf::from)).filter(|p| p.is_dir()).unwrap_or_else(|| self.paths.workspace());
         let mut tools: Vec<String> = if read_only { READ_ONLY_TOOLS.map(String::from).to_vec() } else { self.cfg.allowed_tools.clone() };
         // Pagar, apagar, enviar, compartilhar, publicar e push nunca vêm liberados: perguntam.
         tools.retain(|t| !crate::approvals::rule_is_sensitive(t));

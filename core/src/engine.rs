@@ -58,7 +58,7 @@ pub struct Engine {
     pub clean: Cleaner,
     local: Semaphore,
     running: Mutex<HashMap<String, i32>>,
-    usage: Mutex<Usage>,
+    pub(crate) usage: Mutex<Usage>,
     scanner: Arc<Mutex<Scanner>>,
     refreshing: AtomicBool,
     pub mind: Arc<Mind>,
@@ -74,6 +74,8 @@ pub struct Engine {
     pub points: Arc<crate::undo::Points>,
     /// Aprovações por nome de ação (`approvals.rs`).
     pub approvals: crate::approvals::Approvals,
+    /// Agentes com hora marcada (`routines.rs`).
+    pub routines: crate::routines::Routines,
     /// Última vez que o PR do branch atual foi consultado no GitHub.
     pr_checked: Mutex<(String, u64, Option<context::FailingPr>)>,
 }
@@ -159,6 +161,7 @@ impl Engine {
         let audit = crate::audit::Audit::new(&paths.home);
         let points = Arc::new(crate::undo::Points::open(&paths.home));
         let approvals = crate::approvals::Approvals::open(paths.home.join("aprovacoes.json"));
+        let routines = crate::routines::Routines::open(paths.home.join("rotinas.json"));
         let local = Semaphore::new(cfg.max_local_tasks.max(1));
         let mind = Arc::new(Mind::open(paths.home.join("mind.json"), store.tx.clone()));
         let convs = Conversations::open(paths.home.join("conversas.json"));
@@ -198,6 +201,7 @@ impl Engine {
             audit,
             costs: crate::custo::Custos::open(paths_home_costs, usage::now() * 1000),
             approvals,
+            routines,
             pr_checked: Mutex::new((String::new(), 0, None)),
         })
     }
@@ -885,6 +889,8 @@ impl Engine {
         let mission = t.agent.as_deref().and_then(|a| self.factory.agent(a)).is_some_and(|a| a.mission.as_ref().is_some_and(|m| m.status == "rodando"));
         if mission {
             "missao"
+        } else if self.routines.owns(&t.id, t.conversation.as_deref()) {
+            "rotina"
         } else if t.target == Target::Agent && t.text.is_empty() {
             "repasse"
         } else if t.prompt.is_some() {

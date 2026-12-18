@@ -100,6 +100,7 @@ Autenticação por `Authorization: Bearer <token>`, exceto `health`. Escuta só 
 | `GET /v1/agents` | Presença: a Faísca e cada agente com `estado` (ocioso, trabalhando, aguardando_aprovacao, concluido, falhou), `tarefa_id`, `etapa`, `progresso`, `cor`, `icone`, `falhas_seguidas`, `avisar` (regra de fadiga: só a primeira falha depois de um sucesso pede atenção; as seguintes ficam no contador) e, esperando aprovação, `approval: { id, action, agent, project, scopes }` (`core/src/crew.rs`) |
 | `GET /v1/activity?quem=&limite=` | Registro de atividade: cada ferramenta que um agente usou (`usou`) ou que voltou com erro (`falhou`), as respostas às aprovações (`aprovou`, `recusou`, `sem resposta`, com `escopo`), com a tarefa, o agente e quem pediu (`pessoa`, `faisca`, `missao`, `repasse`). Só o nome da ação, nunca o conteúdo. Fica em `atividade.jsonl`, que vira `atividade.1.jsonl` aos 2 MB (`core/src/audit.rs`) |
 | `POST /v1/teams`, `DELETE /v1/teams/{id}` | Equipes |
+| `GET/POST /v1/routines`, `PUT/DELETE /v1/routines/{id}`, `POST …/pause`, `…/resume`, `…/run` | Rotinas: agente ou equipe com hora marcada. `GET ?de=&ate=` (ms) traz as vezes de cada uma no intervalo; `run` (Rodar agora) responde 409 com o motivo quando recusa (`core/src/routines.rs`) |
 | `GET /v1/meetings`, `POST /v1/meetings`, `GET/DELETE /v1/meetings/{id}` | Reuniões transcritas |
 | `POST /v1/meetings/{id}/segments`, `…/end`, `…/summarize` | Falas, fim e resumo (o resumo gasta tokens) |
 | `POST /v1/mind/initiatives/{id}/never` | "Nunca neste app" na pergunta da chamada |
@@ -133,6 +134,28 @@ Autenticação por `Authorization: Bearer <token>`, exceto `health`. Escuta só 
   ferramentas de leitura; Executar espera aprovação; cada etapa termina com veredito e evidência, e um
   "concluído" sem evidência para a missão. No máximo 4 missões andando ao mesmo tempo (rodando ou esperando
   aprovação); a quinta é recusada com o motivo (`MAX_MISSIONS`). A ideia dos playbooks vem do Waymark público.
+
+## Rotinas
+
+- **O que é:** agente (ou equipe) + instrução + projeto + horário: todo dia, dias úteis, toda semana (dias escolhidos) ou
+  uma vez. Guardadas em `rotinas.json` (`core/src/routines.rs`), no máximo 40. Sem "Pode alterar arquivos", o agente
+  roda só com as ferramentas de leitura das missões (`dontAsk`); o projeto escolhido vira a pasta de trabalho daquela rodada.
+- **Um timer só, sem conferir de tempos em tempos.** O agendador calcula o próximo disparo de todas e dorme até ele.
+  Acorda antes quando uma rotina muda, ou quando o relógio pula: o ciclo da mente, que já existe, compara o relógio da
+  parede com o monotônico (suspensão, hora trocada) e relê o fuso uma vez por minuto (`clock_check`).
+- **Hora local de verdade.** A hora vale no fuso do computador. Hora que não existe no horário de verão (o relógio pula)
+  roda logo depois do pulo, na mesma hora "deslocada"; hora que acontece duas vezes roda só na primeira.
+- **Disparo perdido** (PC desligado ou dormindo): roda uma vez ao voltar, se ainda for o mesmo dia; senão, pula e fica
+  anotado na rotina e na Atividade. Pausar e retomar não acumula disparos.
+- **Limites.** Rotina rodando conta no mesmo limite das missões (`MAX_MISSIONS`, 4 trabalhos ao mesmo tempo). Agente
+  ocupado, rodada anterior ainda em andamento ou limite cheio: pula com o motivo. Regra de fadiga: 3 falhas seguidas
+  pausam a rotina sozinha, com o motivo; cancelar não conta e um sucesso zera.
+- **Onde aparece.** Quem roda é o agente de sempre, na conversa dele (a tarefa se chama "Rotina · …"), então a ilha
+  mostra pela presença (`/v1/agents`). Na Atividade, as ferramentas usadas têm `quem: rotina`; criar, editar, pausar,
+  disparar, pular e terminar viram linhas com a ferramenta `Rotina`.
+- **Na Dock** (a Agenda, que abre pelo relógio; `calendarPanel`): os dias com rotina ganham um traço; clicar num dia lista as rotinas
+  dele (as próximas e a que já rodou, com o resultado); clicar numa abre os detalhes com Rodar agora, Pausar, Editar e
+  Apagar. "Nova rotina…" abre um formulário curto. Datas e horas saem do `Intl`, no idioma da pessoa.
 
 ## Uso do Claude
 
