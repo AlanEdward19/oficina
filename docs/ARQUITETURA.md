@@ -366,6 +366,28 @@ Roda no core, num ciclo de 500 ms (0,03% de CPU), e fica em `mind.json`.
   tela cheia que não esteja só maximizado (vídeo, jogo). Ajustes › Windows: no topo, no canto (em cima, à direita, ao lado da Dock se ela mora nessa beira), logo acima da Dock ou desligada
   (guardado no `localStorage` da página, que a ilha ouve pelo evento `storage`). Nada anima sem parar: o pontinho de
   quem trabalha troca de brilho no compasso de 1 s, que só roda com a ilha à vista.
+- **Como a Dock do macOS** (`attention.rs`, `marks.rs`, `filedrop.rs`, `startup.rs`; na página, `// MARK: Como no macOS`).
+  - *Pedir atenção*: quem chama `FlashWindowEx` faz o Windows avisar as janelas do shell (`RegisterShellHookWindow`,
+    `HSHELL_FLASH`). Uma thread com uma janela que nunca aparece espera parada no `GetMessage`; nada é conferido de
+    tempos em tempos. O ícone dá três pulos e o pontinho fica laranja até o app vir para a frente. No Linux o pedido é
+    `_NET_WM_STATE_DEMANDS_ATTENTION` ou a urgência do `WM_HINTS` (`attention::demands`), para ler junto com a lista de
+    janelas do X11 quando ela existir aqui.
+  - *Minimizado*: app com todas as janelas minimizadas ganha o pontinho vazado. Com "Minimizar janelas: Na Dock", cada
+    janela minimizada vira um item antes dos widgets, e o clique traz só ela.
+  - *Recentes*: até três apps fechados há pouco, que não estão fixados, depois dos abertos (`recent` em `dock.json`).
+    "Apps recentes: Ocultar" tira a seção.
+  - *Contagem* (opcional, desligada): o número no começo ou no fim do título da janela ("(3) WhatsApp"). O título não sai
+    de `marks::window_count`. O overlay do `ITaskbarList3` e o progresso não servem: só o Explorer recebe; a central de
+    notificações (`UserNotificationListener`) só atende app empacotado. No Linux, o caminho seria o
+    `com.canonical.Unity.LauncherEntry` por D-Bus (contagem, progresso e urgência).
+  - *Arquivos soltos*: num app, ele abre os arquivos; na Lixeira, vão para a Lixeira (dá para desfazer); num vão entre
+    os fixados, `.exe` e `.lnk` viram apps fixados. A página não vê o caminho de um arquivo; ela devolve os arquivos com
+    `chrome.webview.postMessageWithAdditionalObjects` e o app lê o `ICoreWebView2File`. O `with_drag_drop_handler` do
+    wry desligaria o arrastar da página (que reordena os apps). Apps da Loja não recebem arquivo (o Windows não passa
+    arquivo por `shell:AppsFolder`). No Linux ainda não: o WebKitGTK não entrega o caminho.
+  - *Opções…* no menu do app: "Abrir ao iniciar" (Windows: o `.lnk` vai para a pasta Inicializar, programa e app da Loja
+    ganham entrada em `HKCU\…\Run`; vale ligado qualquer entrada que aponte para o mesmo programa, e desligar tira todas;
+    Linux: o `.desktop` vai para `~/.config/autostart`), "Mostrar no Explorador" e "Ícone…".
 - **Fechar janelas** manda WM_CLOSE. App que pergunta antes ("Fechar todas as abas?") vem para a frente se estava
   minimizado; app de administrador recusa o pedido e a Dock avisa. App aberto sem estar fixado pode sair da Dock
   ("Não mostrar na Dock", em `hidden_apps`; volta em Ajustes › Windows).

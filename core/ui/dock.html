@@ -745,6 +745,16 @@
   .conv { cursor: pointer; font-size: 14px; justify-content: space-between; }
   .conv:hover .num { color: var(--tint); }
   .countdown { font-size: 42px; font-weight: 300; letter-spacing: -.03em; margin: 6px 0 2px; }
+
+  /* Como no macOS: atenção, minimizados, contagem, recentes, janelas minimizadas e arquivos soltos. */
+  .call .face { animation: bounce .62s cubic-bezier(.3,.6,.4,1) 3; }
+  .att .ind { opacity: 1; width: 6px; height: 6px; margin-left: -3px; background: #ff9f0a; }
+  .line .att .ind { width: 22px; margin-left: -11px; height: 3px; }
+  .run.min:not(.att) .ind { background: transparent; box-shadow: inset 0 0 0 1px var(--dot); width: 6px; height: 6px; margin-left: -3px; opacity: .8; }
+  .line .run.min:not(.att) .ind { width: 14px; margin-left: -7px; height: 3px; }
+  .mini .face img, .mini .face .letter { width: calc(var(--img) * .74); height: calc(var(--img) * .74); }
+  .mini .win { position: absolute; right: 10%; bottom: 10%; width: 34%; height: 26%; border-radius: 2px; border: 1.5px solid var(--dot); border-top-width: 3px; background: color-mix(in srgb, var(--dot) 12%, transparent); pointer-events: none; }
+  .it.dropin .face::after { content: ""; position: absolute; inset: 4%; border-radius: 24%; box-shadow: 0 0 0 2px var(--tint); pointer-events: none; }
 </style></head>
 <body>
   <div id="stage">
@@ -1318,7 +1328,7 @@ function setSize(n) {
 /// Troca só o que mudou na barra: cada item tem uma chave e o seu HTML. Refazer
 /// tudo a cada janela aberta piscava os ícones e perdia o que estava sob o mouse.
 const tpl = document.createElement("template");
-const MOVING = ["bounce", "pulse", "shake", "blinking", "in", "making", "bliss", "nudge"];
+const MOVING = ["bounce", "pulse", "shake", "blinking", "in", "making", "bliss", "nudge", "call"];
 function paintRow(list, turn) {
   const row = $("row"), old = row._map, map = new Map(), v = !!side();
   const mid = midpoint();
@@ -1462,13 +1472,14 @@ function render() {
     `<button class="env${i === s.active ? " on" : ""}" style="--c:${e.color || ENV_COLORS[i % ENV_COLORS.length]}" data-env="${i}"><i></i>${esc(e.name)}</button>`).join("")}</div>` : "";
   const apps = s.apps.map((a, i) => {
     const r = run[a.path.toLowerCase()];
-    return { key: "a:" + a.path, html: `<div class="it app${r ? " run" : ""}${r === 2 ? " front" : ""}" data-kind="app" data-i="${i}" data-path="${esc(a.path)}" data-tip="${esc(a.name)}" draggable="true"><div class="face">${appFace(a)}</div><div class="ind"></div></div>` };
+    return { key: "a:" + a.path, html: `<div class="it app${r ? " run" : ""}${r === 2 ? " front" : ""}${markCls(a.path)}" data-kind="app" data-i="${i}" data-path="${esc(a.path)}" data-tip="${esc(a.name)}" draggable="true"><div class="face">${appFace(a)}</div><div class="ind"></div>${countBadge(a.path)}</div>` };
   });
   // Como pedido em Ajustes › Windows: fixado só aparece se estiver aberto.
   if (lk.pinned === "abertos") for (let i = apps.length - 1; i >= 0; i--) if (!run[s.apps[i].path.toLowerCase()]) apps.splice(i, 1);
   // O que a pessoa pediu para não mostrar (um app de administrador com janela fantasma, por exemplo).
   const hidden = lk.hidden_apps || [];
-  const open = (S.live.open || []).filter(a => !hidden.includes(a.path.toLowerCase())).map(a => ({ key: "o:" + a.path, html: `<div class="it app run${a.front ? " front" : ""}" data-kind="open" data-path="${esc(a.path)}" data-tip="${esc(a.name)}"><div class="face">${appFace(a)}</div><div class="ind"></div></div>` }));
+  const open = (S.live.open || []).filter(a => !hidden.includes(a.path.toLowerCase())).map(a => ({ key: "o:" + a.path, html: `<div class="it app run${a.front ? " front" : ""}${markCls(a.path)}" data-kind="open" data-path="${esc(a.path)}" data-tip="${esc(a.name)}"><div class="face">${appFace(a)}</div><div class="ind"></div>${countBadge(a.path)}</div>` }));
+  const recent = recentItems(), mins = minItems();
   const wtile = (id, w) => `<div class="it w ${w.cls}" data-kind="w" data-w="${id}" data-tip="${esc(w.tip)}"><div class="face"${w.style ? ` style="${w.style}"` : ""}>${w.html}</div>${w.badge ? `<div class="badge">${w.badge > 99 ? "99+" : w.badge}</div>` : ""}</div>`;
   const startW = allWidgets().includes("iniciar") && widget("iniciar");
   const start = startW ? [{ key: "w:iniciar", html: wtile("iniciar", startW) }] : [];
@@ -1493,7 +1504,7 @@ function render() {
   S.half = (v ? $("dock").offsetHeight : $("dock").offsetWidth) / 2; S.held = S.hold || 0;
   const moved = paintRow([...start, ...(envs ? [{ key: "envs", html: envs }] : []), ...apps,
     { key: "add", html: `<div class="it add${s.apps.length ? " quiet" : ""}" data-kind="add" data-tip="Adicionar app"><div class="face">+</div></div>` },
-    ...(open.length ? [sep("open"), ...open] : []), ...(ws.length ? [sep("ws"), ...ws] : []), ...(home ? [sep("home"), { key: "home", html: home }] : [])], turn);
+    ...(open.length || recent.length ? [sep("open"), ...open, ...recent] : []), ...(mins.length ? [sep("min"), ...mins] : []), ...(ws.length ? [sep("ws"), ...ws] : []), ...(home ? [sep("home"), { key: "home", html: home }] : [])], turn);
   evenEnvs();
   fit();
   if (from != null) { const to = at(pin) ?? at("envs"); if (to != null && (at(pin) != null || pin === "envs")) setHold((S.hold || 0) + from - to); }
@@ -1929,7 +1940,8 @@ function click(el, e) {
     if (mk.dataset.k === "play" && S.media) { S.media.playing = !S.media.playing; refreshWidgets(); }
     return;
   }
-  if (k === "app" || k === "open") {
+  if (k === "min") return ipc("restore:" + el.dataset.win);
+  if (k === "app" || k === "open" || k === "recent") {
     const running = el.classList.contains("run");
     clearTimeout(S.peekT);
     S.peeking = null;
@@ -2142,7 +2154,8 @@ function widgetClick(id, el) {
 function context(el) {
   const k = el.dataset.kind;
   let items = [];
-  if (k === "app" || k === "open") {
+  if (k === "min") return showPop(menu([["t", el.dataset.tip], [t("Mostrar"), () => ipc("restore:" + el.dataset.win)]]), el);
+  if (k === "app" || k === "open" || k === "recent") {
     // As ações do próprio app (Jump List) chegam do Windows num instante; na
     // primeira vez o menu espera um pouco por elas para não crescer depois de aberto.
     const path = el.dataset.path;
@@ -2202,10 +2215,11 @@ function appMenu(el) {
   const ownNew = tasks.some(j => /^(nova janela|new window)$/i.test(j.title.trim()));
   items.push(running ? ["Mostrar", () => ipc("open:" + path)] : ["Abrir", () => { launchFx(el); ipc("open:" + path); }],
     ...(ownNew ? [] : [["Nova janela", () => ipc("new:" + path), "Shift+clique"]]),
-    ["Mostrar na pasta", () => ipc("reveal:" + path)], ["Ícone…", () => showPop(iconPanel(path, el.dataset.tip), el)], "-",
+    [t("Opções…"), () => showOptions(el)], "-",
     pinned ? ["Tirar da Dock", () => { el.classList.add("poof"); setTimeout(() => ipc("remove:" + path), 280); }]
            : ["Manter na Dock", () => ipc("pin:" + JSON.stringify({ name: el.dataset.tip, path }))]);
-  if (!pinned) items.push(["Não mostrar na Dock", () => hideApp(path)]);
+  if (el.dataset.kind === "recent") items.push([t("Tirar dos recentes"), () => ipc("unrecent:" + path)]);
+  else if (!pinned) items.push(["Não mostrar na Dock", () => hideApp(path)]);
   if (S.state.envs.length > 1 && pinned) items.push(["Mandar para…", () => showPop(menu(S.state.envs.map((e, i) => i === S.state.active ? null : [e.name, () => ipc(`send:${i}:${path}`)]).filter(Boolean)), el)]);
   if (running) items.push("-", ["Fechar janelas", () => ipc("close:" + path), "", "danger"]);
   return items;
@@ -2338,6 +2352,7 @@ function settingsPanel(tab = "aparencia") {
       <div class="setrow packrow"><span>Pacote de ícones</span>${S.packs && S.packs.length ? seg("iconpack", [[null, "Nenhum"], ...S.packs.slice(0, 6).map(n => [n, esc(n)])], lk.iconpack || null) : `<span class="muted" style="font-size:12px">Nenhum ainda</span>`}<button class="link" title="Cada pasta lá dentro é um pacote; cada imagem tem o nome do app (code.png, spotify.svg)" data-h="${on(() => { ipc("packdir"); S.packs = undefined; })}">Abrir pasta</button></div>
       <div class="setrow"><span>Movimento</span>${seg("motion", [[undefined, "Normal"], ["minimo", "Mínimo"]])}</div>
       <div class="setrow"><span>Ocultar depois de</span>${seg("hide_delay", [[400, "Rápido"], [800, "Normal"], [2000, "Devagar"]])}</div>
+      ${macRows(seg)}
       ${petSettings(tab)}
       <h3>Ajustar o tema</h3>
       <div class="setrow"><span>Cantos</span>${seg("corners", [[undefined, "Do tema"], ["retos", "Retos"], ["suaves", "Suaves"], ["redondos", "Redondos"]])}</div>
@@ -4005,6 +4020,117 @@ function snow(onSnow) {
   run.raf = requestAnimationFrame(step);
 }
 
+// MARK: Como no macOS
+// Pulo de quem pede atenção, contagem, apps minimizados, recentes, janelas
+// minimizadas na Dock, "Opções" no menu do app e arquivos soltos nos ícones.
+// O que pede o sistema vem do app em Dock.live (att, min, count, recent, mins).
+
+const low = p => String(p || "").toLowerCase();
+S.startup = {};
+/// Classes de um app da barra: pedindo atenção, todo minimizado.
+function markCls(path) {
+  const k = low(path), l = S.live;
+  return `${(l.att || []).includes(k) ? " att" : ""}${(l.min || []).includes(k) ? " min" : ""}`;
+}
+/// O número vermelho, como no macOS (só com "Contagem nos ícones" ligada).
+function countBadge(path) {
+  const n = +((S.live.count || {})[low(path)]) || 0;
+  return n > 0 ? `<div class="badge">${n > 99 ? "99+" : n}</div>` : "";
+}
+/// Até três apps fechados há pouco, depois dos abertos.
+function recentItems() {
+  const hidden = look().hidden_apps || [];
+  return (S.live.recent || []).filter(a => a && a.path && !hidden.includes(low(a.path))).slice(0, 3).map(a => ({ key: "r:" + a.path,
+    html: `<div class="it app recent" data-kind="recent" data-path="${esc(a.path)}" data-tip="${esc(a.name)}"><div class="face">${appFace(a)}</div><div class="ind"></div></div>` }));
+}
+/// "Minimizar janelas: Na Dock": cada janela minimizada vira um item; o clique traz só ela.
+function minItems() {
+  return (S.live.mins || []).filter(w => w && Number.isSafeInteger(w.h) && w.path).slice(0, 12).map(w => ({ key: "m:" + w.h,
+    html: `<div class="it mini" data-kind="min" data-win="${w.h}" data-path="${esc(w.path)}" data-tip="${esc(w.name || "")}"><div class="face">${appFace(w)}<i class="win"></i></div></div>` }));
+}
+/// Pedido de atenção: três pulos e pronto. A marca fica no pontinho até o app vir para a frente.
+function callFx(el) {
+  if (still() || document.hidden) return;
+  el.classList.remove("call");
+  void el.offsetWidth;
+  el.classList.add("call");
+  setTimeout(() => el.classList.remove("call"), 2000);
+}
+
+/// O submenu "Opções…" de um app, como no macOS.
+const startupOk = p => WIN ? /\.(lnk|exe)$/i.test(p) || p.startsWith("shell:AppsFolder\\") : /\.desktop$/i.test(p);
+function showOptions(el) {
+  const path = el.dataset.path, on = S.startup[path];
+  if (on === undefined && startupOk(path)) ipc("startup:?:" + path);
+  S.optEl = el;
+  const items = [["t", el.dataset.tip],
+    ...(startupOk(path) ? [[t("Abrir ao iniciar") + (on ? " ✓" : ""), () => { S.startup[path] = !on; ipc(`startup:${on ? 0 : 1}:${path}`); }]] : []),
+    [WIN ? t("Mostrar no Explorador") : t("Mostrar na pasta"), () => ipc("reveal:" + path)],
+    ["Ícone…", () => showPop(iconPanel(path, el.dataset.tip), el)]];
+  showPop(menu(items).replace('class="panel menu"', 'class="panel menu opts"'), el);
+}
+
+/// As linhas dos Ajustes › Aparência › Barra.
+function macRows(seg) {
+  const lk = look();
+  return `<div class="setrow"><span>${t("Apps recentes")}</span>${seg("recents", [[true, t("Mostrar")], [false, t("Ocultar")]], lk.recents !== false)}</div>
+    <div class="setrow"><span>${t("Minimizar janelas")}</span>${seg("minimize", [[undefined, t("No ícone do app")], ["dock", t("Na Dock")]])}</div>
+    ${WIN ? `<div class="setrow"><span>${t("Contagem nos ícones")}</span>${seg("counts", [[false, t("Desligada")], [true, t("Ligada")]], !!lk.counts)}</div>
+    <p class="muted note">${t("A contagem é o número que o app põe no título da janela, como “(3) WhatsApp”. Só o número é lido, e nada sai do computador.")}</p>` : ""}`;
+}
+
+/// Arquivos vindos de fora (Explorador, área de trabalho) sobre a Dock.
+const fileDrag = e => !!e.dataTransfer && [...e.dataTransfer.types].includes("Files");
+const opensFiles = p => /\.(exe|lnk|desktop)$/i.test(p) && !/^shell:/i.test(p);
+/// Onde os arquivos cairiam: num app que abre arquivos, na Lixeira, ou num vão
+/// entre os apps fixados (fixa os que forem programas).
+function fileSpot(e) {
+  const hit = document.elementFromPoint(e.clientX, e.clientY), it = hit && hit.closest("#row .it");
+  if (it) {
+    const k = it.dataset.kind;
+    if ((k === "app" || k === "open" || k === "recent") && opensFiles(it.dataset.path)) return { el: it, to: { to: "app", path: it.dataset.path } };
+    if (k === "w" && it.dataset.w === "lixeira") return { el: it, to: { to: "lixeira" }, move: true };
+  }
+  const pins = [...$("row").querySelectorAll('.it[data-kind="app"]')];
+  if (!pins.length) return null;
+  const v = !!side(), a = pins[0].getBoundingClientRect(), b = pins[pins.length - 1].getBoundingClientRect(), x = v ? e.clientY : e.clientX;
+  if (x < (v ? a.top : a.left) - S.size / 2 || x > (v ? b.bottom : b.right) + S.size / 2) return null;
+  const at = dropSpot(e);
+  return at && { gap: at, to: { to: "barra", at: at.to } };
+}
+function clearFileDrag() {
+  clearDrop();
+  for (const x of document.querySelectorAll(".dropin")) x.classList.remove("dropin");
+}
+function dragFiles(e) {
+  e.preventDefault();
+  if (!S.hot) { S.hot = true; syncHit(); }
+  if (S.rowAt == null) placeRow();
+  magnify((side() ? e.clientY : e.clientX) - S.rowAt);
+  const s = fileSpot(e);
+  e.dataTransfer.dropEffect = !s ? "none" : s.move ? "move" : s.gap ? "link" : "copy";
+  if (s && s.el && s.el.classList.contains("dropin")) return;
+  clearFileDrag();
+  if (!s) return;
+  if (s.el) s.el.classList.add("dropin");
+  else s.gap.el.classList.add(s.gap.after ? "drop-after" : "drop-before");
+}
+function dropFiles(e) {
+  e.preventDefault();
+  const s = fileSpot(e), files = e.dataTransfer.files;
+  clearFileDrag();
+  rest();
+  if (!s || !files.length) return;
+  const w = window.chrome && window.chrome.webview;
+  if (!w || !w.postMessageWithAdditionalObjects) return sayHere(t("Soltar arquivos na Dock ainda não funciona neste sistema."));
+  w.postMessageWithAdditionalObjects("drop:" + JSON.stringify(s.to), files);
+  if (s.to.to === "app" && !s.el.classList.contains("run")) launchFx(s.el);
+}
+$("dock").addEventListener("dragleave", e => { if (!$("dock").contains(e.relatedTarget)) { clearFileDrag(); if (S.drag == null) rest(); } });
+// Arquivo solto fora de um alvo não abre na página (o navegador mostraria o arquivo no lugar da Dock).
+document.addEventListener("dragover", e => { if (fileDrag(e)) e.preventDefault(); });
+document.addEventListener("drop", e => { if (fileDrag(e)) e.preventDefault(); });
+
 // MARK: O que o app chama
 
 window.Dock = {
@@ -4061,10 +4187,12 @@ window.Dock = {
     render();
   },
   live(l) {
-    const before = JSON.stringify([S.live.run, S.live.open, !!S.live.battery, S.live.trash > 0, S.live.downloads]);
+    const before = JSON.stringify([S.live.run, S.live.open, !!S.live.battery, S.live.trash > 0, S.live.downloads, S.live.att, S.live.min, S.live.count, S.live.recent, S.live.mins]);
+    const called = new Set(S.live.att || []);
     S.live = { ...S.live, ...l };
     if (l.net) S.netHist = [...(S.netHist || []), { down: +l.net.down || 0, up: +l.net.up || 0 }].slice(-30);
-    if (before !== JSON.stringify([S.live.run, S.live.open, !!S.live.battery, S.live.trash > 0, S.live.downloads])) render(); else refreshWidgets();
+    if (before !== JSON.stringify([S.live.run, S.live.open, !!S.live.battery, S.live.trash > 0, S.live.downloads, S.live.att, S.live.min, S.live.count, S.live.recent, S.live.mins])) render(); else refreshWidgets();
+    for (const k of S.live.att || []) if (!called.has(k)) for (const el of document.querySelectorAll(".it.app")) if (low(el.dataset.path) === k) callFx(el);
     if (l.cpu !== undefined || l.mem !== undefined) { petTick(true); petPace(); }
   },
   icon(path, url) { this.icons([[path, url]]); },
@@ -4154,6 +4282,11 @@ window.Dock = {
     if (S.pop && $("pop").querySelector(".agenda")) showPop(agendaPanel(), document.querySelector('[data-w="agenda"]'));
   },
   github(g) { S.github = g; refreshWidgets(); if ($("pop").querySelector(".panel h2") && $("pop").querySelector(".panel h2").textContent === "GitHub") showPop(githubPanel(), document.querySelector('[data-w="github"]')); },
+  /// "Abrir ao iniciar" de um app: ligado ou não (resposta ao menu Opções).
+  startup(path, on) {
+    S.startup[path] = !!on;
+    if (S.pop && S.optEl && S.optEl.isConnected && S.optEl.dataset.path === path && $("pop").querySelector(".opts")) showOptions(S.optEl);
+  },
   stack(list) { if (S.pop) showPop(stackPanel(list), document.querySelector('[data-w="downloads"]')); },
 appear() { slide(true); },
   leave() { slide(false); },
@@ -4180,6 +4313,7 @@ dockEl.addEventListener("mousemove", e => {
 function placeRow() { const r = $("row").getBoundingClientRect(); S.rowAt = side() ? r.top : r.left; }
 window.addEventListener("resize", () => { placeRow(); syncHit(); });
 dockEl.addEventListener("dragover", e => {
+  if (S.drag == null && fileDrag(e)) return dragFiles(e);
   const at = S.drag != null && dropSpot(e);
   if (!at) return;
   e.preventDefault();
@@ -4187,6 +4321,7 @@ dockEl.addEventListener("dragover", e => {
   if (!at.el.classList.contains(cls)) { clearDrop(); at.el.classList.add(cls); }
 });
 dockEl.addEventListener("drop", e => {
+  if (S.drag == null && fileDrag(e)) return dropFiles(e);
   const at = S.drag != null && dropSpot(e);
   if (!at) return;
   e.preventDefault();
