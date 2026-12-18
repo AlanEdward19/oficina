@@ -249,7 +249,7 @@ Para ir até um deles falar com alguém, responda SOMENTE com `@@delegar presenc
             }
         }
         if let Some((room, heard)) = self.presence.tick(self.room_task_running(), now()) {
-            let said = heard.map(|h| format!(" Por lá disseram: \"{h}\"")).unwrap_or_default();
+            let said = heard.map(|h| crate::lang::trf(" Por lá disseram: \"{0}\"", &[&h])).unwrap_or_default();
             self.mind.note(crate::lang::trf("Voltei da {0}.{1}", &[&room, &said]));
             self.publish_presence();
         }

@@ -265,7 +265,13 @@ function taskChanged(task) {
   const ok = task.status === "done";
   if (!Pet.atHome) { if (ok) Pet.play("spin", 650); Pet.face(ok ? "feliz" : "triste", 4000); }
   // Roupa e casinha ela mesma pediu ou prometeu: conta como foi.
-  if (/^(Criar roupinha|Decorar casinha)/.test(task.text || "")) Pet.tell(ok ? task.output : /executar o claude/i.test(task.error) ? t("Para criar coisas novas eu preciso do Claude Code instalado neste computador. As do meu quarto já vêm prontas!") : t("Não consegui criar agora. {0}", task.error || ""));
+  if (/^(Criar roupinha|Decorar casinha)/.test(task.text || "")) Pet.tell(ok ? task.output : noClaude(task.error) ? t("Para criar coisas novas eu preciso do Claude Code instalado neste computador. As do meu quarto já vêm prontas!") : t("Não consegui criar agora. {0}", task.error || ""));
+}
+
+/// O núcleo não achou o claude: o erro começa com esta frase, no idioma da tela.
+function noClaude(err) {
+  const head = t("Não consegui executar o claude: {0}", "\u0000").split("\u0000")[0].trim();
+  return !!err && (err.startsWith(head) || err.startsWith(t("Não consegui executar o claude.")));
 }
 
 async function petCasa() {

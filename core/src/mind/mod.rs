@@ -1097,11 +1097,6 @@ fn capital(s: &str) -> String {
     c.next().map(|f| f.to_uppercase().chain(c).collect()).unwrap_or_default()
 }
 
-fn lower(s: &str) -> String {
-    let mut c = s.chars();
-    c.next().map(|f| f.to_lowercase().chain(c).collect()).unwrap_or_default()
-}
-
 fn base_kind(kind: &str) -> String {
     kind.split(':').next().unwrap_or(kind).to_string()
 }
@@ -1120,7 +1115,7 @@ fn best(s: &State, now: u64, forced: bool) -> Option<Candidate> {
             0 => crate::lang::trf("{0}. Posso gastar uns tokens para criar uma roupinha de {1} pra mim?", &[&why, &theme]),
             1 => crate::lang::trf("Tive uma ideia! {0}… Que tal eu ganhar uma roupa de {1}? Gasta uns tokens.", &[&why, &theme]),
             2 => crate::lang::trf("{0}, né? Tô me imaginando de {1}. Crio a roupinha? Gasta uns tokens.", &[&why, &theme]),
-            _ => crate::lang::trf("Ei, {0}. Uma roupa de {1} combinaria comigo. Posso criar? São uns tokens.", &[&lower(&why), &theme]),
+            _ => crate::lang::trf("Ei! {0}. Uma roupa de {1} combinaria comigo. Posso criar? São uns tokens.", &[&why, &theme]),
         };
         c.push(Candidate {
             kind: format!("outfit:{theme}"),
