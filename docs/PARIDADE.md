@@ -247,6 +247,7 @@ Feita em SwiftUI (`Dock.swift` e `DockWidgets.swift`), sem página web, para gas
 | Ao passar o mouse | ✅ igual à Dock do macOS, ampliar (os vizinhos crescem um pouco), crescer ou nada |
 | Trocar de estação com a roda do mouse | ✅ em cima das estações, ou com ⌘ em qualquer ponto da Dock |
 | Abrir ao iniciar sessão | ✅ no menu da Faísca › Dock |
+| Idioma | ✅ igual ao do Mac ou escolhido nos Ajustes da Dock (vale ao abrir de novo) |
 | Arrastar na Dock | ✅ arrastar um ícone reordena; soltar um app do Finder fixa ele ali; soltar um ícone na Lixeira tira da estação e soltar arquivos manda para a Lixeira |
 | Foco pelo teclado | ✅ ⌃⌥D leva o foco para a Dock: as setas andam pelos apps, Return ou Espaço abrem, Esc volta ao app de antes |
 | Atalhos | ✅ widget que lista os Atalhos do macOS e roda o escolhido, pelo `shortcuts` do sistema |

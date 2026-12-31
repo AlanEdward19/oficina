@@ -1887,6 +1887,19 @@ struct DockWidgetsRow: View {
             Text(tr("Do tema")).tag("")
             Text(tr("Da estação")).tag("estacao")
         }
+        Menu(tr("Idioma")) {
+            // Vale ao abrir a Oficina de novo (o macOS lê AppleLanguages na partida).
+            let current = (UserDefaults.standard.array(forKey: "AppleLanguages") as? [String])?.first
+            let own = UserDefaults.standard.persistentDomain(forName: Bundle.main.bundleIdentifier ?? "")?["AppleLanguages"] != nil
+            ForEach([("", tr("Igual ao do Mac")), ("pt-BR", "Português"), ("en", "English"), ("es", "Español"), ("fr", "Français"), ("de", "Deutsch"), ("it", "Italiano"), ("ja", "日本語"), ("ko", "한국어"), ("zh-Hans", "中文")], id: \.0) { code, name in
+                Button {
+                    if code.isEmpty { UserDefaults.standard.removeObject(forKey: "AppleLanguages") } else { UserDefaults.standard.set([code], forKey: "AppleLanguages") }
+                    store.say(tr("O idioma muda quando a Oficina abrir de novo."))
+                } label: {
+                    if (code.isEmpty && !own) || (own && current == code) { Label(name, systemImage: "checkmark") } else { Text(name) }
+                }
+            }
+        }
         Picker(tr("Tamanho dos ícones"), selection: $prefs.size) {
             Text(tr("Igual à Dock do macOS")).tag(0.0)
             ForEach([32.0, 40, 48, 56, 64, 72, 80, 96], id: \.self) { v in Text("\(Int(v)) pt").tag(v) }
