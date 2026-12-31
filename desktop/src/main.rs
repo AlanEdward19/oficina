@@ -1144,10 +1144,19 @@ fn dock_pointer(d: &DockWin, edge: Edge) -> Option<(bool, bool, bool)> {
 }
 
 /// O estado que a página da Dock desenha.
+/// "Ocultar em" (Ajustes › Windows): todos os monitores, só o principal ou só os outros.
+fn hides_on(mode: &str, main: bool) -> bool {
+    match mode {
+        "principal" => main,
+        "outros" => !main,
+        _ => true,
+    }
+}
+
 fn dock_state(d: &dock::Dock) -> String {
     let apps = d.current().map(|e| e.apps.clone()).unwrap_or_default();
     serde_json::json!({
-        "envs": d.envs.iter().map(|e| serde_json::json!({"name": e.name, "color": e.color, "theme": e.theme})).collect::<Vec<_>>(),
+        "envs": d.envs.iter().map(|e| serde_json::json!({"name": e.name, "color": e.color, "theme": e.theme, "widgets": e.widgets})).collect::<Vec<_>>(),
         "active": d.active,
         "apps": apps,
         "look": d.look,
@@ -2394,6 +2403,7 @@ fn main() {
                     let hide_after = Duration::from_millis(dock_data.look.get("hide_delay").and_then(|v| v.as_u64()).unwrap_or(800).clamp(200, 5000));
                     let peeking = dock_peek_until.is_some_and(|t| now < t);
                     let smart = dock_data.look.get("hide_mode").and_then(|v| v.as_str()) == Some("janela");
+                    let hide_on = dock_data.look.get("hide_on").and_then(|v| v.as_str()).unwrap_or("").to_string();
                     pointer_near = false;
                     // Indo pegar a Faísca, de pé no chão onde a Dock se esconde: a Dock não
                     // aparece, senão ela pularia para cima e fugiria do mouse.
@@ -2402,6 +2412,14 @@ fn main() {
                         // Esperando o menu de um app da bandeja: a Dock fica.
                         if tray_hold.is_some_and(|(at, _)| at == i) {
                             d.seen = now;
+                        }
+                        // "Ocultar em": no monitor que não esconde, a Dock fica à mostra.
+                        if !hides_on(&hide_on, d.main) {
+                            d.seen = now;
+                            if d.hidden && !d.covered && !on_pet {
+                                bring_back(d, edge_of(&dock_data.look));
+                            }
+                            continue;
                         }
                         let picker = d.popped;
                         // "Só quando uma janela encosta": sem janela sobre a barra, ela fica (e volta).
@@ -4105,6 +4123,13 @@ mod tests {
         d.look = serde_json::json!({ "widgets": ["relogio", ["rede", "agua"]] });
         assert_eq!(dock_live(&d, &sample, &mut targets, &|_| true)["net"], serde_json::json!({"down": 1500.0, "up": 221.0}));
         assert!(!has_widget(&serde_json::Value::Null, "rede"));
+    }
+
+    #[test]
+    fn ocultar_em_quais_monitores() {
+        assert!(hides_on("", true) && hides_on("", false));
+        assert!(hides_on("principal", true) && !hides_on("principal", false));
+        assert!(!hides_on("outros", true) && hides_on("outros", false));
     }
 
     #[test]

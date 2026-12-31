@@ -2568,6 +2568,7 @@ function settingsPanel(tab = "aparencia") {
       <div class="setrow"><span>${t("Estilo dos ícones")}</span>${seg("pack", [["original", t("Original")], ["placas", t("Placas")], ["mono", t("Mono")], ["faisca", t("Na cor dela")]], lk.pack || (lk.plates ? "placas" : "original"))}</div>
       <div class="setrow packrow"><span>${t("Pacote de ícones")}</span>${S.packs && S.packs.length ? seg("iconpack", [[null, t("Nenhum")], ...S.packs.slice(0, 6).map(n => [n, esc(n)])], lk.iconpack || null) : `<span class="muted" style="font-size:12px">${t("Nenhum ainda")}</span>`}<button class="link" title="${t("Cada pasta lá dentro é um pacote; cada imagem tem o nome do app (code.png, spotify.svg)")}" data-h="${on(() => { ipc("packdir"); S.packs = undefined; })}">${t("Abrir pasta")}</button></div>
       <div class="setrow"><span>${t("Movimento")}</span>${seg("motion", [[undefined, t("Normal")], ["minimo", t("Mínimo")]])}</div>
+      <div class="setrow" title="${t("Fora da tomada, os enfeites param e a Dock acorda menos")}"><span>${t("Economia de bateria")}</span>${seg("battery_saver", [[undefined, t("Ligada")], [false, t("Desligada")]])}</div>
       <div class="setrow" title="${t("Vale com “Ocultar automaticamente” ligado")}"><span>${t("Ocultar")}</span>${seg("hide_mode", [[undefined, t("Quando o mouse sai")], ["janela", t("Quando uma janela encosta")]])}</div>
       <div class="setrow"><span>${t("Ocultar depois de")}</span>${seg("hide_delay", [[400, t("Rápido")], [800, t("Normal")], [2000, t("Devagar")]])}</div>
       ${macRows(seg)}
@@ -2612,6 +2613,7 @@ function settingsPanel(tab = "aparencia") {
     const where = { todas: t("em todas"), principal: t("na principal e onde a janela está"), onde: t("só onde a janela está") }[w.windows_on] || t("em todas");
     body = `<p class="muted winset" style="margin:12px 0 4px">${t("A Dock segue a barra de tarefas do Windows e acompanha na hora o que você muda lá. Aqui dá para escolher diferente.")}</p>
       <div class="setrow"><span>${t("Monitores")}</span>${seg("screens", [[null, t("Como no Windows ({0})", now)], ["todos", t("Todos")], ["principal", t("Só o principal")]])}</div>
+      <div class="setrow" title="${t("Vale com “Ocultar automaticamente” ligado")}"><span>${t("Ocultar em")}</span>${seg("hide_on", [[null, t("Todos os monitores")], ["principal", t("Só no principal")], ["outros", t("Só nos outros")]])}</div>
       <div class="setrow"><span>${t("Apps abertos")}</span>${seg("windows_on", [[null, t("Como no Windows ({0})", where)], ["todas", t("Em todas as Docks")], ["principal", t("Na principal e onde a janela está")], ["onde", t("Só onde a janela está")]])}</div>
       <div class="setrow"><span>${t("Apps fixados")}</span>${seg("pinned", [[null, t("Sempre na Dock")], ["abertos", t("Só quando estão abertos")]])}</div>
       <div class="setrow"><span>${t("Ilha dos agentes")}</span><div class="seg col">${[["on", t("No topo da tela")], ["canto", t("No canto")], ["dock", t("Logo acima da Dock")], ["off", t("Desligada")]].map(([v, n]) => `<button class="${(localStorage.getItem("oficina.ilha") || "on") === v ? "on" : ""}" title="${esc(n)}" data-h="${on(() => { localStorage.setItem("oficina.ilha", v); showPop(settingsPanel(tab)); })}">${n}</button>`).join("")}</div></div>
@@ -3844,7 +3846,7 @@ const REDUCE = matchMedia("(prefers-reduced-motion: reduce)");
 /// (foco contando, ponteiro de segundos, pisca-pisca de época); no resto, de
 /// 5 em 5 s, para a página não acordar à toa.
 var tickFast = false, remindAt = 0, agendaAt = Date.now();
-function wantsFast() { return !!(S.focus || S.timer || watch().running || petMoving() || document.querySelector(".sec") || ["natal", "halloween"].includes(fam(theme()))); }
+function wantsFast() { return !!(S.focus || S.timer || watch().running || petMoving() || (!saving() && (document.querySelector(".sec") || ["natal", "halloween"].includes(fam(theme()))))); }
 function tick() {
   everySecond();
   // Lembretes a cada 5 s e agenda a cada 30 s, no mesmo despertar do relógio.
@@ -4305,7 +4307,10 @@ function effects() {
   snow(t === "natal" && !still());
 }
 /// Movimento mínimo (nos ajustes ou no sistema): sem neve, morcegos nem pisca-pisca.
-const still = () => look().motion === "minimo" || REDUCE.matches;
+/// Economia de bateria (ligada por padrão): fora da tomada, os enfeites param
+/// (neve, pisca-pisca, mascote passeando) e o relógio da página acorda menos.
+const saving = () => look().battery_saver !== false && !!S.live.battery && !S.live.battery.charging;
+const still = () => look().motion === "minimo" || REDUCE.matches || saving();
 let snowRun = null;
 /// A neve que fica: 64 montinhos ao longo da barra, guardados entre uma abertura e
 /// outra. Cada floco que pousa soma um pouco; funda, aparecem bonecos de neve e,
@@ -4860,11 +4865,11 @@ window.Dock = {
     render();
   },
   live(l) {
-    const before = JSON.stringify([S.live.run, S.live.open, !!S.live.battery, S.live.trash > 0, S.live.downloads, S.live.att, S.live.min, S.live.count, S.live.recent, S.live.mins]);
+    const before = JSON.stringify([S.live.run, S.live.open, !!S.live.battery, saving(), S.live.trash > 0, S.live.downloads, S.live.att, S.live.min, S.live.count, S.live.recent, S.live.mins]);
     const called = new Set(S.live.att || []);
     S.live = { ...S.live, ...l };
     if (l.net) S.netHist = [...(S.netHist || []), { down: +l.net.down || 0, up: +l.net.up || 0 }].slice(-30);
-    if (before !== JSON.stringify([S.live.run, S.live.open, !!S.live.battery, S.live.trash > 0, S.live.downloads, S.live.att, S.live.min, S.live.count, S.live.recent, S.live.mins])) render(); else refreshWidgets();
+    if (before !== JSON.stringify([S.live.run, S.live.open, !!S.live.battery, saving(), S.live.trash > 0, S.live.downloads, S.live.att, S.live.min, S.live.count, S.live.recent, S.live.mins])) render(); else refreshWidgets();
     for (const k of S.live.att || []) if (!called.has(k)) for (const el of document.querySelectorAll(".it.app")) if (low(el.dataset.path) === k) callFx(el);
     if (l.cpu !== undefined || l.mem !== undefined) { petTick(true); petPace(); }
   },
@@ -5093,14 +5098,16 @@ $("row").addEventListener("wheel", e => {
     showTip(S.hover);
     return;
   }
-  if (!e.target.closest(".envs") || S.state.envs.length < 2) return;
+  // Dois dedos de lado no touchpad, em qualquer ponto da Dock, também trocam.
+  const side = Math.abs(e.deltaX) > 6 && Math.abs(e.deltaX) > Math.abs(e.deltaY) * 1.5;
+  if ((!side && !e.target.closest(".envs")) || S.state.envs.length < 2) return;
   e.preventDefault();
   clearTimeout(S.wheelT);
-  if (S.wheelLock) return;
+  if (S.wheelLock) { if (side) S.wheelT = setTimeout(() => { S.wheelLock = false; }, 280); return; }
   S.wheelLock = true;
-  S.wheelT = setTimeout(() => { S.wheelLock = false; }, 280);
+  S.wheelT = setTimeout(() => { S.wheelLock = false; }, side ? 420 : 280);
   const n = S.state.envs.length;
-  ipc("switch:" + ((S.state.active + (e.deltaY > 0 ? 1 : -1) + n) % n));
+  ipc("switch:" + ((S.state.active + ((side ? e.deltaX : e.deltaY) > 0 ? 1 : -1) + n) % n));
 }, { passive: false });
 document.addEventListener("keydown", e => { if (e.key === "Escape") { if (S.pop) ipc("back"); closePop(); } });
 document.addEventListener("mousedown", e => { if (S.pop && !e.target.closest(".panel") && !e.target.closest(".it")) closePop(); });

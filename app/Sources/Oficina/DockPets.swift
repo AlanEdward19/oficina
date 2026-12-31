@@ -132,7 +132,7 @@ func petColor(_ s: String, coat: [String]) -> Color {
         let w = last.width
         food = x + last.pet / 2 < w / 2 ? w * CGFloat.random(in: 0.62...0.87) : w * CGFloat.random(in: 0.12...0.37)
         UserDefaults.standard.set(Date(), forKey: "dockPetFed")
-        update(load: last.load, width: last.width, pet: last.pet, near: last.near, kind: "", reduce: NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
+        update(load: last.load, width: last.width, pet: last.pet, near: last.near, kind: "", reduce: DockPower.calm)
     }
 
     private func goToFood(maxX: CGFloat, pet: CGFloat) {
@@ -185,7 +185,10 @@ struct DockPetView: View {
     @ObservedObject var feeds: DockFeeds
     @ObservedObject var model = DockPetModel.shared
     let hide: () -> Void
-    @Environment(\.accessibilityReduceMotion) private var reduce
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ObservedObject private var power = DockPower.shared
+    /// "Reduzir movimento" ou a economia de bateria.
+    private var reduce: Bool { reduceMotion || power.saving }
 
     private var petWidth: CGFloat { CGFloat(42 * size) }
     private var load: Double { (memory ? feeds.memory : feeds.cpu) ?? 0 }
@@ -237,6 +240,7 @@ struct DockPetView: View {
             .onAppear { model.update(load: load, width: g.size.width, pet: pw, near: near, kind: species.id, reduce: reduce) }
             .onChange(of: load) { model.update(load: load, width: g.size.width, pet: pw, near: near, kind: species.id, reduce: reduce) }
             .onChange(of: g.size.width) { model.update(load: load, width: g.size.width, pet: pw, near: near, kind: species.id, reduce: reduce) }
+            .onChange(of: power.saving) { model.update(load: load, width: g.size.width, pet: pw, near: near, kind: species.id, reduce: reduce) }
         }
     }
 

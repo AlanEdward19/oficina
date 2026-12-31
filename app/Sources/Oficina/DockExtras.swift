@@ -72,11 +72,24 @@ final class DockSwitchWheel {
     var overStations = false
     private var monitor: Any?
     private var last = Date.distantPast
+    /// O gesto de dois dedos em curso já trocou de estação (uma por gesto).
+    private var swiped = false
 
     func start(_ flip: @escaping (Int) -> Void) {
         guard monitor == nil else { return }
         monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] e in
-            guard let self, self.overStations || (self.overBar && e.modifierFlags.contains(.command)) else { return e }
+            guard let self else { return e }
+            // Dois dedos de lado no trackpad, em qualquer ponto da Dock: uma estação por gesto.
+            if self.overBar, !self.overStations, e.hasPreciseScrollingDeltas, !e.modifierFlags.contains(.command),
+               abs(e.scrollingDeltaX) > abs(e.scrollingDeltaY) * 1.5 {
+                if e.phase == .began { self.swiped = false }
+                if !self.swiped, e.momentumPhase.isEmpty, abs(e.scrollingDeltaX) > 4 {
+                    self.swiped = true
+                    flip(e.scrollingDeltaX > 0 ? -1 : 1)
+                }
+                return nil
+            }
+            guard self.overStations || (self.overBar && e.modifierFlags.contains(.command)) else { return e }
             let d = abs(e.scrollingDeltaY) >= abs(e.scrollingDeltaX) ? e.scrollingDeltaY : e.scrollingDeltaX
             if abs(d) > 1.5, Date().timeIntervalSince(self.last) > 0.35 {
                 self.last = Date()

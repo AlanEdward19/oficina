@@ -174,6 +174,9 @@ o Linux num Xvfb, sem placa de vídeo), tira prints e mede CPU e memória parada
 | Tamanho da barra | ✅ automático pela altura do monitor, ou de 32 a 96 px; no Mac, igual à Dock do macOS ou de 32 a 96 pt |
 | Auto-ocultar | ✅ não some com um painel aberto; atraso rápido, normal ou devagar; "Quando uma janela encosta" deixa a Dock à mostra e só some quando uma janela chega na barra (no Mac também) |
 | Uma Dock por monitor | ✅ |
+| Ocultar em quais monitores | ✅ Ajustes › Windows › "Ocultar em": todos, só no principal ou só nos outros (a Dock dos outros fica sempre à mostra) |
+| Economia de bateria | ✅ ligada por padrão: fora da tomada, neve, pisca-pisca e mascote passeando param e o relógio da página acorda de 5 em 5 s |
+| Trocar de ambiente com dois dedos no touchpad | ✅ deslizar de lado em qualquer ponto da Dock troca um ambiente por gesto |
 | Botão Iniciar | ✅ widget Iniciar, com menu próprio (busca, fixados, recentes, todos os apps, energia) ou o do Windows |
 | Bandeja (rede, som, bateria) | ✅ widget Bandeja traz os ícones da bandeja do Windows para dentro da Dock: clique, botão direito (o menu do próprio programa) e clique duplo; a bandeja do Windows continua igual. Testado num Windows 11 de verdade |
 | Prévia das janelas ao passar o mouse | ✅ miniaturas vivas do próprio Windows (DWM) num cartão escuro, clique traz a janela e o botão do meio fecha; sem ler títulos. Conferida num Windows de verdade (runner do GitHub, `.github/workflows/telas.yml`). Espera ajustável (na hora, normal, 1 s ou 2 s, ou desligada) e "só com 2 janelas ou mais" |
@@ -256,6 +259,9 @@ Feita em SwiftUI (`Dock.swift` e `DockWidgets.swift`), sem página web, para gas
 | Uma Dock por monitor | ✅ "Em todos os monitores" (botão direito, com mais de um monitor) põe uma Dock em cada um, com a mesma estação e os mesmos widgets; com a ocultação ligada, encostar na borda de qualquer monitor revela |
 | Ocultar quando uma janela encosta | ✅ botão direito › Ocultar: a Dock fica à mostra e só some quando uma janela chega na barra; olha as janelas uma vez por segundo, só com a opção ligada, sem pedir permissão |
 | Widgets por estação | ✅ botão direito › Widgets › "Só nesta estação": cada estação com a sua lista |
+| Ocultar em quais monitores | ✅ com "Em todos os monitores", botão direito › "Ocultar em": todos, só no principal ou só nos outros; nos outros, cada Dock volta sozinha ao encostar na borda daquele monitor |
+| Economia de bateria | ✅ ligada por padrão (botão direito › Economia de bateria): fora da tomada ou no Modo de Pouca Energia, neve, faíscas dos temas, limpa-neve e mascote passeando param; o sistema avisa quando a fonte muda, nada fica perguntando |
+| Trocar de estação com dois dedos no trackpad | ✅ deslizar de lado em qualquer ponto da Dock troca uma estação por gesto (o embalo do gesto não conta) |
 | Capturas recentes | ✅ o widget Captura abre as últimas capturas (da pasta escolhida no app Captura de Tela) com miniatura; clique abre e arrastar leva o arquivo; "Nova captura" abre o app do sistema |
 | Atalhos | ✅ widget que lista os Atalhos do macOS e roda o escolhido, pelo `shortcuts` do sistema |
 | Bandeja ao arrastar arquivos (Drop Zone) | ✅ ao arrastar arquivos de qualquer app, uma bandeja de vidro aparece no canto de baixo à esquerda; soltou, vão para a Prateleira. Desliga no botão direito da Dock |

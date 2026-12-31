@@ -344,6 +344,15 @@ if clang -fobjc-arc -framework Foundation -framework CoreGraphics -o /tmp/tela2 
   swift -e 'import AppKit; let l = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []; for w in l where (w[kCGWindowOwnerName as String] as? String) == "Oficina" && (w[kCGWindowLayer as String] as? Int ?? 0) > 0 { let b = w[kCGWindowBounds as String] as? [String: Double] ?? [:]; if (b["Height"] ?? 0) > 40 { print("janela da Oficina:", Int(b["X"] ?? 0), Int(b["Y"] ?? 0), Int(b["Width"] ?? 0), Int(b["Height"] ?? 0)) } }' >> "$out/relatorio.txt" 2>&1
   screencapture -x "$out/rodada7-monitor-1.png" "$out/rodada7-monitor-2.png"
   stop
+  # "Ocultar em: só nos outros": com a ocultação ligada, a do principal fica e a do outro some.
+  defaults write $id dockHideOn -string outros
+  OFICINA_DOCK_OCULTA=1 "$app/Contents/MacOS/Oficina" >> "$out/oficina-saida.txt" 2>> "$out/oficina-erros.txt" &
+  pid=$!
+  sleep 16
+  /tmp/mouse $((W / 2)) 200; sleep 3
+  screencapture -x "$out/rodada8-ocultar-so-outros-1.png" "$out/rodada8-ocultar-so-outros-2.png"
+  stop
+  defaults delete $id dockHideOn
   defaults delete $id dockAllScreens
   kill $tela 2>/dev/null
 fi

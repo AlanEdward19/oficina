@@ -16,8 +16,10 @@ final class DockMirrors {
         let edge: NSPanel
         let edgeView = TrackingHost(rootView: Color.clear)
         var screenID: CGDirectDisplayID
+        /// À mostra por conta própria ("Ocultar em: só nos outros").
+        var open = false
 
-        init(store: DockStore, screenID: CGDirectDisplayID, askName: @escaping (String, String, @escaping (String) -> Void) -> Void, reveal: @escaping () -> Void) {
+        init(store: DockStore, screenID: CGDirectDisplayID, askName: @escaping (String, String, @escaping (String) -> Void) -> Void, reveal: @escaping () -> Void, left: @escaping () -> Void) {
             self.screenID = screenID
             let pointer = DockPointer()
             self.pointer = pointer
@@ -29,7 +31,7 @@ final class DockMirrors {
             panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle, .fullScreenNone]
             host = TrackingHost(rootView: DockView(store: store, prefs: store.prefs, pointer: pointer, askName: askName, framesChanged: { _ in }))
             host.onMove = { p in if pointer.location != p { pointer.location = p } }
-            host.onHover = { inside in if !inside { pointer.location = nil } }
+            host.onHover = { inside in if !inside { pointer.location = nil; left() } }
             panel.contentView = host
             edge = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
             edge.isOpaque = false
@@ -49,25 +51,55 @@ final class DockMirrors {
 
     private var list: [Mirror] = []
     var reveal: () -> Void = {}
+    /// Cada cópia some e volta sozinha, sem seguir a principal.
+    private var own = false
+    private weak var store: DockStore?
 
     static func id(_ screen: NSScreen) -> CGDirectDisplayID {
         (screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? NSNumber)?.uint32Value ?? 0
     }
 
     /// Põe (ou tira) as cópias nos monitores a mais, na borda da Dock principal.
-    func sync(store: DockStore, askName: @escaping (String, String, @escaping (String) -> Void) -> Void, on: Bool, shown: Bool) {
+    func sync(store: DockStore, askName: @escaping (String, String, @escaping (String) -> Void) -> Void, on: Bool, shown: Bool, own: Bool = false) {
+        self.own = own
+        self.store = store
         let screens = on ? Array(NSScreen.screens.dropFirst()) : []
         let ids = screens.map(Self.id)
         for m in list where !ids.contains(m.screenID) { m.close() }
         list.removeAll { !ids.contains($0.screenID) }
         for (screen, id) in zip(screens, ids) {
             let m = list.first { $0.screenID == id } ?? {
-                let m = Mirror(store: store, screenID: id, askName: askName) { [weak self] in self?.reveal() }
+                let m = Mirror(store: store, screenID: id, askName: askName, reveal: { [weak self] in self?.edgeHit(id) }, left: { [weak self] in self?.left(id) })
                 list.append(m)
                 return m
             }()
-            place(m, on: screen, edge: store.look.edge, shown: shown, autohide: store.look.autohide)
+            if !own { m.open = false }
+            place(m, on: screen, edge: store.look.edge, shown: own ? m.open : shown, autohide: store.look.autohide)
         }
+    }
+
+    /// Encostou na borda de um monitor a mais: sozinha, só aquela volta.
+    private func edgeHit(_ id: CGDirectDisplayID) {
+        guard own else { return reveal() }
+        guard let m = list.first(where: { $0.screenID == id }), !m.open else { return }
+        m.open = true
+        replace(m)
+    }
+
+    /// O mouse saiu de uma cópia que some sozinha: some meio segundo depois.
+    private func left(_ id: CGDirectDisplayID) {
+        guard own else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+            guard let self, self.own, let m = self.list.first(where: { $0.screenID == id }), m.open,
+                  !m.panel.frame.insetBy(dx: -4, dy: -4).contains(NSEvent.mouseLocation), NSEvent.pressedMouseButtons == 0 else { return }
+            m.open = false
+            self.replace(m)
+        }
+    }
+
+    private func replace(_ m: Mirror) {
+        guard let store, let screen = NSScreen.screens.first(where: { Self.id($0) == m.screenID }) else { return }
+        place(m, on: screen, edge: store.look.edge, shown: m.open, autohide: store.look.autohide)
     }
 
     private func place(_ m: Mirror, on screen: NSScreen, edge: DockEdge, shown: Bool, autohide: Bool) {

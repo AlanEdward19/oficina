@@ -409,6 +409,10 @@ final class DockPrefs: ObservableObject {
     @Published var smartHide: Bool { didSet { defaults.set(smartHide, forKey: "dockSmartHide") } }
     /// Uma Dock em cada monitor (a principal fica no primeiro).
     @Published var allScreens: Bool { didSet { defaults.set(allScreens, forKey: "dockAllScreens") } }
+    /// Fora da tomada, os enfeites param (DockPower).
+    @Published var batterySaver: Bool { didSet { defaults.set(batterySaver, forKey: DockPower.key); DockPower.shared.refresh() } }
+    /// Com "Em todos os monitores": "" esconde em todos, "principal" ou "outros".
+    @Published var hideOn: String { didSet { defaults.set(hideOn, forKey: "dockHideOn") } }
     /// Tamanho dos ícones: 0 segue a Dock do macOS; senão de 32 a 96 pontos.
     @Published var size: Double { didSet { defaults.set(size, forKey: "dockSize") } }
     /// Marca de app aberto: ponto ou linha.
@@ -460,6 +464,8 @@ final class DockPrefs: ObservableObject {
         hover = defaults.string(forKey: "dockHover") ?? ""
         smartHide = defaults.bool(forKey: "dockSmartHide")
         allScreens = defaults.bool(forKey: "dockAllScreens")
+        batterySaver = defaults.object(forKey: DockPower.key) as? Bool ?? true
+        hideOn = defaults.string(forKey: "dockHideOn") ?? ""
         size = defaults.object(forKey: "dockSize") as? Double ?? 0
         indicator = defaults.string(forKey: "dockIndicator") ?? "ponto"
         bookmarks = Self.load("dockBookmarks") ?? []
@@ -1898,11 +1904,19 @@ struct DockWidgetsRow: View {
         }
         if NSScreen.screens.count > 1 {
             Toggle(tr("Em todos os monitores"), isOn: $prefs.allScreens)
+            if prefs.allScreens {
+                Picker(tr("Ocultar em"), selection: $prefs.hideOn) {
+                    Text(tr("Todos os monitores")).tag("")
+                    Text(tr("Só no principal")).tag("principal")
+                    Text(tr("Só nos outros")).tag("outros")
+                }
+            }
         }
         Picker(tr("Ocultar"), selection: $prefs.smartHide) {
             Text(tr("Quando o mouse sai")).tag(false)
             Text(tr("Quando uma janela encosta")).tag(true)
         }
+        Toggle(tr("Economia de bateria"), isOn: $prefs.batterySaver)
         Picker(tr("Cor do ponto"), selection: $prefs.indColor) {
             Text(tr("Do tema")).tag("")
             Text(tr("Da estação")).tag("estacao")

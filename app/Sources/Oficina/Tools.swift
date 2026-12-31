@@ -113,6 +113,8 @@ func toolsSelfTest() -> Bool {
         // Ícone próprio: nome de arquivo seguro e desenho de 512 px.
         (DockCustomIcons.file("com.ex/a b").lastPathComponent, "com.ex_a_b.png"),
         ("\(DockCustomIcons.render { NSColor.red.setFill(); $0.fill() }.map { "\($0.pixelsWide)x\($0.pixelsHigh)" } ?? "nil")", "512x512"),
+        // Economia de bateria: ligada por padrão; o runner é um Mac na tomada, nada para.
+        ("\(DockPower.wanted) \(DockPower.onBattery()) \(DockPower.shared.saving)", "true false false"),
         // Treze bichos, quatro pelagens cada, todos dentro do quadro e com olhos e pernas.
         ("\(dockPetTable.count) \(dockPetTable.allSatisfy { $0.coats.count == 4 && $0.coats.allSatisfy { $0.count == 3 } })", "13 true"),
         ("\(dockPetTable.allSatisfy { sp in sp.shapes.allSatisfy { $0.bounds.minX >= -2 && $0.bounds.maxX <= 32 && $0.bounds.minY >= 0 && $0.bounds.maxY <= 25 } && sp.shapes.contains { $0.tag == "eye" } && sp.shapes.contains { $0.tag == "1" } })", "true"),

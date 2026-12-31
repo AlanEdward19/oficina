@@ -651,7 +651,7 @@ struct DockView: View {
         // Solto na barra, fora de um ícone: o app vai para o fim da estação.
         .onDrop(of: [.plainText, .fileURL], isTargeted: nil) { dropApps($0, before: nil) }
         .padding(headroomEdge, headroom)
-        .overlay { if theme.family == .natal { DockSnow().onAppear { ScreenSnow.shared.update(on: ScreenSnow.wanted) }.onDisappear { ScreenSnow.shared.update(on: false) } } }
+        .overlay { if theme.family == .natal { DockSnow().onAppear { ScreenSnow.shared.update(on: ScreenSnow.wanted) }.onDisappear { ScreenSnow.shared.update(on: false) }.onReceive(DockPower.shared.$saving.dropFirst()) { _ in ScreenSnow.shared.update(on: ScreenSnow.wanted) } } }
         .fixedSize()
         .onHover { wheel.overBar = $0 }
         .onAppear { wheel.start { store.switchBy($0) } }
@@ -1275,6 +1275,8 @@ final class DockController {
     private func layout(animated: Bool) {
         guard enabled else { return }
         syncSmart()
+        // "Ocultar em: só nos outros": a principal fica sempre à mostra.
+        if !shown && mainStays { shown = true }
         host.layoutSubtreeIfNeeded()
         let size = host.fittingSize
         if fit(size) { return }
@@ -1357,7 +1359,13 @@ final class DockController {
             startWatching()
         }
         mirrors.reveal = { [weak self] in self?.revealNow() }
-        mirrors.sync(store: store, askName: askName, on: store.prefs.allScreens, shown: shown)
+        let hideOn = store.prefs.allScreens ? store.prefs.hideOn : ""
+        mirrors.sync(store: store, askName: askName, on: store.prefs.allScreens, shown: shown || hideOn == "principal", own: store.look.autohide && hideOn == "outros")
+    }
+
+    /// Com "Em todos os monitores" e "Ocultar em: só nos outros", a principal não some.
+    private var mainStays: Bool {
+        store.look.autohide && store.prefs.allScreens && store.prefs.hideOn == "outros" && NSScreen.screens.count > 1
     }
 
     /// Como na Dock do macOS: vale a barra (mais a fresta até a borda). O
@@ -1546,7 +1554,7 @@ final class DockController {
         if hotZone.contains(NSEvent.mouseLocation) || NSEvent.pressedMouseButtons != 0 || keepOpen() || store.keyFocus != nil { return }
         // "Quando uma janela encosta": sem janela sobre a barra, ela fica.
         if store.prefs.smartHide && windowClear { return }
-        if mirrors.contains(NSEvent.mouseLocation) { return }
+        if mirrors.contains(NSEvent.mouseLocation) || mainStays { return }
         // Mouse fora: some na hora, como a Dock do macOS.
         watch?.invalidate()
         shown = false

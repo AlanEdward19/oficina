@@ -16,9 +16,9 @@ import SwiftUI
     static var wanted: Bool { UserDefaults.standard.bool(forKey: key) }
 
     func update(on: Bool) {
-        let reduce = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let reduce = DockPower.calm
         let want = on && !reduce
-        if want != !panels.isEmpty || (on && reduce) { NSLog("Oficina: neve na tela %@%@", want ? "ligada" : "desligada", on && reduce ? " (Reduzir movimento está ligado)" : "") }
+        if want != !panels.isEmpty || (on && reduce) { NSLog("Oficina: neve na tela %@%@", want ? "ligada" : "desligada", on && reduce ? " (Reduzir movimento ou economia de bateria)" : "") }
         if want && panels.isEmpty { show() } else if !want && !panels.isEmpty { hide() }
     }
 

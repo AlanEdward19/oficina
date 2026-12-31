@@ -152,7 +152,10 @@ struct DockThemeArt: View {
 /// tempo (e com "Reduzir movimento") nada é redesenhado.
 struct DockThemeFx: View {
     let theme: DockTheme
-    @Environment(\.accessibilityReduceMotion) private var reduce
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ObservedObject private var power = DockPower.shared
+    /// "Reduzir movimento" ou a economia de bateria.
+    private var reduce: Bool { reduceMotion || power.saving }
     @State private var live = false
     @State private var start = Date()
     /// Para os prints de teste: o desenho parado neste segundo da animação.
@@ -280,7 +283,10 @@ struct DockGarland: View {
 /// Neve em nevadas: cai uns 20 s e para 60 s, a 24 quadros por segundo. Fora
 /// da nevada (e com "Reduzir movimento" ligado) nada é redesenhado.
 struct DockSnow: View {
-    @Environment(\.accessibilityReduceMotion) private var reduce
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @ObservedObject private var power = DockPower.shared
+    /// "Reduzir movimento" ou a economia de bateria.
+    private var reduce: Bool { reduceMotion || power.saving }
     @State private var snowing = true
     @State private var start = Date()
 
@@ -408,7 +414,7 @@ struct DockSnow: View {
     /// O limpa-neve: atravessa a barra em 5 s e deixa só um fiapo de neve.
     func plow() {
         guard plowAt == nil, average > 0.3 else { return }
-        if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+        if DockPower.calm {
             heights = heights.indices.map { underMan($0) ? heights[$0] : 0 }
             save()
             return
