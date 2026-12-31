@@ -47,7 +47,36 @@ final class DockWheel {
     func start(_ flip: @escaping (Int) -> Void) {
         guard monitor == nil else { return }
         monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] e in
-            guard let self, self.over else { return e }
+            // Com ⌘, a roda troca a estação da Dock (DockSwitchWheel).
+            guard let self, self.over, !e.modifierFlags.contains(.command) else { return e }
+            let d = abs(e.scrollingDeltaY) >= abs(e.scrollingDeltaX) ? e.scrollingDeltaY : e.scrollingDeltaX
+            if abs(d) > 1.5, Date().timeIntervalSince(self.last) > 0.35 {
+                self.last = Date()
+                flip(d > 0 ? -1 : 1)
+            }
+            return nil
+        }
+    }
+
+    func stop() {
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor = nil
+    }
+}
+
+/// A roda do mouse em cima das estações, ou com ⌘ em qualquer ponto da
+/// Dock, troca de estação. Só ouve enquanto a Dock está na tela.
+@MainActor
+final class DockSwitchWheel {
+    var overBar = false
+    var overStations = false
+    private var monitor: Any?
+    private var last = Date.distantPast
+
+    func start(_ flip: @escaping (Int) -> Void) {
+        guard monitor == nil else { return }
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .scrollWheel) { [weak self] e in
+            guard let self, self.overStations || (self.overBar && e.modifierFlags.contains(.command)) else { return e }
             let d = abs(e.scrollingDeltaY) >= abs(e.scrollingDeltaX) ? e.scrollingDeltaY : e.scrollingDeltaX
             if abs(d) > 1.5, Date().timeIntervalSince(self.last) > 0.35 {
                 self.last = Date()
@@ -104,13 +133,15 @@ final class DockConverterPanel: NSObject, NSWindowDelegate {
 }
 
 enum DockUnits {
-    static let categories = ["Distância", "Peso", "Volume", "Dados", "Temperatura", "Fuso"]
+    static let categories = ["Distância", "Peso", "Volume", "Velocidade", "Área", "Dados", "Temperatura", "Fuso"]
 
     static func units(_ cat: String) -> [(name: String, factor: Double)] {
         switch cat {
         case "Distância": return [("km", 1000), ("m", 1), ("cm", 0.01), ("mm", 0.001), ("mi", 1609.344), ("ft", 0.3048), ("in", 0.0254)]
         case "Peso": return [("kg", 1), ("g", 0.001), ("t", 1000), ("lb", 0.45359237), ("oz", 0.028349523125)]
         case "Volume": return [("L", 1), ("ml", 0.001), ("gal", 3.785411784), (tr("xícara"), 0.24), (tr("colher"), 0.015)]
+        case "Velocidade": return [("km/h", 1 / 3.6), ("m/s", 1), ("mph", 0.44704), (tr("nó"), 1852.0 / 3600)]
+        case "Área": return [("km²", 1e6), ("m²", 1), ("ha", 1e4), ("acre", 4046.8564224), ("ft²", 0.09290304)]
         case "Dados": return [("B", 1), ("KB", 1024), ("MB", pow(1024, 2)), ("GB", pow(1024, 3)), ("TB", pow(1024, 4))]
         case "Temperatura": return [("°C", 0), ("°F", 0), ("K", 0)]
         default: return zones.map { ($0.name, 0) }

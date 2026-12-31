@@ -397,6 +397,8 @@ final class DockPrefs: ObservableObject {
     @Published var reflect: String { didSet { defaults.set(reflect, forKey: "dockReflect") } }
     /// Cor da marca de app aberto: a do tema ou a da estação em uso ("estacao").
     @Published var indColor: String { didSet { defaults.set(indColor, forKey: "dockIndColor") } }
+    /// Ao passar o mouse: "" segue a Dock do macOS; "ampliar", "crescer" ou "nada".
+    @Published var hover: String { didSet { defaults.set(hover, forKey: "dockHover") } }
     /// Tamanho dos ícones: 0 segue a Dock do macOS; senão de 32 a 96 pontos.
     @Published var size: Double { didSet { defaults.set(size, forKey: "dockSize") } }
     /// Marca de app aberto: ponto ou linha.
@@ -445,6 +447,7 @@ final class DockPrefs: ObservableObject {
         glow = defaults.string(forKey: "dockGlow") ?? ""
         reflect = defaults.string(forKey: "dockReflect") ?? ""
         indColor = defaults.string(forKey: "dockIndColor") ?? ""
+        hover = defaults.string(forKey: "dockHover") ?? ""
         size = defaults.object(forKey: "dockSize") as? Double ?? 0
         indicator = defaults.string(forKey: "dockIndicator") ?? "ponto"
         bookmarks = Self.load("dockBookmarks") ?? []
@@ -1592,7 +1595,16 @@ struct DockWidgetsRow: View {
                     prefs.focusEnd = Date().addingTimeInterval(TimeInterval(m * 60))
                     store.say(tr("Foco de %@ minutos. Eu aviso quando acabar.", "\(m)"))
                 }
-            } + [BlockMenuItem(tr("Pomodoro (25 + 5, pausa longa a cada 4)"), symbol: "repeat") {
+            } + [BlockMenuItem(tr("Outro tempo…"), symbol: "slider.horizontal.3") {
+                // De 1 a 600 minutos, como pedir um tempo qualquer.
+                guard let text = promptText(tr("Focar por quantos minutos? (1 a 600)"), "\(prefs.focusMinutes)"),
+                      let m = Int(text.trimmingCharacters(in: .whitespaces)), (1...600).contains(m) else { return }
+                prefs.pomodoro = nil
+                prefs.focusPause = false
+                prefs.focusMinutes = m
+                prefs.focusEnd = Date().addingTimeInterval(TimeInterval(m * 60))
+                store.say(tr("Foco de %@ minutos. Eu aviso quando acabar.", "\(m)"))
+            }] + [BlockMenuItem(tr("Pomodoro (25 + 5, pausa longa a cada 4)"), symbol: "repeat") {
                 prefs.pomodoro = 0
                 prefs.focusPause = false
                 prefs.focusMinutes = 25
@@ -1844,6 +1856,12 @@ struct DockWidgetsRow: View {
         Picker(tr("App aberto"), selection: $prefs.indicator) {
             Text(tr("Ponto")).tag("ponto")
             Text(tr("Linha")).tag("linha")
+        }
+        Picker(tr("Ao passar o mouse"), selection: $prefs.hover) {
+            Text(tr("Igual à Dock do macOS")).tag("")
+            Text(tr("Ampliar")).tag("ampliar")
+            Text(tr("Crescer")).tag("crescer")
+            Text(tr("Nada")).tag("nada")
         }
         Picker(tr("Cor do ponto"), selection: $prefs.indColor) {
             Text(tr("Do tema")).tag("")

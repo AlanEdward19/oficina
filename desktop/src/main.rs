@@ -2043,6 +2043,8 @@ fn main() {
     let hotkeys = GlobalHotKeyManager::new().ok();
     let mut hotkey_env: std::collections::HashMap<u32, usize> = std::collections::HashMap::new();
     let chat_key = HotKey::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::Space);
+    let next_key = HotKey::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::PageDown);
+    let prev_key = HotKey::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::PageUp);
     if let Some(m) = &hotkeys {
         let digits = [Code::Digit1, Code::Digit2, Code::Digit3, Code::Digit4, Code::Digit5, Code::Digit6, Code::Digit7, Code::Digit8, Code::Digit9];
         for (i, code) in digits.into_iter().enumerate() {
@@ -2052,6 +2054,9 @@ fn main() {
             }
         }
         let _ = m.register(chat_key);
+        // Ctrl+Alt+PageDown e PageUp: ambiente seguinte e anterior, dando a volta.
+        let _ = m.register(next_key);
+        let _ = m.register(prev_key);
     }
     // "Perguntar sobre esta janela" (Win+Shift+F), ligado nos Ajustes › Windows.
     #[cfg(windows)]
@@ -2413,7 +2418,10 @@ fn main() {
                             tell_mind(&mode, serde_json::json!([{ "kind": "chat_open" }]));
                         }
                     }
-                } else if let Some(i) = hotkey_env.get(&id).copied() {
+                } else if let Some(i) = hotkey_env.get(&id).copied().or_else(|| {
+                    let n = dock_data.envs.len().max(1);
+                    (id == next_key.id()).then(|| (dock_data.active + 1) % n).or_else(|| (id == prev_key.id()).then(|| (dock_data.active + n - 1) % n))
+                }) {
                     let _ = proxy.send_event(UserEvent::Dock(0, format!("switch:{i}")));
                     // Mostra a Dock por um instante, para ver em que ambiente ficou.
                     if dock_data.visible {
@@ -2852,8 +2860,10 @@ fn main() {
                             (Some((path, x, y, w, h)), Some(d)) if !d.popped => {
                                 let place = prefs.with_look(&dock_data.look).windows;
                                 let hwnds: Vec<isize> = windows_here(app_windows(&path, &sample, &mut targets), place, &docks, i).iter().filter(|w| !system::minimized(w.hwnd)).map(|w| w.hwnd).collect();
+                                // "Prévia só com 2 janelas ou mais", nos Ajustes.
+                                let need = if dock_data.look.get("peekmany").and_then(|v| v.as_bool()) == Some(true) { 2 } else { 1 };
                                 match d.win.inner_position() {
-                                    Ok(pos) if !hwnds.is_empty() => {
+                                    Ok(pos) if hwnds.len() >= need => {
                                         let s = d.monitor.scale_factor();
                                         let anchor = (pos.x as f64 + x * s, pos.y as f64 + y * s, w * s, h * s);
                                         let side = match edge_of(&dock_data.look) {

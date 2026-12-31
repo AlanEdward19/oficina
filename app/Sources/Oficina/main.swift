@@ -1,4 +1,5 @@
 import AppKit
+import ServiceManagement
 import Carbon.HIToolbox
 import Combine
 import SwiftUI
@@ -827,6 +828,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         let dockMenu = NSMenu()
         dockMenu.addItem(menuItem("Mostrar Dock", "eye", self, #selector(toggleDock), on: dock.enabled))
         dockMenu.addItem(menuItem("Substituir a Dock do macOS", "rectangle.2.swap", self, #selector(toggleReplace), on: dock.replacingSystemDock))
+        dockMenu.addItem(menuItem("Abrir ao iniciar sessão", "power.circle", self, #selector(toggleLogin), on: SMAppService.mainApp.status == .enabled))
         dockMenu.addItem(.separator())
         dockMenu.addItem(menuSection("Ambientes"))
         for (i, env) in dock.store.envs.enumerated() {
@@ -849,6 +851,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
     }
 
     @objc private func noop() {}
+    /// Abre a Oficina sozinha quando a pessoa entra no Mac (Ajustes › Itens de Início).
+    @objc private func toggleLogin() {
+        let app = SMAppService.mainApp
+        do { if app.status == .enabled { try app.unregister() } else { try app.register() } } catch { NSLog("Oficina: abrir ao iniciar sessão: \(error)") }
+    }
     @objc private func openUpdate() { updates.open() }
 
     @objc private func goTo(_ sender: NSMenuItem) {
@@ -905,7 +912,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             let id = Int(key.id)
             DispatchQueue.main.async {
                 MainActor.assumeIsolated {
-                    if id == 1 { d.togglePanel() } else if let s = Snap(rawValue: UInt32(id)) { d.tools.snap(s) } else if id == 9 { d.openClipboard() } else if id == 10 { d.tools.pastePlain() } else if id == 20 { d.dock.focusByKeyboard() } else if id >= 11 { d.dock.store.switchTo(id - 11) }
+                    if id == 1 { d.togglePanel() } else if let s = Snap(rawValue: UInt32(id)) { d.tools.snap(s) } else if id == 9 { d.openClipboard() } else if id == 10 { d.tools.pastePlain() } else if id == 20 { d.dock.focusByKeyboard() } else if id == 21 || id == 22 { d.dock.store.switchBy(id == 21 ? 1 : -1) } else if id >= 11 { d.dock.store.switchTo(id - 11) }
                 }
             }
             return noErr
@@ -923,6 +930,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         var focusKey: EventHotKeyRef?
         RegisterEventHotKey(UInt32(kVK_ANSI_D), UInt32(controlKey | optionKey),
                             EventHotKeyID(signature: signature, id: 20), GetApplicationEventTarget(), 0, &focusKey)
+        // ⌃⌥PageDown e PageUp: estação seguinte e anterior, dando a volta.
+        var nextKey: EventHotKeyRef?, prevKey: EventHotKeyRef?
+        RegisterEventHotKey(UInt32(kVK_PageDown), UInt32(controlKey | optionKey),
+                            EventHotKeyID(signature: signature, id: 21), GetApplicationEventTarget(), 0, &nextKey)
+        RegisterEventHotKey(UInt32(kVK_PageUp), UInt32(controlKey | optionKey),
+                            EventHotKeyID(signature: signature, id: 22), GetApplicationEventTarget(), 0, &prevKey)
         // ⌃⌥1…9 trocam de ambiente da Dock.
         let digits = [kVK_ANSI_1, kVK_ANSI_2, kVK_ANSI_3, kVK_ANSI_4, kVK_ANSI_5, kVK_ANSI_6, kVK_ANSI_7, kVK_ANSI_8, kVK_ANSI_9]
         for (i, code) in digits.enumerated() {

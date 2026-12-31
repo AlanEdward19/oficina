@@ -260,6 +260,35 @@ final class DockStore: ObservableObject {
         NSRunningApplication.runningApplications(withBundleIdentifier: id).forEach { $0.terminate() }
     }
 
+    func forceQuit(_ id: String) {
+        NSRunningApplication.runningApplications(withBundleIdentifier: id).forEach { $0.forceTerminate() }
+    }
+
+    func hide(_ id: String) {
+        NSRunningApplication.runningApplications(withBundleIdentifier: id).forEach { $0.hide() }
+    }
+
+    /// Clique com modificador, como na Dock do macOS: ⌘ mostra no Finder,
+    /// ⌥ abre e esconde os outros apps, ⌥⌘ esconde todos os outros.
+    func click(_ id: String) {
+        let flags = NSEvent.modifierFlags.intersection([.command, .option])
+        if flags == .command { reveal(id); return }
+        if flags.contains(.option) {
+            open(id)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                NSWorkspace.shared.runningApplications.filter { $0.bundleIdentifier != id && $0.activationPolicy == .regular && $0.bundleIdentifier != "com.apple.finder" }.forEach { $0.hide() }
+            }
+            return
+        }
+        open(id)
+    }
+
+    /// Estação seguinte ou anterior, dando a volta (⌃⌥PageDown e PageUp, roda do mouse na Dock).
+    func switchBy(_ step: Int) {
+        guard envs.count > 1 else { return }
+        switchTo((active + step + envs.count) % envs.count)
+    }
+
     func reveal(_ id: String) {
         guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) else { return }
         NSWorkspace.shared.activateFileViewerSelecting([url])
@@ -507,6 +536,7 @@ struct DockView: View {
     let askName: (_ title: String, _ initial: String, _ done: @escaping (String) -> Void) -> Void
     let framesChanged: ([String: CGRect]) -> Void
     @State private var frames: [String: CGRect] = [:]
+    @State private var wheel = DockSwitchWheel()
 
     private var look: DockLook { store.look }
     private var theme: DockTheme { store.theme(prefs) }
@@ -514,6 +544,22 @@ struct DockView: View {
     private var headroom: CGFloat { dockHeadroom(look) }
     /// Reflexo dos ícones embaixo deles: nos temas que têm, ou pedido em Ajustar o tema.
     private var reflects: Bool { prefs.reflect == "sim" || (prefs.reflect != "nao" && [.flutuante, .prateleira, .cristal].contains(theme)) }
+
+    /// Ao passar o mouse (Ajustes da Dock): como a Dock do macOS, ampliar
+    /// (os vizinhos crescem um pouco), só crescer o ícone, ou nada.
+    private func hoverScale(_ id: String) -> CGFloat {
+        guard let on = hovered ?? store.keyFocus else { return 1 }
+        switch prefs.hover {
+        case "nada": return 1
+        case "crescer": return on == id ? max(look.magnify, 1.25) : 1
+        case "ampliar":
+            let order = store.pinned.map(\.id) + store.others.map(\.id)
+            guard let a = order.firstIndex(of: on), let b = order.firstIndex(of: id) else { return on == id ? max(look.magnify, 1.6) : 1 }
+            let m = max(look.magnify, 1.6) - 1
+            return 1 + m * [1, 0.5, 0.18][min(abs(a - b), 2)] * (abs(a - b) > 2 ? 0 : 1)
+        default: return on == id ? look.magnify : 1
+        }
+    }
 
     private var hovered: String? {
         guard let p = pointer.location else { return nil }
@@ -530,7 +576,7 @@ struct DockView: View {
         let gap = dockGap(look.tile)
         let layout = vertical ? AnyLayout(VStackLayout(spacing: gap)) : AnyLayout(HStackLayout(alignment: .bottom, spacing: gap))
         layout {
-            environments
+            environments.onHover { wheel.overStations = $0 }
             separator
             ForEach(store.pinned) { icon($0) }
             if !store.others.isEmpty {
@@ -548,6 +594,9 @@ struct DockView: View {
         .padding(headroomEdge, headroom)
         .overlay { if theme.family == .natal { DockSnow().onAppear { ScreenSnow.shared.update(on: ScreenSnow.wanted) }.onDisappear { ScreenSnow.shared.update(on: false) } } }
         .fixedSize()
+        .onHover { wheel.overBar = $0 }
+        .onAppear { wheel.start { store.switchBy($0) } }
+        .onDisappear { wheel.stop() }
         .coordinateSpace(name: "dock")
         .onPreferenceChange(IconFrames.self) { f in
             frames = f
@@ -623,7 +672,7 @@ struct DockView: View {
     private func icon(_ app: DockApp) -> some View {
         let isHovered = hovered == app.id || store.keyFocus == app.id
         let wobble = store.nudged == app.id
-        return Button { store.open(app.id) } label: {
+        return Button { store.click(app.id) } label: {
             Image(nsImage: app.icon)
                 .resizable()
                 .interpolation(.high)
@@ -642,7 +691,7 @@ struct DockView: View {
                             .allowsHitTesting(false)
                     }
                 }
-                .scaleEffect(isHovered ? look.magnify : 1, anchor: anchor)
+                .scaleEffect(hoverScale(app.id), anchor: anchor)
                 .rotationEffect(.degrees(wobble ? 8 : 0), anchor: .bottom)
                 .animation(.spring(response: 0.22, dampingFraction: 0.7), value: isHovered)
                 .animation(wobble ? .easeInOut(duration: 0.09).repeatCount(5, autoreverses: true) : .default, value: wobble)
@@ -736,7 +785,9 @@ struct DockView: View {
         Divider()
         Button(tr("Mostrar no Finder")) { store.reveal(app.id) }
         if app.running {
+            Button(tr("Ocultar")) { store.hide(app.id) }
             Button(tr("Sair")) { store.quit(app.id) }
+            Button(tr("Forçar encerramento")) { store.forceQuit(app.id) }
         }
     }
 

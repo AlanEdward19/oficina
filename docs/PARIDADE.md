@@ -90,7 +90,7 @@ clean.oprimo.dev em 09/11/2026; dock.oprimo.dev (Mac 0.15.1, Windows 0.9.0-beta)
 | Gravação de tela | ⬜ |
 | Prévia da câmera | ⬜ |
 | Texto da tela e QR code | ✅ |
-| Conta-gotas | ✅ HEX, RGB (CSS), HSL, SwiftUI e NSColor (botão direito troca) |
+| Conta-gotas | ✅ HEX, RGB (CSS), HSL, SwiftUI, NSColor e variável CSS (botão direito troca) |
 | Ferramentas de mídia | ⬜ |
 
 ### Gestão de apps
@@ -164,6 +164,8 @@ o Linux num Xvfb, sem placa de vídeo), tira prints e mede CPU e memória parada
 | Ampliação como no Mac (vizinhos abrem espaço) | ✅ ampliar, crescer ou nada; widgets ampliam junto |
 | Animação ao abrir | ✅ pular, pulsar, tremer ou nada (no Mac também, em Ajustes › Ao abrir um app) |
 | Arrastar para reordenar, arrastar para fora para tirar | ✅ |
+| Busca nos Ajustes | ✅ um campo no topo procura em todas as abas e mostra só as linhas que batem |
+| Ambiente seguinte e anterior pelo teclado | ✅ Ctrl+Alt+PageDown e PageUp, dando a volta (no Mac, ⌃⌥PageDown e PageUp) |
 | Menu do app (mostrar na pasta, manter, tirar, fechar janelas) | ✅ |
 | Ícones nítidos | ✅ ícone grande do Windows (até 256 px em tela de alta densidade), sem margem e em pixel inteiro, e opção de placas |
 | Tamanho da barra | ✅ automático pela altura do monitor, ou de 32 a 96 px; no Mac, igual à Dock do macOS ou de 32 a 96 pt |
@@ -171,7 +173,7 @@ o Linux num Xvfb, sem placa de vídeo), tira prints e mede CPU e memória parada
 | Uma Dock por monitor | ✅ |
 | Botão Iniciar | ✅ widget Iniciar, com menu próprio (busca, fixados, recentes, todos os apps, energia) ou o do Windows |
 | Bandeja (rede, som, bateria) | ✅ widget Bandeja traz os ícones da bandeja do Windows para dentro da Dock: clique, botão direito (o menu do próprio programa) e clique duplo; a bandeja do Windows continua igual. Testado num Windows 11 de verdade |
-| Prévia das janelas ao passar o mouse | ✅ miniaturas vivas do próprio Windows (DWM) num cartão escuro, clique traz a janela e o botão do meio fecha; sem ler títulos. Conferida num Windows de verdade (runner do GitHub, `.github/workflows/telas.yml`) |
+| Prévia das janelas ao passar o mouse | ✅ miniaturas vivas do próprio Windows (DWM) num cartão escuro, clique traz a janela e o botão do meio fecha; sem ler títulos. Conferida num Windows de verdade (runner do GitHub, `.github/workflows/telas.yml`). Espera ajustável (na hora, normal, 1 s ou 2 s, ou desligada) e "só com 2 janelas ou mais" |
 | Dock à esquerda, à direita ou em cima | ✅ embaixo, em cima, à esquerda ou à direita, com auto-ocultar na borda escolhida; de lado, os ícones encolhem até a barra caber na tela |
 | Pacotes de ícones e IconStudio | ✅ estilos Original, Placas, Mono e Na cor dela (tinge tudo com a cor da Faísca); ícone próprio por app, com letras e cor ou uma imagem sua; pacotes de ícones numa pasta (PNG, SVG, WebP, JPG ou ICO com o nome do app), baixados ou feitos à mão |
 | Tema por ambiente | ✅ cada ambiente pode ter o próprio tema, ou seguir o da Dock |
@@ -192,7 +194,7 @@ o Linux num Xvfb, sem placa de vídeo), tira prints e mede CPU e memória parada
 | Uso do Claude | ✅ sessão e semana no anel, tokens do dia e da semana, projeto do dia; estilo "Tokens do dia" com meta por dia (1M, 5M ou 20M), o anel enche até a meta |
 | Sistema (processador e memória) | ✅ clique abre o Gerenciador de Tarefas |
 | Bateria | ✅ |
-| Foco / Pomodoro | ✅ 5 a 60 min, pausa de 5 depois; Pomodoro de verdade (25 + 5, pausa longa de 15 a cada 4, o anel mostra 1/4…4/4); **a Faísca avisa** no fim |
+| Foco / Pomodoro | ✅ 5 a 60 min ou outro tempo de 1 a 600, pausa de 5 depois; Pomodoro de verdade (25 + 5, pausa longa de 15 a cada 4, o anel mostra 1/4…4/4); **a Faísca avisa** no fim |
 | Nota | ✅ |
 | Downloads em pilha, com contagem de novos | ✅ |
 | Lixeira cheia/vazia, esvaziar com a confirmação do Windows | ✅ |
@@ -202,10 +204,10 @@ o Linux num Xvfb, sem placa de vídeo), tira prints e mede CPU e memória parada
 | Reordenar widgets | ✅ ↑ ↓ em Ajustes › Widgets |
 | Água | ✅ meta do dia em anel, um clique por copo |
 | Tarefas | ✅ lista curta com contagem no ícone |
-| Conta-gotas | ✅ pega uma cor da tela e copia em hex, rgb ou hsl; guarda as recentes |
+| Conta-gotas | ✅ pega uma cor da tela e copia em hex, rgb, hsl ou variável CSS; guarda as recentes |
 | GitHub | ✅ seus PRs abertos e os que esperam sua revisão, pelo `gh` já logado; nada sai do seu computador |
 | Lembretes | ✅ em 10 min, 30 min, 1 h ou num horário; a Faísca avisa na hora |
-| Conversor | ✅ distância, peso, volume, dados, temperatura e fusos, sem internet; clique copia |
+| Conversor | ✅ distância, peso, volume, velocidade, área, dados, temperatura e fusos, sem internet; clique copia (no Mac também) |
 | Área de transferência e emojis | ✅ abrem o histórico (Win+V) e os emojis (Win+.) do próprio Windows: a Oficina não guarda o que você copia |
 | Agenda | ✅ endereço iCal secreto (Google, Outlook, iCloud): próximos 7 dias com repetições e fusos; a Faísca avisa 5 min antes |
 | Temporizador | ✅ 1 a 720 min, +1 min, a Faísca avisa no fim |
@@ -237,6 +239,11 @@ Feita em SwiftUI (`Dock.swift` e `DockWidgets.swift`), sem página web, para gas
 | Widgets | ✅ 38: uso do Claude, do Codex e do OpenCode, cronômetro, relógio mundial, progresso do tempo, layout do teclado, contribuições no GitHub, Atalhos, relógio digital e analógico, clima, agenda, lembretes, tarefas, nota, sistema, bateria, foco, água, GitHub, conta-gotas, área de transferência, emojis, música, conversor, temporizador, contagem regressiva, rede, captura de tela, favoritos, coleção de apps, AirDrop, prateleira, travar o teclado, ventoinhas, Downloads e Lixeira. Botão direito troca tema e widgets |
 | Pilha de widgets, conversor, música | ✅ a roda do mouse troca o widget da pilha; música do app Música e do Spotify, pelo aviso do próprio player |
 | Temporizador, contagem, rede, captura, favoritos, coleção, Codex, OpenCode, cronômetro, relógio mundial, progresso do tempo, contribuições no GitHub | ✅ os mesmos do Windows; os painéis viram menus |
+| Clique com modificador | ✅ como na Dock do macOS: ⌘ clique mostra no Finder, ⌥ clique abre e esconde os outros apps |
+| Menu do app | ✅ fixar ou tirar, mover de estação, mostrar no Finder, ocultar, sair e forçar encerramento |
+| Ao passar o mouse | ✅ igual à Dock do macOS, ampliar (os vizinhos crescem um pouco), crescer ou nada |
+| Trocar de estação com a roda do mouse | ✅ em cima das estações, ou com ⌘ em qualquer ponto da Dock |
+| Abrir ao iniciar sessão | ✅ no menu da Faísca › Dock |
 | Foco pelo teclado | ✅ ⌃⌥D leva o foco para a Dock: as setas andam pelos apps, Return ou Espaço abrem, Esc volta ao app de antes |
 | Atalhos | ✅ widget que lista os Atalhos do macOS e roda o escolhido, pelo `shortcuts` do sistema |
 | Bandeja ao arrastar arquivos (Drop Zone) | ✅ ao arrastar arquivos de qualquer app, uma bandeja de vidro aparece no canto de baixo à esquerda; soltou, vão para a Prateleira. Desliga no botão direito da Dock |
