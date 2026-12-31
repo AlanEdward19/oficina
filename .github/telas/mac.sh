@@ -280,6 +280,8 @@ defaults delete $id dockFollowFocus
 
 # Painel da barra: IP e total da sessão na rede, links limpos ao copiar,
 # conta-gotas em HSL e a Calculadora protegida do "Encerrar Vários".
+# "Só os apps desta Mesa" procura o TextEdit com janela na frente.
+open -a TextEdit; sleep 3
 "$app/Contents/MacOS/Oficina" --testar-ferramentas >> "$out/relatorio.txt" 2>&1 || echo "autoteste das ferramentas FALHOU" >> "$out/relatorio.txt"
 defaults write $id cleanLinksOn -bool true
 defaults write $id colorFormat -string HSL
