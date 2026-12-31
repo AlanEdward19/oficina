@@ -1399,7 +1399,7 @@ struct DockWidgetsRow: View {
             button(weatherMenu) {
                 WidgetTile(theme: theme, size: size) {
                     VStack(spacing: 0) {
-                        Image(systemName: weatherSymbol(w.code, day: w.day)).symbolRenderingMode(.multicolor).font(.system(size: size * 0.34))
+                        Image(systemName: weatherSymbol(w.code, day: w.day)).symbolRenderingMode(.multicolor).shadow(color: .black.opacity(0.28), radius: 0.8, y: 0.5).font(.system(size: size * 0.34))
                         Text("\(w.temp)°").font(.system(size: size * 0.22, weight: .bold)).monospacedDigit()
                     }
                 }
@@ -1412,7 +1412,7 @@ struct DockWidgetsRow: View {
                             VStack(spacing: 1) {
                                 Text(i == 0 ? tr("hoje") : d.date.formatted(.dateTime.weekday(.abbreviated)))
                                     .font(.system(size: max(6, size * 0.1), weight: .bold)).textCase(.uppercase).opacity(0.6).lineLimit(1)
-                                Image(systemName: weatherSymbol(d.code)).symbolRenderingMode(.multicolor).font(.system(size: size * 0.22))
+                                Image(systemName: weatherSymbol(d.code)).symbolRenderingMode(.multicolor).shadow(color: .black.opacity(0.28), radius: 0.8, y: 0.5).font(.system(size: size * 0.22))
                                 Text("\(d.max)°").font(.system(size: max(7, size * 0.14), weight: .bold)).monospacedDigit()
                             }
                             .frame(maxWidth: .infinity)
@@ -1432,7 +1432,7 @@ struct DockWidgetsRow: View {
                 if let w = feeds.weather, let city = prefs.city {
                     HStack(spacing: 6) {
                         Image(systemName: weatherSymbol(w.code, day: w.day))
-                            .symbolRenderingMode(.multicolor)
+                            .symbolRenderingMode(.multicolor).shadow(color: .black.opacity(0.28), radius: 0.8, y: 0.5)
                             .font(.system(size: size * 0.42))
                         VStack(alignment: .leading, spacing: 0) {
                             Text("\(w.temp)°").font(.system(size: size * (roomy ? 0.32 : 0.48), weight: .semibold)).monospacedDigit()
@@ -1442,7 +1442,7 @@ struct DockWidgetsRow: View {
                     .padding(.horizontal, 6)
                 } else {
                     VStack(spacing: 2) {
-                        Image(systemName: "cloud.sun.fill").symbolRenderingMode(.multicolor).font(.system(size: size * 0.36))
+                        Image(systemName: "cloud.sun.fill").symbolRenderingMode(.multicolor).shadow(color: .black.opacity(0.28), radius: 0.8, y: 0.5).font(.system(size: size * 0.36))
                         if roomy { Text(prefs.city == nil ? tr("Escolha a cidade") : "--°").font(.system(size: max(9, size * 0.17))).opacity(0.7) }
                     }
                 }
