@@ -172,7 +172,7 @@ o Linux num Xvfb, sem placa de vídeo), tira prints e mede CPU e memória parada
 | Menu do app (mostrar na pasta, manter, tirar, fechar janelas) | ✅ |
 | Ícones nítidos | ✅ ícone grande do Windows (até 256 px em tela de alta densidade), sem margem e em pixel inteiro, e opção de placas |
 | Tamanho da barra | ✅ automático pela altura do monitor, ou de 32 a 96 px; no Mac, igual à Dock do macOS ou de 32 a 96 pt |
-| Auto-ocultar | ✅ não some com um painel aberto; atraso rápido, normal ou devagar; "Quando uma janela encosta" deixa a Dock à mostra e só some quando uma janela chega na barra (no Mac também) |
+| Auto-ocultar | ✅ não some com um painel aberto; atraso na hora, rápido, normal ou devagar; "Quando uma janela encosta" deixa a Dock à mostra e só some quando uma janela chega na barra (no Mac também) |
 | Uma Dock por monitor | ✅ |
 | Ocultar em quais monitores | ✅ Ajustes › Windows › "Ocultar em": todos, só no principal ou só nos outros (a Dock dos outros fica sempre à mostra) |
 | Economia de bateria | ✅ ligada por padrão: fora da tomada, neve, pisca-pisca e mascote passeando param e o relógio da página acorda de 5 em 5 s |
@@ -181,7 +181,7 @@ o Linux num Xvfb, sem placa de vídeo), tira prints e mede CPU e memória parada
 | Bandeja (rede, som, bateria) | ✅ widget Bandeja traz os ícones da bandeja do Windows para dentro da Dock: clique, botão direito (o menu do próprio programa) e clique duplo; a bandeja do Windows continua igual. Testado num Windows 11 de verdade |
 | Prévia das janelas ao passar o mouse | ✅ miniaturas vivas do próprio Windows (DWM) num cartão escuro, clique traz a janela e o botão do meio fecha; sem ler títulos. Conferida num Windows de verdade (runner do GitHub, `.github/workflows/telas.yml`). Espera ajustável (na hora, normal, 1 s ou 2 s, ou desligada) e "só com 2 janelas ou mais" |
 | Dock à esquerda, à direita ou em cima | ✅ embaixo, em cima, à esquerda ou à direita, com auto-ocultar na borda escolhida; de lado, os ícones encolhem até a barra caber na tela |
-| Pacotes de ícones e IconStudio | ✅ estilos Original, Placas, Mono e Na cor dela (tinge tudo com a cor da Faísca); ícone próprio por app, com letras e cor ou uma imagem sua; pacotes de ícones numa pasta (PNG, SVG, WebP, JPG ou ICO com o nome do app), baixados ou feitos à mão |
+| Pacotes de ícones e IconStudio | ✅ estilos Original, Placas, Mono e Na cor dela (tinge tudo com a cor da Faísca), e os widgets com placa vestem o mesmo estilo, sempre legíveis; ícone próprio por app, com letras e cor ou uma imagem sua; pacotes de ícones numa pasta (PNG, SVG, WebP, JPG ou ICO com o nome do app), baixados ou feitos à mão |
 | Tema por ambiente | ✅ cada ambiente pode ter o próprio tema, ou seguir o da Dock |
 | Widgets por ambiente | ✅ em Ajustes › Widgets, "Só deste ambiente" dá ao ambiente a sua própria lista de widgets (no Mac, "Só nesta estação" no botão direito); a rede, o teclado e a música só são medidos se algum ambiente usa o widget |
 
@@ -242,7 +242,8 @@ Feita em SwiftUI (`Dock.swift` e `DockWidgets.swift`), sem página web, para gas
 | Estações com apps próprios, segue os Ajustes de Mesa e Dock, substitui a Dock do macOS | ✅ |
 | Barra cabe na tela | ✅ ícones encolhem até 16 pt e voltam ao tamanho dos Ajustes |
 | Temas | ✅ Vidro escuro e claro, Vidro líquido, Grafite, Faísca, Flutuante (com reflexo dos ícones), Prateleira (3D, com reflexo), Neon, Papel, Canarinho, Meia-noite, Cristal, Foguete, Natal, Noite de neve, Bengala doce, Halloween, Noite assombrada, Doces, Juízo Final, Armadura, Mutante, Galáxia, Lado sombrio e as quatro Magias; tema próprio por estação; tema da época liga sozinho. "Ajustar o tema" troca cantos, cor da barra, contorno, opacidade, brilho e reflexos, com "Restaurar o tema" |
-| Pacotes de ícones | ✅ a mesma pasta do Windows (`Application Support/Oficina/icones`) |
+| Pacotes de ícones | ✅ a mesma pasta do Windows (`Application Support/Oficina/icones`); estilos Original, Placas, Mono e Na cor dela (botão direito › Estilo dos ícones), com as placas dos widgets no mesmo estilo |
+| Atraso para ocultar | ✅ na hora (como a Dock do macOS), rápido, normal ou devagar |
 | Widgets | ✅ 38: uso do Claude, do Codex e do OpenCode, cronômetro, relógio mundial, progresso do tempo, layout do teclado, contribuições no GitHub, Atalhos, relógio digital e analógico, clima, agenda, lembretes, tarefas, nota, sistema, bateria, foco, água, GitHub, conta-gotas, área de transferência, emojis, música, conversor, temporizador, contagem regressiva, rede, captura de tela, favoritos, coleção de apps, AirDrop, prateleira, travar o teclado, ventoinhas, Downloads e Lixeira. Botão direito troca tema e widgets |
 | Pilha de widgets, conversor, música | ✅ a roda do mouse troca o widget da pilha; música do app Música e do Spotify, pelo aviso do próprio player |
 | Temporizador, contagem, rede, captura, favoritos, coleção, Codex, OpenCode, cronômetro, relógio mundial, progresso do tempo, contribuições no GitHub | ✅ os mesmos do Windows; os painéis viram menus |

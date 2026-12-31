@@ -409,6 +409,10 @@ final class DockPrefs: ObservableObject {
     @Published var smartHide: Bool { didSet { defaults.set(smartHide, forKey: "dockSmartHide") } }
     /// Uma Dock em cada monitor (a principal fica no primeiro).
     @Published var allScreens: Bool { didSet { defaults.set(allScreens, forKey: "dockAllScreens") } }
+    /// Estilo dos ícones e das placas dos widgets: "", "placas", "mono" ou "faisca".
+    @Published var iconStyle: String { didSet { defaults.set(iconStyle, forKey: "dockIconStyle") } }
+    /// Quanto a Dock espera, com o mouse fora, para sumir (0 = na hora).
+    @Published var hideDelay: Double { didSet { defaults.set(hideDelay, forKey: "dockHideDelay") } }
     /// Apps abertos: só os que têm janela na Mesa da frente.
     @Published var spaceApps: Bool { didSet { defaults.set(spaceApps, forKey: "dockSpaceApps") } }
     /// Fora da tomada, os enfeites param (DockPower).
@@ -468,6 +472,8 @@ final class DockPrefs: ObservableObject {
         allScreens = defaults.bool(forKey: "dockAllScreens")
         batterySaver = defaults.object(forKey: DockPower.key) as? Bool ?? true
         spaceApps = defaults.bool(forKey: "dockSpaceApps")
+        hideDelay = defaults.object(forKey: "dockHideDelay") as? Double ?? 0
+        iconStyle = defaults.string(forKey: "dockIconStyle") ?? ""
         hideOn = defaults.string(forKey: "dockHideOn") ?? ""
         size = defaults.object(forKey: "dockSize") as? Double ?? 0
         indicator = defaults.string(forKey: "dockIndicator") ?? "ponto"
@@ -972,11 +978,22 @@ struct WidgetTile<Content: View>: View {
     var span: CGFloat?
     var badge: Int = 0
     @ViewBuilder var content: Content
+    @Environment(\.dockIconStyle) private var style
 
     var body: some View {
+        let shape = RoundedRectangle(cornerRadius: size * 0.24, style: .continuous)
         content
+            .saturation(style == "mono" || style == "faisca" ? 0 : 1)
+            .brightness(style == "faisca" ? 0.25 : 0)
             .frame(width: size * (span ?? (wide ? 2.1 : 1)), height: size)
-            .background(theme.tile, in: RoundedRectangle(cornerRadius: size * 0.24, style: .continuous))
+            .background {
+                // As placas vestem o estilo dos ícones (como os pacotes do PrimoDock), sempre legíveis.
+                switch style {
+                case "placas": shape.fill(.white).shadow(color: .black.opacity(0.2), radius: 1, y: 1)
+                case "faisca": shape.fill(DockStyledIcon.tintGradient)
+                default: shape.fill(theme.tile)
+                }
+            }
             .overlay(alignment: .topTrailing) {
                 if badge > 0 {
                     Text(badge > 99 ? "99+" : "\(badge)")
@@ -989,7 +1006,55 @@ struct WidgetTile<Content: View>: View {
                         .offset(x: 5, y: -5)
                 }
             }
-            .foregroundStyle(theme.ink)
+            .foregroundStyle(style == "placas" ? Color(white: 0.11) : style == "faisca" ? .white : theme.ink)
+    }
+}
+
+private struct DockIconStyleKey: EnvironmentKey { static let defaultValue = "" }
+extension EnvironmentValues {
+    /// Estilo dos ícones da Dock, para as placas dos widgets acompanharem.
+    var dockIconStyle: String {
+        get { self[DockIconStyleKey.self] }
+        set { self[DockIconStyleKey.self] = newValue }
+    }
+}
+
+/// Ícone de app no estilo escolhido: original, numa placa branca, em tons de
+/// cinza ou tingido com a cor da Faísca.
+struct DockStyledIcon: View {
+    let image: NSImage
+    let size: CGFloat
+    let style: String
+
+    static var tintGradient: LinearGradient {
+        let c = FaiscaAvatar.bodyColor
+        return LinearGradient(colors: [c.opacity(0.75), c, c.opacity(0.85)], startPoint: .topLeading, endPoint: .bottomTrailing)
+    }
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: size * 0.23, style: .continuous)
+        switch style {
+        case "placas":
+            Image(nsImage: image).resizable().interpolation(.high)
+                .frame(width: size * 0.68, height: size * 0.68)
+                .frame(width: size, height: size)
+                .background(shape.fill(.white).shadow(color: .black.opacity(0.2), radius: 1, y: 1))
+        case "mono":
+            Image(nsImage: image).resizable().interpolation(.high)
+                .frame(width: size, height: size)
+                .saturation(0).contrast(1.15)
+        case "faisca":
+            ZStack {
+                shape.fill(Self.tintGradient).padding(size * 0.07)
+                Image(nsImage: image).resizable().interpolation(.high)
+                    .saturation(0).contrast(1.25).blendMode(.luminosity)
+            }
+            .frame(width: size, height: size)
+            .compositingGroup()
+        default:
+            Image(nsImage: image).resizable().interpolation(.high)
+                .frame(width: size, height: size)
+        }
     }
 }
 
@@ -1933,6 +1998,18 @@ struct DockWidgetsRow: View {
         Picker(tr("Ocultar"), selection: $prefs.smartHide) {
             Text(tr("Quando o mouse sai")).tag(false)
             Text(tr("Quando uma janela encosta")).tag(true)
+        }
+        Picker(tr("Estilo dos ícones"), selection: $prefs.iconStyle) {
+            Text(tr("Original")).tag("")
+            Text(tr("Placas")).tag("placas")
+            Text(tr("Mono")).tag("mono")
+            Text(tr("Na cor dela")).tag("faisca")
+        }
+        Picker(tr("Ocultar depois de"), selection: $prefs.hideDelay) {
+            Text(tr("Na hora")).tag(0.0)
+            Text(tr("Rápido")).tag(0.4)
+            Text(tr("Normal")).tag(0.8)
+            Text(tr("Devagar")).tag(2.0)
         }
         Toggle(tr("Economia de bateria"), isOn: $prefs.batterySaver)
         Toggle(tr("Só os apps desta Mesa"), isOn: Binding(get: { prefs.spaceApps }, set: { store.setSpaceApps($0) }))

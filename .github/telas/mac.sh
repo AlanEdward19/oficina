@@ -318,6 +318,17 @@ grep -h "Oficina: painel" "$out/oficina-erros.txt" | tail -2 >> "$out/relatorio.
 for f in ~/Library/Logs/DiagnosticReports/Oficina*; do [ -f "$f" ] && cp "$f" "$out/"; done
 defaults delete $id cleanLinksOn; defaults delete $id colorFormat; defaults delete $id quitKeep; defaults delete $id clipboardOn; defaults delete $id rascunhos; defaults delete $id rascunhoPrevia
 
+# Estilos dos ícones: os widgets vestem o mesmo estilo (placas, mono, na cor dela).
+defaults write $id dockTheme -string vidro
+for style in placas mono faisca; do
+  defaults write $id dockIconStyle -string $style
+  start 16
+  /tmp/mouse $((W / 2)) 200; sleep 1
+  screencapture -x "$out/rodada8-estilo-$style.png"
+  stop
+done
+defaults delete $id dockIconStyle
+
 # Medida: tema padrão, todos os widgets, parada.
 defaults write $id dockTheme -string vidro
 start 25

@@ -2400,7 +2400,7 @@ fn main() {
                 if watching {
                     let now = Instant::now();
                     // Quanto tempo a Dock espera, sem o mouse, para sumir (Ajustes › Aparência).
-                    let hide_after = Duration::from_millis(dock_data.look.get("hide_delay").and_then(|v| v.as_u64()).unwrap_or(800).clamp(200, 5000));
+                    let hide_after = Duration::from_millis(dock_data.look.get("hide_delay").and_then(|v| v.as_u64()).unwrap_or(800).clamp(100, 5000));
                     let peeking = dock_peek_until.is_some_and(|t| now < t);
                     let smart = dock_data.look.get("hide_mode").and_then(|v| v.as_str()) == Some("janela");
                     let hide_on = dock_data.look.get("hide_on").and_then(|v| v.as_str()).unwrap_or("").to_string();

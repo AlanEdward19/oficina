@@ -661,6 +661,10 @@ struct DockView: View {
     }
 
     var body: some View {
+        bar.environment(\.dockIconStyle, prefs.iconStyle)
+    }
+
+    @ViewBuilder private var bar: some View {
         let gap = dockGap(look.tile)
         let layout = vertical ? AnyLayout(VStackLayout(spacing: gap)) : AnyLayout(HStackLayout(alignment: .bottom, spacing: gap))
         layout {
@@ -763,10 +767,7 @@ struct DockView: View {
         let isHovered = hovered == app.id || store.keyFocus == app.id
         let wobble = store.nudged == app.id
         return Button { store.click(app.id) } label: {
-            Image(nsImage: app.icon)
-                .resizable()
-                .interpolation(.high)
-                .frame(width: look.tile, height: look.tile)
+            DockStyledIcon(image: app.icon, size: look.tile, style: prefs.iconStyle)
                 .background(GeometryReader { g in
                     Color.clear.preference(key: IconFrames.self, value: [app.id: g.frame(in: .named("dock"))])
                 })
@@ -1565,6 +1566,9 @@ final class DockController {
 
     /// Enquanto a Dock está revelada, verifica de vez em quando se o mouse
     /// saiu dela. Escondida ou fixa, nada roda.
+    /// Desde quando o mouse está fora da Dock (para o atraso de ocultar).
+    private var outSince: Date?
+
     private func startWatching() {
         watch?.invalidate()
         // Rápido o bastante para sumir na hora; só roda com a Dock à mostra.
@@ -1583,11 +1587,15 @@ final class DockController {
         }
         // Com o botão pressionado (clique ou arraste) ou com a Faísca em cima
         // da Dock, ela não some.
-        if hotZone.contains(NSEvent.mouseLocation) || NSEvent.pressedMouseButtons != 0 || keepOpen() || store.keyFocus != nil { return }
+        if hotZone.contains(NSEvent.mouseLocation) || NSEvent.pressedMouseButtons != 0 || keepOpen() || store.keyFocus != nil { outSince = nil; return }
         // "Quando uma janela encosta": sem janela sobre a barra, ela fica.
-        if store.prefs.smartHide && windowClear { return }
-        if mirrors.contains(NSEvent.mouseLocation) || mainStays { return }
-        // Mouse fora: some na hora, como a Dock do macOS.
+        if store.prefs.smartHide && windowClear { outSince = nil; return }
+        if mirrors.contains(NSEvent.mouseLocation) || mainStays { outSince = nil; return }
+        // Mouse fora: some depois do atraso escolhido (na hora, como a Dock do macOS).
+        let since = outSince ?? Date()
+        outSince = since
+        if Date().timeIntervalSince(since) < store.prefs.hideDelay { return }
+        outSince = nil
         watch?.invalidate()
         shown = false
         layout(animated: true)
