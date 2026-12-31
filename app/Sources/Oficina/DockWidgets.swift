@@ -979,6 +979,8 @@ struct WidgetTile<Content: View>: View {
     var badge: Int = 0
     @ViewBuilder var content: Content
     @Environment(\.dockIconStyle) private var style
+    /// O tema escreve em branco (barra escura).
+    private var lightInk: Bool { theme.ink == .white }
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: size * 0.24, style: .continuous)
@@ -989,7 +991,8 @@ struct WidgetTile<Content: View>: View {
             .background {
                 // As placas vestem o estilo dos ícones (como os pacotes do PrimoDock), sempre legíveis.
                 switch style {
-                case "placas": shape.fill(.white).shadow(color: .black.opacity(0.2), radius: 1, y: 1)
+                // Placa sólida: branca nos temas claros, grafite nos escuros (o que é branco segue visível).
+                case "placas": shape.fill(lightInk ? Color(white: 0.17) : .white).shadow(color: .black.opacity(0.25), radius: 1, y: 1)
                 case "faisca": shape.fill(DockStyledIcon.tintGradient)
                 default: shape.fill(theme.tile)
                 }
@@ -1006,7 +1009,7 @@ struct WidgetTile<Content: View>: View {
                         .offset(x: 5, y: -5)
                 }
             }
-            .foregroundStyle(style == "placas" ? Color(white: 0.11) : style == "faisca" ? .white : theme.ink)
+            .foregroundStyle(style == "faisca" ? .white : theme.ink)
     }
 }
 

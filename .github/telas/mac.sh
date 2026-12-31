@@ -320,14 +320,16 @@ defaults delete $id cleanLinksOn; defaults delete $id colorFormat; defaults dele
 
 # Estilos dos ícones: os widgets vestem o mesmo estilo (placas, mono, na cor dela).
 defaults write $id dockTheme -string vidro
-for style in placas mono faisca; do
+for style in placas mono faisca claro-placas; do
+  [ $style = claro-placas ] && { defaults write $id dockTheme -string claro; style=placas; tag=claro-placas; } || tag=$style
   defaults write $id dockIconStyle -string $style
   start 16
   /tmp/mouse $((W / 2)) 200; sleep 1
-  screencapture -x "$out/rodada8-estilo-$style.png"
+  screencapture -x "$out/rodada8-estilo-$tag.png"
   stop
 done
 defaults delete $id dockIconStyle
+defaults write $id dockTheme -string vidro
 
 # Medida: tema padrão, todos os widgets, parada.
 defaults write $id dockTheme -string vidro
