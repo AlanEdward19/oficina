@@ -409,6 +409,8 @@ final class DockPrefs: ObservableObject {
     @Published var smartHide: Bool { didSet { defaults.set(smartHide, forKey: "dockSmartHide") } }
     /// Uma Dock em cada monitor (a principal fica no primeiro).
     @Published var allScreens: Bool { didSet { defaults.set(allScreens, forKey: "dockAllScreens") } }
+    /// Apps abertos: só os que têm janela na Mesa da frente.
+    @Published var spaceApps: Bool { didSet { defaults.set(spaceApps, forKey: "dockSpaceApps") } }
     /// Fora da tomada, os enfeites param (DockPower).
     @Published var batterySaver: Bool { didSet { defaults.set(batterySaver, forKey: DockPower.key); DockPower.shared.refresh() } }
     /// Com "Em todos os monitores": "" esconde em todos, "principal" ou "outros".
@@ -465,6 +467,7 @@ final class DockPrefs: ObservableObject {
         smartHide = defaults.bool(forKey: "dockSmartHide")
         allScreens = defaults.bool(forKey: "dockAllScreens")
         batterySaver = defaults.object(forKey: DockPower.key) as? Bool ?? true
+        spaceApps = defaults.bool(forKey: "dockSpaceApps")
         hideOn = defaults.string(forKey: "dockHideOn") ?? ""
         size = defaults.object(forKey: "dockSize") as? Double ?? 0
         indicator = defaults.string(forKey: "dockIndicator") ?? "ponto"
@@ -1869,6 +1872,21 @@ struct DockWidgetsRow: View {
                     }
                 }
             }
+            let mesas = max(DockSpaces.count(), store.current.space ?? 0)
+            if mesas > 0 {
+                Menu(tr("Mesa de %@", store.current.title)) {
+                    Button { store.setStationSpace(nil) } label: {
+                        if store.current.space == nil { Label(tr("Nenhuma"), systemImage: "checkmark") } else { Text(tr("Nenhuma")) }
+                    }
+                    Divider()
+                    ForEach(1...mesas, id: \.self) { n in
+                        Button { store.setStationSpace(n) } label: {
+                            let name = tr("Mesa %@", String(n)) + (n == DockSpaces.current() ? " · " + tr("agora") : "")
+                            if store.current.space == n { Label(name, systemImage: "checkmark") } else { Text(name) }
+                        }
+                    }
+                }
+            }
         }
         Button {
             prefs.previews.toggle()
@@ -1917,6 +1935,7 @@ struct DockWidgetsRow: View {
             Text(tr("Quando uma janela encosta")).tag(true)
         }
         Toggle(tr("Economia de bateria"), isOn: $prefs.batterySaver)
+        Toggle(tr("Só os apps desta Mesa"), isOn: Binding(get: { prefs.spaceApps }, set: { store.setSpaceApps($0) }))
         Picker(tr("Cor do ponto"), selection: $prefs.indColor) {
             Text(tr("Do tema")).tag("")
             Text(tr("Da estação")).tag("estacao")

@@ -262,6 +262,8 @@ Feita em SwiftUI (`Dock.swift` e `DockWidgets.swift`), sem página web, para gas
 | Ocultar em quais monitores | ✅ com "Em todos os monitores", botão direito › "Ocultar em": todos, só no principal ou só nos outros; nos outros, cada Dock volta sozinha ao encostar na borda daquele monitor |
 | Economia de bateria | ✅ ligada por padrão (botão direito › Economia de bateria): fora da tomada ou no Modo de Pouca Energia, neve, faíscas dos temas, limpa-neve e mascote passeando param; o sistema avisa quando a fonte muda, nada fica perguntando |
 | Trocar de estação com dois dedos no trackpad | ✅ deslizar de lado em qualquer ponto da Dock troca uma estação por gesto (o embalo do gesto não conta) |
+| Estação ligada a uma Mesa do macOS | ✅ botão direito › "Mesa de …": ir para aquela Mesa (Mission Control) troca a Dock para a estação dela; só ouve o aviso de troca de Mesa, e só com alguma estação ligada |
+| Só os apps desta Mesa | ✅ opcional (botão direito): depois do separador, só os apps com janela na Mesa da frente |
 | Capturas recentes | ✅ o widget Captura abre as últimas capturas (da pasta escolhida no app Captura de Tela) com miniatura; clique abre e arrastar leva o arquivo; "Nova captura" abre o app do sistema |
 | Atalhos | ✅ widget que lista os Atalhos do macOS e roda o escolhido, pelo `shortcuts` do sistema |
 | Bandeja ao arrastar arquivos (Drop Zone) | ✅ ao arrastar arquivos de qualquer app, uma bandeja de vidro aparece no canto de baixo à esquerda; soltou, vão para a Prateleira. Desliga no botão direito da Dock |

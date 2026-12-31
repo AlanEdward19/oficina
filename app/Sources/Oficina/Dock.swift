@@ -17,6 +17,8 @@ struct DockEnv: Codable, Identifiable, Equatable {
     var theme: String?
     /// Widgets próprios da estação; sem eles, valem os da Dock.
     var widgets: [String]?
+    /// Mesa do macOS (1, 2, 3…) ligada à estação: ir para ela troca a Dock (DockSpaces).
+    var space: Int?
 
     var title: String { preset.map(tr) ?? name }
 }
@@ -57,6 +59,8 @@ final class DockStore: ObservableObject {
     @Published private(set) var envs: [DockEnv]
     @Published private(set) var active: Int
     @Published private(set) var runningIDs: [String] = []
+    /// Com "Só os apps desta Mesa": os apps com janela na Mesa da frente (nil mostra todos).
+    @Published private(set) var spaceIDs: Set<String>?
     @Published var usage: UsageData?
     /// Uso do Codex e do OpenCode, lido pelo core.
     @Published var agents: AgentsData?
@@ -112,7 +116,8 @@ final class DockStore: ObservableObject {
             self.save()
         }
         let ws = NSWorkspace.shared.notificationCenter
-        for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
+        for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification,
+                     NSWorkspace.activeSpaceDidChangeNotification, NSWorkspace.didActivateApplicationNotification] {
             ws.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.refreshRunning() }
             }
@@ -138,8 +143,9 @@ final class DockStore: ObservableObject {
 
     var current: DockEnv { envs[active] }
     var pinned: [DockApp] { current.apps.map(item) }
-    var others: [DockApp] { runningIDs.filter { !current.apps.contains($0) }.map(item) }
-    var allIDs: [String] { current.apps + runningIDs.filter { !current.apps.contains($0) } }
+    var others: [DockApp] { openHere.map(item) }
+    var allIDs: [String] { current.apps + openHere }
+    private var openHere: [String] { runningIDs.filter { !current.apps.contains($0) && spaceIDs?.contains($0) ?? true } }
 
     private func refreshRunning() {
         let mine = Bundle.main.bundleIdentifier
@@ -148,6 +154,21 @@ final class DockStore: ObservableObject {
             .compactMap(\.bundleIdentifier)
             .filter { $0 != mine }
         if ids != runningIDs { runningIDs = ids }
+        let here = prefs.spaceApps ? Self.appsOnThisSpace() : nil
+        if here != spaceIDs { spaceIDs = here }
+    }
+
+    /// Apps com janela comum na Mesa da frente (o dono da janela não pede permissão).
+    static func appsOnThisSpace() -> Set<String> {
+        let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+        let pids = Set(list.filter { ($0[kCGWindowLayer as String] as? Int) == 0 }.compactMap { $0[kCGWindowOwnerPID as String] as? pid_t })
+        return Set(pids.compactMap { NSRunningApplication(processIdentifier: $0)?.bundleIdentifier })
+    }
+
+    /// Liga ou desliga "Só os apps desta Mesa".
+    func setSpaceApps(_ on: Bool) {
+        prefs.spaceApps = on
+        refreshRunning()
     }
 
     private func item(_ id: String) -> DockApp {
@@ -360,6 +381,16 @@ final class DockStore: ObservableObject {
         envs[active].theme = theme?.rawValue
         save()
     }
+
+    /// Liga a estação em uso a uma Mesa do macOS (nil desliga). Uma Mesa, uma estação.
+    func setStationSpace(_ n: Int?) {
+        if let n { for i in envs.indices where envs[i].space == n { envs[i].space = nil } }
+        envs[active].space = n
+        save()
+        spaces.update()
+    }
+
+    lazy var spaces = DockSpaces(store: self)
 
     /// Ícones refeitos (outro pacote de ícones).
     func reloadIcons() {
@@ -1104,6 +1135,7 @@ final class DockController {
         scheduleReminder()
         scheduleTimer()
         focusFollow.update(on: prefs.followFocus && enabled)
+        store.spaces.update()
         guard prefs.focusEnd != focusAt else { return }
         focusAt = prefs.focusEnd
         focusTimer?.invalidate()

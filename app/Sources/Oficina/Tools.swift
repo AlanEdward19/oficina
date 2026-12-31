@@ -113,6 +113,12 @@ func toolsSelfTest() -> Bool {
         // Ícone próprio: nome de arquivo seguro e desenho de 512 px.
         (DockCustomIcons.file("com.ex/a b").lastPathComponent, "com.ex_a_b.png"),
         ("\(DockCustomIcons.render { NSColor.red.setFill(); $0.fill() }.map { "\($0.pixelsWide)x\($0.pixelsHigh)" } ?? "nil")", "512x512"),
+        // Mesa na frente: conta só as Mesas comuns do monitor dela (tela cheia não conta).
+        ("\(DockSpaces.number(active: 9, displays: [["Spaces": [["ManagedSpaceID": 3, "type": 0]]], ["Spaces": [["ManagedSpaceID": 7, "type": 0], ["ManagedSpaceID": 8, "type": 4], ["ManagedSpaceID": 9, "type": 0]]]]).map(String.init) ?? "nil") \(DockSpaces.number(active: 5, displays: []).map(String.init) ?? "nil")", "2 nil"),
+        // No runner há uma Mesa só, e o serviço do Mission Control responde.
+        ("\(DockSpaces.current().map(String.init) ?? "nil") \(DockSpaces.count())", "1 1"),
+        // "Só os apps desta Mesa": o TextEdit aberto no runner tem janela na Mesa da frente.
+        ("\(DockStore.appsOnThisSpace().contains("com.apple.TextEdit"))", "true"),
         // Economia de bateria: ligada por padrão; o runner é um Mac na tomada, nada para.
         ("\(DockPower.wanted) \(DockPower.onBattery()) \(DockPower.shared.saving)", "true false false"),
         // Treze bichos, quatro pelagens cada, todos dentro do quadro e com olhos e pernas.
