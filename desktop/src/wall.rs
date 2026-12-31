@@ -4,6 +4,8 @@
 //! Windows 11. É uma imagem parada: não custa nada por quadro.
 
 use std::{path::PathBuf, time::SystemTime};
+#[cfg(windows)]
+use std::path::Path;
 
 /// Largura da miniatura. A página ainda desfoca: mais que isso não aparece.
 #[cfg(windows)]
@@ -137,6 +139,13 @@ fn sample(s: &Stamp) -> Option<(Vec<u8>, u32, u32)> {
         let [r, g, b, _] = s.color.to_le_bytes();
         return Some((crate::dock::png(1, 1, &[r, g, b, 255]), 1, 1));
     };
+    thumb(path, WIDTH)
+}
+
+/// Uma imagem do disco reduzida para `max` de largura (no máximo), em PNG, e o tamanho original.
+#[cfg(windows)]
+pub fn thumb(path: &Path, max: u32) -> Option<(Vec<u8>, u32, u32)> {
+    use windows_sys::Win32::Graphics::GdiPlus::*;
     use std::os::windows::ffi::OsStrExt;
     let wide: Vec<u16> = path.as_os_str().encode_wide().chain(Some(0)).collect();
     // SAFETY: cada objeto do GDI+ é solto antes de desligá-lo, e o buffer da
@@ -154,8 +163,8 @@ fn sample(s: &Stamp) -> Option<(Vec<u8>, u32, u32)> {
             GdipGetImageWidth(src as _, &mut w);
             GdipGetImageHeight(src as _, &mut h);
             if w > 0 && h > 0 {
-                let tw = WIDTH.min(w);
-                let th = ((h as u64 * tw as u64 / w as u64) as u32).clamp(1, WIDTH * 2);
+                let tw = max.min(w);
+                let th = ((h as u64 * tw as u64 / w as u64) as u32).clamp(1, max * 2);
                 let mut px = vec![0u8; (tw * th * 4) as usize];
                 const ARGB32: i32 = 0x0026_200A;
                 let mut size = None;

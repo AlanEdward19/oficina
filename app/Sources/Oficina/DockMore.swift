@@ -837,8 +837,9 @@ extension DockWidgetsRow {
         }
     }
 
+    /// O widget Captura: as últimas capturas para arrastar, e o botão de tirar outra.
     func openScreenshot() {
-        NSWorkspace.shared.open(URL(fileURLWithPath: "/System/Applications/Utilities/Screenshot.app"))
+        DockShotsPanel.shared.show()
     }
 
     func bookmarksMenu() {

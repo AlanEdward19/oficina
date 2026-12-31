@@ -110,8 +110,11 @@ func toolsSelfTest() -> Bool {
         (DockContrib.parse(Data(#"{"data":{"viewer":{"contributionsCollection":{"contributionCalendar":{"totalContributions":7,"weeks":[{"contributionDays":[{"contributionCount":0},{"contributionCount":3}]},{"contributionDays":[{"contributionCount":4}]}]}}}}}"#.utf8)).map { "\($0.total) \($0.days) \($0.streak)" } ?? "nil", "7 [0, 3, 4] 2"),
         (dockTokens(2_340_000), "2,3 M"),
         (dockUSD(1.84), "$1,84"),
-        // Onze bichos, três pelagens cada, todos dentro do quadro e com olhos e pernas.
-        ("\(dockPetTable.count) \(dockPetTable.allSatisfy { $0.coats.count == 3 && $0.coats.allSatisfy { $0.count == 3 } })", "13 true"),
+        // Ícone próprio: nome de arquivo seguro e desenho de 512 px.
+        (DockCustomIcons.file("com.ex/a b").lastPathComponent, "com.ex_a_b.png"),
+        ("\(DockCustomIcons.render { NSColor.red.setFill(); $0.fill() }.map { "\($0.pixelsWide)x\($0.pixelsHigh)" } ?? "nil")", "512x512"),
+        // Treze bichos, quatro pelagens cada, todos dentro do quadro e com olhos e pernas.
+        ("\(dockPetTable.count) \(dockPetTable.allSatisfy { $0.coats.count == 4 && $0.coats.allSatisfy { $0.count == 3 } })", "13 true"),
         ("\(dockPetTable.allSatisfy { sp in sp.shapes.allSatisfy { $0.bounds.minX >= -2 && $0.bounds.maxX <= 32 && $0.bounds.minY >= 0 && $0.bounds.maxY <= 25 } && sp.shapes.contains { $0.tag == "eye" } && sp.shapes.contains { $0.tag == "1" } })", "true"),
     ]
     var ok = true

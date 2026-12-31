@@ -15,6 +15,8 @@ struct DockEnv: Codable, Identifiable, Equatable {
     var preset: String?
     /// Tema próprio da estação; sem ele, vale o tema da Dock.
     var theme: String?
+    /// Widgets próprios da estação; sem eles, valem os da Dock.
+    var widgets: [String]?
 
     var title: String { preset.map(tr) ?? name }
 }
@@ -103,6 +105,12 @@ final class DockStore: ObservableObject {
             save()
         }
         refreshRunning()
+        prefs.stationWidgets = envs[active].widgets.map { $0.compactMap(DockWidget.init(rawValue:)) }
+        prefs.onStation = { [weak self] list in
+            guard let self else { return }
+            self.envs[self.active].widgets = list?.map(\.rawValue)
+            self.save()
+        }
         let ws = NSWorkspace.shared.notificationCenter
         for name in [NSWorkspace.didLaunchApplicationNotification, NSWorkspace.didTerminateApplicationNotification] {
             ws.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
@@ -149,7 +157,9 @@ final class DockStore: ObservableObject {
     private func icon(_ id: String) -> NSImage {
         if let cached = icons[id] { return cached }
         let image: NSImage
-        if let packed = packIcon(id, name(id)) {
+        if let own = DockCustomIcons.icon(id) {
+            image = own
+        } else if let packed = packIcon(id, name(id)) {
             image = packed
         } else if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: id) {
             image = NSWorkspace.shared.icon(forFile: url.path)
@@ -236,6 +246,7 @@ final class DockStore: ObservableObject {
         }
         active = index
         save()
+        prefs.stationWidgets = envs[index].widgets.map { $0.compactMap(DockWidget.init(rawValue:)) }
         onSwitch(envs[index])
     }
 
@@ -305,6 +316,12 @@ final class DockStore: ObservableObject {
     func switchBy(_ step: Int) {
         guard envs.count > 1 else { return }
         switchTo((active + step + envs.count) % envs.count)
+    }
+
+    /// Ícone próprio trocado: desenha de novo.
+    func refreshIcon(_ id: String) {
+        icons[id] = nil
+        objectWillChange.send()
     }
 
     func reveal(_ id: String) {
@@ -743,7 +760,10 @@ struct DockView: View {
         }
         .buttonStyle(.plain)
         // Arrastar para reordenar; soltar um app do Finder em cima fixa ele ali.
-        .onDrag { NSItemProvider(object: ("oficina-app:" + app.id) as NSString) }
+        .onDrag {
+            DockDragOut.watch(app.id, store: store)
+            return NSItemProvider(object: ("oficina-app:" + app.id) as NSString)
+        }
         .onDrop(of: [.plainText, .fileURL], isTargeted: nil) { items in dropApps(items, before: app.id) }
         .overlay(alignment: runningDotAlignment) {
             let line = prefs.indicator == "linha"
@@ -826,6 +846,13 @@ struct DockView: View {
             }
         } else {
             Button(tr("Fixar em %@", store.current.title)) { store.pin(app.id) }
+        }
+        Menu(tr("Ícone próprio")) {
+            Button(tr("Letras e cor…")) { if DockCustomIcons.letters(for: app.id, name: app.name) { store.refreshIcon(app.id) } }
+            Button(tr("Escolher imagem…")) { if DockCustomIcons.chooseImage(for: app.id) { store.refreshIcon(app.id) } }
+            if DockCustomIcons.has(app.id) {
+                Button(tr("Voltar ao original")) { DockCustomIcons.reset(app.id); store.refreshIcon(app.id) }
+            }
         }
         Divider()
         Button(tr("Mostrar no Finder")) { store.reveal(app.id) }
@@ -977,8 +1004,12 @@ final class DockController {
         set { UserDefaults.standard.set(newValue, forKey: "dockEnabled"); apply() }
     }
 
+    private let mirrors = DockMirrors()
+    private let askName: (String, String, @escaping (String) -> Void) -> Void
+
     init(store: DockStore, askName: @escaping (String, String, @escaping (String) -> Void) -> Void) {
         self.store = store
+        self.askName = askName
         panel = DockKeyPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         panel.isOpaque = false
         panel.backgroundColor = .clear
@@ -1069,7 +1100,7 @@ final class DockController {
     private func syncWidgets() {
         let prefs = store.prefs
         // O mascote anda conforme o processador: mede mesmo sem o widget Sistema.
-        store.feeds.sync(widgets: prefs.widgets + (prefs.pet != nil && !prefs.widgets.contains(.sistema) ? [.sistema] : []), city: prefs.city, visible: enabled && shown)
+        store.feeds.sync(widgets: prefs.shownWidgets + (prefs.pet != nil && !prefs.shownWidgets.contains(.sistema) ? [.sistema] : []), city: prefs.city, visible: enabled && shown)
         scheduleReminder()
         scheduleTimer()
         focusFollow.update(on: prefs.followFocus && enabled)
@@ -1243,6 +1274,7 @@ final class DockController {
 
     private func layout(animated: Bool) {
         guard enabled else { return }
+        syncSmart()
         host.layoutSubtreeIfNeeded()
         let size = host.fittingSize
         if fit(size) { return }
@@ -1324,6 +1356,8 @@ final class DockController {
         if store.look.autohide && shown && !(watch?.isValid ?? false) {
             startWatching()
         }
+        mirrors.reveal = { [weak self] in self?.revealNow() }
+        mirrors.sync(store: store, askName: askName, on: store.prefs.allScreens, shown: shown)
     }
 
     /// Como na Dock do macOS: vale a barra (mais a fresta até a borda). O
@@ -1430,6 +1464,53 @@ final class DockController {
         if store.look.autohide, shown { startWatching() }
     }
 
+    // MARK: Ocultar quando uma janela encosta
+
+    private var smartTimer: Timer?
+    private var windowClear = false
+    private var shownZone: NSRect?
+
+    /// Liga ou desliga a olhada nas janelas (uma vez por segundo, só com a opção ligada).
+    private func syncSmart() {
+        let on = store.look.autohide && store.prefs.smartHide
+        if on, smartTimer == nil {
+            let t = Timer(timeInterval: 1, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated { self?.smartTick() }
+            }
+            t.tolerance = 0.3
+            RunLoop.main.add(t, forMode: .common)
+            smartTimer = t
+            smartTick()
+        } else if !on, let t = smartTimer {
+            t.invalidate()
+            smartTimer = nil
+            windowClear = false
+        }
+    }
+
+    private func smartTick() {
+        if shown { shownZone = hotZone }
+        let s = screen.frame
+        let zone = shownZone ?? NSRect(x: panel.frame.minX, y: s.minY, width: panel.frame.width, height: dockHeadroom(store.look))
+        windowClear = !Self.windowTouches(zone, screenHeight: NSScreen.screens.first?.frame.height ?? s.height)
+        if windowClear && !shown { reveal() }
+    }
+
+    /// Alguma janela comum de outro app (camada 0, na tela) encosta na área. Só lê os limites: não pede permissão de gravação.
+    static func windowTouches(_ zone: NSRect, screenHeight: CGFloat) -> Bool {
+        guard let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else { return false }
+        let me = ProcessInfo.processInfo.processIdentifier
+        for w in list {
+            guard (w[kCGWindowLayer as String] as? Int) == 0,
+                  (w[kCGWindowOwnerPID as String] as? Int32) != me,
+                  let b = w[kCGWindowBounds as String] as? NSDictionary,
+                  let r = CGRect(dictionaryRepresentation: b as CFDictionary) else { continue }
+            // Os limites vêm com a origem no alto da tela principal; o AppKit conta de baixo.
+            if NSRect(x: r.minX, y: screenHeight - r.maxY, width: r.width, height: r.height).intersects(zone) { return true }
+        }
+        return false
+    }
+
     /// Abre na hora, sem o atraso (ex.: arrastando a Faísca até a borda).
     func revealNow() {
         pendingReveal?.invalidate()
@@ -1463,10 +1544,41 @@ final class DockController {
         // Com o botão pressionado (clique ou arraste) ou com a Faísca em cima
         // da Dock, ela não some.
         if hotZone.contains(NSEvent.mouseLocation) || NSEvent.pressedMouseButtons != 0 || keepOpen() || store.keyFocus != nil { return }
+        // "Quando uma janela encosta": sem janela sobre a barra, ela fica.
+        if store.prefs.smartHide && windowClear { return }
+        if mirrors.contains(NSEvent.mouseLocation) { return }
         // Mouse fora: some na hora, como a Dock do macOS.
         watch?.invalidate()
         shown = false
         layout(animated: true)
+    }
+}
+
+/// Arrastar um app para longe da Dock e soltar tira ele da Dock, com a fumacinha
+/// do macOS. Enquanto o botão está pressionado, um relógio leve (só durante o
+/// arrasto) espera soltar; soltar perto da barra (reordenar, Lixeira) não conta.
+@MainActor
+enum DockDragOut {
+    private static var timer: Timer?
+
+    static func watch(_ id: String, store: DockStore) {
+        timer?.invalidate()
+        let t = Timer(timeInterval: 0.05, repeats: true) { _ in
+            MainActor.assumeIsolated {
+                guard NSEvent.pressedMouseButtons == 0 else { return }
+                timer?.invalidate()
+                timer = nil
+                let p = NSEvent.mouseLocation
+                guard let bar = NSApp.windows.first(where: { $0 is DockKeyPanel && $0.isVisible })?.frame,
+                      !bar.insetBy(dx: -24, dy: -48).contains(p),
+                      id != "com.apple.finder", store.current.apps.contains(id) else { return }
+                store.unpin(id)
+                NSAnimationEffect.poof.show(centeredAt: p, size: NSSize(width: 48, height: 48))
+            }
+        }
+        // Modo comum: o arrasto roda o laço de eventos no modo de acompanhamento.
+        RunLoop.main.add(t, forMode: .common)
+        timer = t
     }
 }
 

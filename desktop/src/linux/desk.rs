@@ -112,6 +112,13 @@ fn desktop_for(exe: &str) -> Option<PathBuf> {
     None
 }
 
+/// Miniatura de uma imagem do disco (as capturas de tela), em PNG, pelo GdkPixbuf
+/// que já vem com o GTK.
+pub fn thumb_png(path: &str, max: i32) -> Option<Vec<u8>> {
+    let pb = gtk::gdk_pixbuf::Pixbuf::from_file_at_scale(path, max, max, true).ok()?;
+    pb.save_to_bufferv("png", &[]).ok()
+}
+
 /// O ícone do app em PNG, do tema: pelo `.desktop` fixado ou, para um app
 /// aberto, pelo `.desktop` do executável dele.
 pub fn icon_png(path: &str) -> Option<Vec<u8>> {

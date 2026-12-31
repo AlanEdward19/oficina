@@ -145,11 +145,15 @@ pub fn windows(exes: &mut HashMap<u32, String>) -> Vec<Win> {
                 p
             }
         };
-        let (cx, cy) = match (at, size) {
-            (Some(at), Some(s)) => (at.dst_x as i32 + s.width as i32 / 2, at.dst_y as i32 + s.height as i32 / 2),
-            _ => (0, 0),
+        let (cx, cy, rect) = match (at, size) {
+            (Some(at), Some(s)) => {
+                let (x, y) = (at.dst_x as i32, at.dst_y as i32);
+                let rect = if state.contains(&a._NET_WM_STATE_HIDDEN) { [0; 4] } else { [x, y, x + s.width as i32, y + s.height as i32] };
+                (x + s.width as i32 / 2, y + s.height as i32 / 2, rect)
+            }
+            _ => (0, 0, [0; 4]),
         };
-        out.push(Win { exe: path.to_lowercase(), path, hwnd: w as isize, front: w == active, monitor: pure::monitor_of(cx, cy, &monitors) });
+        out.push(Win { exe: path.to_lowercase(), path, hwnd: w as isize, front: w == active, monitor: pure::monitor_of(cx, cy, &monitors), rect });
     }
     // Processos que já fecharam não ficam guardados.
     exes.retain(|k, _| pids.contains(k));

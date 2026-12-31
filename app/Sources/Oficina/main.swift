@@ -107,7 +107,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
             .receive(on: RunLoop.main)
             .sink { [weak self] _ in
                 MainActor.assumeIsolated {
-                    guard let self, self.dock.store.prefs.widgets.contains(where: { $0 == .codex || $0 == .opencode }) else { return }
+                    guard let self, self.dock.store.prefs.shownWidgets.contains(where: { $0 == .codex || $0 == .opencode }) else { return }
                     self.core.loadAgents()
                 }
             }
@@ -115,7 +115,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSPopoverDelegate {
         // Uso do Codex e do OpenCode: só pergunta se um dos dois está na Dock.
         let agentsTimer = Timer(timeInterval: 120, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
-                guard let self, self.dock.store.prefs.widgets.contains(where: { $0 == .codex || $0 == .opencode }) else { return }
+                guard let self, self.dock.store.prefs.shownWidgets.contains(where: { $0 == .codex || $0 == .opencode }) else { return }
                 self.core.loadAgents()
             }
         }

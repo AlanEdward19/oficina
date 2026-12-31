@@ -22,6 +22,8 @@ pub struct Win {
     pub front: bool,
     /// O monitor onde ela está (minimizada, onde estava).
     pub monitor: isize,
+    /// Onde ela está na tela, em pixels físicos (x0, y0, x1, y1); zeros se minimizada.
+    pub rect: [i32; 4],
 }
 
 #[derive(Clone, Debug, Serialize, PartialEq)]
@@ -277,7 +279,7 @@ mod win {
     use windows_sys::Win32::{
         Foundation::{CloseHandle, FILETIME, HWND, LPARAM},
         Graphics::{
-            Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute},
+            Dwm::{DWMWA_CLOAKED, DWMWA_EXTENDED_FRAME_BOUNDS, DwmGetWindowAttribute},
             Gdi::{MONITOR_DEFAULTTONEAREST, MonitorFromWindow},
         },
         System::{
@@ -287,7 +289,7 @@ mod win {
         },
         UI::WindowsAndMessaging::{
             EnumChildWindows, EnumWindows, GW_OWNER, GWL_EXSTYLE, GetClassNameW, GetForegroundWindow, GetWindow, GetWindowLongW, GetWindowTextLengthW,
-            GetWindowThreadProcessId, IsWindowVisible, WS_EX_TOOLWINDOW,
+            GetWindowThreadProcessId, IsIconic, IsWindowVisible, WS_EX_TOOLWINDOW,
         },
     };
 
@@ -452,7 +454,17 @@ mod win {
             }
             // SAFETY: hwnd vem do EnumWindows; se já fechou, vale o monitor mais próximo.
             let monitor = unsafe { MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST) } as isize;
-            out.push(Win { exe: path.to_lowercase(), path, hwnd: hwnd as isize, front: hwnd == front, monitor });
+            // A moldura que se vê (sem a borda invisível da sombra); minimizada não ocupa lugar.
+            // SAFETY: hwnd vem do EnumWindows; o RECT tem o tamanho informado.
+            let rect = unsafe {
+                let mut r: windows_sys::Win32::Foundation::RECT = zeroed();
+                if IsIconic(hwnd) == 0 && DwmGetWindowAttribute(hwnd, DWMWA_EXTENDED_FRAME_BOUNDS as u32, &mut r as *mut _ as _, size_of::<windows_sys::Win32::Foundation::RECT>() as u32) == 0 {
+                    [r.left, r.top, r.right, r.bottom]
+                } else {
+                    [0; 4]
+                }
+            };
+            out.push(Win { exe: path.to_lowercase(), path, hwnd: hwnd as isize, front: hwnd == front, monitor, rect });
         }
         // Processo que fechou sai da lista: o número dele pode voltar com outro programa.
         exes.retain(|p, _| alive.contains(p));
@@ -913,6 +925,23 @@ fn home() -> Option<PathBuf> {
 
 pub fn downloads_dir() -> Option<PathBuf> {
     home().map(|h| h.join("Downloads"))
+}
+
+/// Onde as capturas de tela caem: Imagens\Capturas de Tela do Windows (Win+PrtSc,
+/// Ferramenta de Captura) ou a pasta do GNOME; a primeira que existir.
+pub fn shots_dir() -> Option<PathBuf> {
+    let h = home()?;
+    ["Pictures/Screenshots", "Imagens/Capturas de tela", "Pictures/Capturas de tela", "Imagens/Screenshots"].iter().map(|p| h.join(p)).find(|p| p.is_dir())
+}
+
+/// As capturas mais novas (só imagens).
+pub fn recent_shots(n: usize) -> Vec<Entry> {
+    let Some(dir) = shots_dir() else { return Vec::new() };
+    recent(&dir, 40)
+        .into_iter()
+        .filter(|e| !e.dir && [".png", ".jpg", ".jpeg", ".webp", ".bmp"].iter().any(|x| e.name.to_lowercase().ends_with(x)))
+        .take(n)
+        .collect()
 }
 
 #[derive(Clone, Debug, Serialize, PartialEq)]

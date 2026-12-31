@@ -1090,6 +1090,16 @@ fn rect_on_screen(win: (f64, f64, f64, f64), page: [f64; 4], r: [f64; 4], s: f64
     (ox + r[0] * s, oy + r[1] * s, ox + (r[0] + r[2]) * s, oy + (r[1] + r[3]) * s)
 }
 
+/// Alguma janela aberta (não minimizada) no monitor da Dock encosta na barra.
+fn window_over(wins: &[system::Win], monitor: isize, bar: (f64, f64, f64, f64)) -> bool {
+    wins.iter().any(|w| w.monitor == monitor && overlaps(w.rect, bar))
+}
+
+fn overlaps(r: [i32; 4], bar: (f64, f64, f64, f64)) -> bool {
+    let (x0, y0, x1, y1) = (r[0] as f64, r[1] as f64, r[2] as f64, r[3] as f64);
+    r != [0; 4] && x0 < bar.2 && x1 > bar.0 && y0 < bar.3 && y1 > bar.1
+}
+
 /// Onde está o mouse em relação à Dock: (encostou na borda, sobre a Dock, perto da borda).
 fn dock_pointer(d: &DockWin, edge: Edge) -> Option<(bool, bool, bool)> {
     let (win, monitor) = (&d.win, &d.monitor);
@@ -1176,9 +1186,11 @@ fn dock_live(d: &dock::Dock, sample: &system::Sample, targets: &mut std::collect
     // Processador e memória mudam a cada medida: só vão à página com o widget
     // Sistema na Dock, para a página não acordar à toa a cada segundo e meio.
     // O mascote também anda conforme essas medidas.
-    let sys = d.look.get("widgets").and_then(|w| w.as_array()).is_none() || has_widget(&d.look, "sistema") || d.look.get("pet").is_some_and(|p| p.is_object());
-    let net = sample.net.filter(|_| has_widget(&d.look, "rede")).map(|(down, up)| serde_json::json!({"down": down.round(), "up": up.round()}));
-    let kbd = sample.kbd.clone().filter(|_| has_widget(&d.look, "layout"));
+    // Os widgets do ambiente em uso contam junto com os da Dock.
+    let wl = d.widgets_look();
+    let sys = d.look.get("widgets").and_then(|w| w.as_array()).is_none() || has_widget(&wl, "sistema") || d.look.get("pet").is_some_and(|p| p.is_object());
+    let net = sample.net.filter(|_| has_widget(&wl, "rede")).map(|(down, up)| serde_json::json!({"down": down.round(), "up": up.round()}));
+    let kbd = sample.kbd.clone().filter(|_| has_widget(&wl, "layout"));
     serde_json::json!({
         "run": run, "open": open,
         "cpu": sample.cpu.filter(|_| sys).map(|c| c.round()), "mem": sample.mem.filter(|_| sys).map(|m| m.round()), "net": net,
@@ -1395,7 +1407,7 @@ fn make_dock(target: &tao::event_loop::EventLoopWindowTarget<UserEvent>, i: usiz
         });
     }
     let id = monitor_id(&monitor);
-    DockWin { win, view, monitor, size: (600.0, 150.0), shown: false, hidden: false, leaving: None, seen: Instant::now(), area, popped: false, geo: None, hits: Vec::new(), id, main, off: false, covered: false, live: String::new(), wall: String::new(), stamp: Default::default() }
+    DockWin { win, view, monitor, size: (600.0, 150.0), shown: false, hidden: false, leaving: None, seen: Instant::now(), area, popped: false, geo: None, bar: None, hits: Vec::new(), id, main, off: false, covered: false, live: String::new(), wall: String::new(), stamp: Default::default() }
 }
 
 /// Uma Dock por monitor. A do principal vem marcada: é nela que a Faísca mora.
@@ -1457,6 +1469,8 @@ struct DockWin {
     popped: bool,
     /// A barra e a casinha da Faísca, medidas pela página (CSS px, na janela).
     geo: Option<([f64; 4], [f64; 4], [f64; 4])>,
+    /// Onde a barra fica quando aparece (pixels físicos), para saber se uma janela encosta nela escondida.
+    bar: Option<(f64, f64, f64, f64)>,
     /// Onde a janela recebe o mouse (vazio: ela toda).
     hits: Vec<[f64; 4]>,
     /// O número do monitor no sistema, o mesmo que cada janela aberta traz.
@@ -1931,7 +1945,7 @@ fn main() {
     let mut tray_until: Option<Instant> = None;
     let mut media_proc: Option<std::process::Child> = None;
     let mut media_last = String::new();
-    sync_media(&mut media_proc, &dock_data.look, &proxy);
+    sync_media(&mut media_proc, &dock_data.widgets_look(), &proxy);
     let mut tray_svc: Option<tray::Tray> = None;
     let mut tray_last = String::new();
     // Um clique repassado a um app da bandeja (Dock e o que espera do app): a
@@ -1951,15 +1965,15 @@ fn main() {
     // Só a hora da última cópia, para oferecer "Usar o que copiei". O conteúdo, nunca.
     #[cfg(windows)]
     frente::watch_clipboard();
-    sync_tray(&mut tray_svc, &dock_data.look, &proxy);
+    sync_tray(&mut tray_svc, &dock_data.widgets_look(), &proxy);
 
     // O sistema medido fora do laço de eventos (a cada segundo e meio no
     // Windows, 5 s no resto): janelas abertas, processador, memória, bateria,
     // Lixeira e Downloads novos.
     let downloads_seen = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(dock_data.downloads_seen));
     // A rede só é medida com o widget Rede na Dock.
-    let want_net = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(has_widget(&dock_data.look, "rede")));
-    let want_kbd = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(has_widget(&dock_data.look, "layout")));
+    let want_net = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(has_widget(&dock_data.widgets_look(), "rede")));
+    let want_kbd = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(has_widget(&dock_data.widgets_look(), "layout")));
     // Quanto medir: com a Dock à vista, a cada 1,5 s; escondida (auto-ocultar), a
     // cada 6 s; desligada, a cada 20 s (só o mascote e os avisos da Faísca).
     // Ao reaparecer, a medida vem na hora (`unpark`).
@@ -2379,6 +2393,7 @@ fn main() {
                     // Quanto tempo a Dock espera, sem o mouse, para sumir (Ajustes › Aparência).
                     let hide_after = Duration::from_millis(dock_data.look.get("hide_delay").and_then(|v| v.as_u64()).unwrap_or(800).clamp(200, 5000));
                     let peeking = dock_peek_until.is_some_and(|t| now < t);
+                    let smart = dock_data.look.get("hide_mode").and_then(|v| v.as_str()) == Some("janela");
                     pointer_near = false;
                     // Indo pegar a Faísca, de pé no chão onde a Dock se esconde: a Dock não
                     // aparece, senão ela pularia para cima e fugiria do mouse.
@@ -2389,6 +2404,18 @@ fn main() {
                             d.seen = now;
                         }
                         let picker = d.popped;
+                        // "Só quando uma janela encosta": sem janela sobre a barra, ela fica (e volta).
+                        if smart {
+                            if !d.hidden {
+                                d.bar = d.geo.and_then(|g| on_screen(d, g.0, edge_of(&dock_data.look)));
+                            }
+                            if d.bar.is_some_and(|b| !window_over(&sample.wins, d.id, b)) {
+                                d.seen = now;
+                                if d.hidden && !d.covered && !on_pet {
+                                    bring_back(d, edge_of(&dock_data.look));
+                                }
+                            }
+                        }
                         if let Some((at_edge, over, near)) = dock_pointer(d, edge_of(&dock_data.look)) {
                             pointer_near |= near || over;
                             if over || peek.shown {
@@ -2964,6 +2991,13 @@ fn main() {
                             "delete" => dock_data.delete_env(a.parse().unwrap_or(usize::MAX)),
                             "color" => dock_data.color_env(a.parse().unwrap_or(usize::MAX), b),
                             "theme" => dock_data.theme_env(a.parse().unwrap_or(usize::MAX), b),
+                            "widgets" => {
+                                dock_data.widgets_env(a.parse().unwrap_or(usize::MAX), b);
+                                want_net.store(has_widget(&dock_data.widgets_look(), "rede"), std::sync::atomic::Ordering::Relaxed);
+                                want_kbd.store(has_widget(&dock_data.widgets_look(), "layout"), std::sync::atomic::Ordering::Relaxed);
+                                sync_media(&mut media_proc, &dock_data.widgets_look(), &proxy);
+                                sync_tray(&mut tray_svc, &dock_data.widgets_look(), &proxy);
+                            }
                             _ => {}
                         }
                         changed = true;
@@ -2977,10 +3011,10 @@ fn main() {
                                 ilha_again(&ilha);
                             }
                             dock_data.save(&data_dir());
-                            want_net.store(has_widget(&dock_data.look, "rede"), std::sync::atomic::Ordering::Relaxed);
-                            want_kbd.store(has_widget(&dock_data.look, "layout"), std::sync::atomic::Ordering::Relaxed);
-                            sync_media(&mut media_proc, &dock_data.look, &proxy);
-                            sync_tray(&mut tray_svc, &dock_data.look, &proxy);
+                            want_net.store(has_widget(&dock_data.widgets_look(), "rede"), std::sync::atomic::Ordering::Relaxed);
+                            want_kbd.store(has_widget(&dock_data.widgets_look(), "layout"), std::sync::atomic::Ordering::Relaxed);
+                            sync_media(&mut media_proc, &dock_data.widgets_look(), &proxy);
+                            sync_tray(&mut tray_svc, &dock_data.widgets_look(), &proxy);
                             apply_screens(&mut docks, prefs.with_look(&dock_data.look));
                             for d in docks.iter_mut().filter(|d| d.shown) {
                                 let on = dock_data.visible && !d.off;
@@ -3012,14 +3046,33 @@ fn main() {
                         load_icons(files.into_iter().filter(|a| !dock_icons.contains_key(&a.path)).collect(), proxy.clone());
                     }
                     "file" => system::open_path(arg),
+                    // Widget Captura: as últimas capturas de tela, com ícone.
+                    "shots" => {
+                        let list = system::recent_shots(9);
+                        if let Some(d) = docks.get(i) {
+                            let dir = system::shots_dir().map(|p| p.to_string_lossy().to_string());
+                            let _ = d.view.evaluate_script(&format!("Dock.shots({}, {})", serde_json::to_string(&list).unwrap_or_default(), serde_json::json!(dir)));
+                        }
+                        // Miniaturas de verdade, fora da linha da tela; não vão para o cache de ícones.
+                        let paths: Vec<String> = list.into_iter().map(|e| e.path).filter(|p| !dock_icons.contains_key(p)).collect();
+                        if !paths.is_empty() {
+                            let proxy = proxy.clone();
+                            std::thread::spawn(move || {
+                                let ready: Vec<(String, String)> = paths.into_iter().filter_map(|p| dock::thumb_png(&p).map(|png| (p, dock::base64(&png)))).collect();
+                                if !ready.is_empty() {
+                                    let _ = proxy.send_event(UserEvent::DockIcons(ready));
+                                }
+                            });
+                        }
+                    }
                     // Cópias de segurança: lista, volta a uma, exporta para Downloads e importa.
                     "backups" => {
                         if let Some(d) = docks.get(i) {
                             let _ = d.view.evaluate_script(&format!("Dock.backups({})", serde_json::json!(dock::backups(&data_dir()))));
                         }
                     }
-                    "restore" | "import" => {
-                        let got = if cmd == "restore" { arg.parse().ok().and_then(|day| dock::restore(&data_dir(), day)) } else { dock::parse(arg.as_bytes()) };
+                    "copia" | "import" => {
+                        let got = if cmd == "copia" { arg.parse().ok().and_then(|day| dock::restore(&data_dir(), day)) } else { dock::parse(arg.as_bytes()) };
                         if let Some(d) = got {
                             dock::backup(&data_dir());
                             let active = d.active.min(d.envs.len() - 1);
@@ -4052,6 +4105,18 @@ mod tests {
         d.look = serde_json::json!({ "widgets": ["relogio", ["rede", "agua"]] });
         assert_eq!(dock_live(&d, &sample, &mut targets, &|_| true)["net"], serde_json::json!({"down": 1500.0, "up": 221.0}));
         assert!(!has_widget(&serde_json::Value::Null, "rede"));
+    }
+
+    #[test]
+    fn janela_que_encosta_na_barra() {
+        let bar = (400.0, 1000.0, 1500.0, 1080.0);
+        assert!(overlaps([0, 0, 1920, 1040], bar), "janela que desce até a barra");
+        assert!(!overlaps([0, 0, 1920, 990], bar), "acima da barra");
+        assert!(!overlaps([0; 4], bar), "minimizada");
+        assert!(!overlaps([1600, 900, 1900, 1080], bar), "ao lado");
+        let w = |monitor, rect| system::Win { exe: String::new(), path: String::new(), hwnd: 0, front: false, monitor, rect };
+        assert!(window_over(&[w(1, [0, 0, 1920, 1040])], 1, bar));
+        assert!(!window_over(&[w(2, [0, 0, 1920, 1040])], 1, bar), "outro monitor");
     }
 
     #[test]

@@ -172,7 +172,7 @@ o Linux num Xvfb, sem placa de vídeo), tira prints e mede CPU e memória parada
 | Menu do app (mostrar na pasta, manter, tirar, fechar janelas) | ✅ |
 | Ícones nítidos | ✅ ícone grande do Windows (até 256 px em tela de alta densidade), sem margem e em pixel inteiro, e opção de placas |
 | Tamanho da barra | ✅ automático pela altura do monitor, ou de 32 a 96 px; no Mac, igual à Dock do macOS ou de 32 a 96 pt |
-| Auto-ocultar | ✅ não some com um painel aberto; atraso rápido, normal ou devagar |
+| Auto-ocultar | ✅ não some com um painel aberto; atraso rápido, normal ou devagar; "Quando uma janela encosta" deixa a Dock à mostra e só some quando uma janela chega na barra (no Mac também) |
 | Uma Dock por monitor | ✅ |
 | Botão Iniciar | ✅ widget Iniciar, com menu próprio (busca, fixados, recentes, todos os apps, energia) ou o do Windows |
 | Bandeja (rede, som, bateria) | ✅ widget Bandeja traz os ícones da bandeja do Windows para dentro da Dock: clique, botão direito (o menu do próprio programa) e clique duplo; a bandeja do Windows continua igual. Testado num Windows 11 de verdade |
@@ -180,6 +180,7 @@ o Linux num Xvfb, sem placa de vídeo), tira prints e mede CPU e memória parada
 | Dock à esquerda, à direita ou em cima | ✅ embaixo, em cima, à esquerda ou à direita, com auto-ocultar na borda escolhida; de lado, os ícones encolhem até a barra caber na tela |
 | Pacotes de ícones e IconStudio | ✅ estilos Original, Placas, Mono e Na cor dela (tinge tudo com a cor da Faísca); ícone próprio por app, com letras e cor ou uma imagem sua; pacotes de ícones numa pasta (PNG, SVG, WebP, JPG ou ICO com o nome do app), baixados ou feitos à mão |
 | Tema por ambiente | ✅ cada ambiente pode ter o próprio tema, ou seguir o da Dock |
+| Widgets por ambiente | ✅ em Ajustes › Widgets, "Só deste ambiente" dá ao ambiente a sua própria lista de widgets (no Mac, "Só nesta estação" no botão direito); a rede, o teclado e a música só são medidos se algum ambiente usa o widget |
 
 ### Temas
 | Recurso | Estado |
@@ -216,7 +217,7 @@ o Linux num Xvfb, sem placa de vídeo), tira prints e mede CPU e memória parada
 | Temporizador | ✅ 1 a 720 min, +1 min, a Faísca avisa no fim |
 | Contagem regressiva | ✅ nome e data; mostra os dias que faltam |
 | Rede | ✅ baixando e enviando agora; só mede com o widget na Dock |
-| Captura de tela | ✅ o recorte do próprio sistema (Win+Shift+S; no Linux, a ferramenta instalada) |
+| Captura de tela | ✅ as últimas capturas com miniatura de verdade e data (clique abre, "Abrir a pasta") e "Nova captura" com o recorte do próprio sistema (Win+Shift+S; no Linux, a ferramenta instalada). No Mac, arrastar a miniatura leva o arquivo para outro app |
 | Favoritos | ✅ até 24 sites; só abre endereços http e https |
 | Coleção de apps | ✅ até 12 apps num ícone só, os quatro primeiros no desenho |
 | Estilos de cada widget | ✅ botão direito › Estilo: bateria (anel, estado, só o ícone), sistema (anéis, barras, números), rede (números ou com gráfico), clima (condições, agora, previsão de 5 dias), água (anel, copo, aquário), agenda (ícone, próximo evento, data + próximo, data + agenda), lembretes (sino, próximo, contagem), nota em seis cores e Claude (limites ou tokens do dia). No Mac, no Windows e no Linux |
@@ -250,10 +251,16 @@ Feita em SwiftUI (`Dock.swift` e `DockWidgets.swift`), sem página web, para gas
 | Idioma | ✅ igual ao do Mac ou escolhido nos Ajustes da Dock (vale ao abrir de novo) |
 | Arrastar na Dock | ✅ arrastar um ícone reordena; soltar um app do Finder fixa ele ali; soltar um ícone na Lixeira tira da estação e soltar arquivos manda para a Lixeira |
 | Foco pelo teclado | ✅ ⌃⌥D leva o foco para a Dock: as setas andam pelos apps, Return ou Espaço abrem, Esc volta ao app de antes |
+| Arrastar para fora tira | ✅ como na Dock do macOS: soltar um app longe da barra tira ele da estação, com a fumacinha (o Finder fica) |
+| Ícone próprio por app | ✅ menu do app › Ícone próprio: letras numa das oito cores, em degradê, ou uma imagem sua recortada no formato dos ícones; "Voltar ao original". Vale em todas as estações |
+| Uma Dock por monitor | ✅ "Em todos os monitores" (botão direito, com mais de um monitor) põe uma Dock em cada um, com a mesma estação e os mesmos widgets; com a ocultação ligada, encostar na borda de qualquer monitor revela |
+| Ocultar quando uma janela encosta | ✅ botão direito › Ocultar: a Dock fica à mostra e só some quando uma janela chega na barra; olha as janelas uma vez por segundo, só com a opção ligada, sem pedir permissão |
+| Widgets por estação | ✅ botão direito › Widgets › "Só nesta estação": cada estação com a sua lista |
+| Capturas recentes | ✅ o widget Captura abre as últimas capturas (da pasta escolhida no app Captura de Tela) com miniatura; clique abre e arrastar leva o arquivo; "Nova captura" abre o app do sistema |
 | Atalhos | ✅ widget que lista os Atalhos do macOS e roda o escolhido, pelo `shortcuts` do sistema |
 | Bandeja ao arrastar arquivos (Drop Zone) | ✅ ao arrastar arquivos de qualquer app, uma bandeja de vidro aparece no canto de baixo à esquerda; soltou, vão para a Prateleira. Desliga no botão direito da Dock |
 | Cópias automáticas dos ambientes, exportar e importar | ✅ uma cópia ao abrir e outra ao sair (só quando mudou), as 20 mais novas; botão direito › Cópias dos ambientes restaura, exporta e importa. Antes de trocar, a atual vira cópia |
-| Mascote com espécies (gato, cachorro, dragão…) que reage ao processador | ✅ treze bichos (gato, cachorro, raposa, dino, dragão, passarinho, pinguim, fantasma, Papai Noel, cavaleiro, robô, guerreiro e guerreira com espada de luz), três pelagens e três tamanhos (Pequeno, Médio, Grande); dorme, senta, anda e corre conforme o processador ou a memória; clique faz carinho e o menu põe comida. "Num cantinho" deixa ele passear só perto de casa, "Mostrar a medida" põe o número em cima dele, e cada bicho tem o seu jeito: o dragão solta fogo, o fantasma flutua, o dino diz RAWR! e o Papai Noel, Ho ho ho!. À toa, eles bocejam, se espreguiçam e se lambem; o guerreiro e a guerreira treinam golpes com a espada, que se apaga quando dormem; o fantasma dorme num caldeirão. No Mac, com a Dock escondida, o mascote fica na beirada da tela. No Mac, no Windows e no Linux, sem relógio próprio; no Linux anda em passinhos, perto de 2% de um núcleo andando |
+| Mascote com espécies (gato, cachorro, dragão…) que reage ao processador | ✅ treze bichos (gato, cachorro, raposa, dino, dragão, passarinho, pinguim, fantasma, Papai Noel, cavaleiro, robô, guerreiro e guerreira com espada de luz), quatro pelagens e três tamanhos (Pequeno, Médio, Grande); dorme, senta, anda e corre conforme o processador ou a memória; clique faz carinho e o menu põe comida. "Num cantinho" deixa ele passear só perto de casa, "Mostrar a medida" põe o número em cima dele, e cada bicho tem o seu jeito: o dragão solta fogo, o fantasma flutua, o dino diz RAWR! e o Papai Noel, Ho ho ho!. À toa, eles bocejam, se espreguiçam e se lambem; o guerreiro e a guerreira treinam golpes com a espada, que se apaga quando dormem; o fantasma dorme num caldeirão. No Mac, com a Dock escondida, o mascote fica na beirada da tela. No Mac, no Windows e no Linux, sem relógio próprio; no Linux anda em passinhos, perto de 2% de um núcleo andando |
 | Neve que acumula na tela e bonecos de neve (Xtreme Xmas) | ✅ no tema de Natal a neve acumula em cima da barra e fica guardada; funda, aparecem bonecos de neve que ficam, de cartola, gorro e cachecol ("Trocar a roupa dos bonecos", "Desmanchar os bonecos de neve"); arraste um boneco para levá-lo pela barra e dê dois cliques para trocar a roupa só dele; cheia, passa um limpa-neve que desvia dos bonecos. Neve leve, normal ou nevasca. No Mac, "Neve na tela toda" faz a neve cair por cima de tudo e assentar em cima das janelas (some da janela que você mexe). Grátis, nos três sistemas; entre nevadas a tela fica parada |
 | Histórico da área de transferência cifrado no disco | ✅ AES-GCM com uma chave deste Mac (sal aleatório só seu + o identificador do Mac): a cópia levada a outro computador não abre. Sem pedir o Keychain a cada atualização |
 | Layout do teclado | ✅ a fonte de entrada do macOS, pelo aviso do próprio sistema quando muda; o clique lista os layouts ligados para trocar |

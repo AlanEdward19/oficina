@@ -102,6 +102,34 @@ stop
 kill $carga 2>/dev/null
 defaults delete $id dockPet; defaults delete $id dockPetCoat; defaults delete $id dockPetSize
 
+# Rodada 7: estação Pessoal com widgets próprios, ícone próprio (letras) no Música
+# e o gato na 4ª pelagem.
+icons="$HOME/Library/Application Support/Oficina/icones-proprios"; mkdir -p "$icons"
+cp "$HOME/Library/Application Support/Oficina/dock.json" /tmp/dock-antes.json
+python3 - "$HOME/Library/Application Support/Oficina/dock.json" <<'PY'
+import json, sys
+p = sys.argv[1]; d = json.load(open(p))
+d["environments"][1]["widgets"] = ["relogio", "foco", "agua", "captura", "lixeira"]
+d["active"] = 1
+json.dump(d, open(p, "w"))
+PY
+ICON="$icons/com.apple.Music.png" swift -e 'import AppKit
+let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: 512, pixelsHigh: 512, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+let r = NSRect(x: 50, y: 50, width: 412, height: 412)
+NSGradient(starting: NSColor(srgbRed: 1, green: 0.22, blue: 0.37, alpha: 1), ending: NSColor(srgbRed: 0.72, green: 0.09, blue: 0.24, alpha: 1))!.draw(in: NSBezierPath(roundedRect: r, xRadius: 93, yRadius: 93), angle: -90)
+let a: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 173, weight: .bold), .foregroundColor: NSColor.white]
+let s = ("MÚ" as NSString).size(withAttributes: a)
+("MÚ" as NSString).draw(at: NSPoint(x: 256 - s.width / 2, y: 256 - s.height / 2), withAttributes: a)
+try! rep.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: ProcessInfo.processInfo.environment["ICON"]!))' >> "$out/relatorio.txt" 2>&1
+defaults write $id dockPet -string gato; defaults write $id dockPetCoat -int 3; defaults write $id dockPetSize -float 1.7
+start 18
+/tmp/mouse $((W / 2)) 200; sleep 1
+screencapture -x "$out/rodada7-estacao-icone-pelagem.png"
+stop
+defaults delete $id dockPet; defaults delete $id dockPetCoat; defaults delete $id dockPetSize
+rm -rf "$icons"; cp /tmp/dock-antes.json "$HOME/Library/Application Support/Oficina/dock.json"
+
 # Neve que acumulou em cima da barra, com os dois bonecos de neve.
 defaults write $id dockTheme -string noite-de-neve
 defaults write $id dockSnowPile -array $(python3 -c 'import math; print(" ".join("%.1f" % max(0, min(13, 10.5 + math.sin(i * .7) * 2.2 + math.sin(i * 2.3) * 1.2)) for i in range(48)))')

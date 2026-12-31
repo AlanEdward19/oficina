@@ -25,6 +25,9 @@ pub struct Env {
     /// Tema próprio do ambiente; sem ele, vale o tema da Dock.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub theme: Option<String>,
+    /// Widgets próprios do ambiente (a mesma forma de `look.widgets`); sem eles, valem os da Dock.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub widgets: Option<serde_json::Value>,
 }
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -164,8 +167,8 @@ impl Dock {
         home.dedup_by(|a, b| a.path == b.path);
         Dock {
             envs: vec![
-                Env { name: crate::lang::tr("Trabalho").into(), apps: work, color: Some("#0a84ff".into()), theme: None },
-                Env { name: crate::lang::tr("Pessoal").into(), apps: home, color: Some("#ff375f".into()), theme: None },
+                Env { name: crate::lang::tr("Trabalho").into(), apps: work, color: Some("#0a84ff".into()), theme: None, widgets: None },
+                Env { name: crate::lang::tr("Pessoal").into(), apps: home, color: Some("#ff375f".into()), theme: None, widgets: None },
             ],
             downloads_seen: crate::system::now(),
             ..Dock::default()
@@ -226,7 +229,7 @@ impl Dock {
 
     pub fn add_env(&mut self, name: &str) {
         let name = clean_name(name).unwrap_or_else(|| crate::lang::tr("Novo ambiente").into());
-        self.envs.push(Env { name, apps: Vec::new(), color: None, theme: None });
+        self.envs.push(Env { name, apps: Vec::new(), color: None, theme: None, widgets: None });
         self.active = self.envs.len() - 1;
     }
 
@@ -248,10 +251,31 @@ impl Dock {
 
     /// Tema próprio de um ambiente; vazio volta ao tema da Dock.
     pub fn theme_env(&mut self, i: usize, theme: &str) {
-        let ok = theme.len() <= 20 && theme.chars().all(|c| c.is_ascii_lowercase());
+        let ok = theme.len() <= 20 && theme.chars().all(|c| c.is_ascii_lowercase() || c == '-');
         if let (Some(e), true) = (self.envs.get_mut(i), ok) {
             e.theme = (!theme.is_empty()).then(|| theme.to_string());
         }
+    }
+
+    /// Widgets só deste ambiente: uma lista como `look.widgets`, ou "null" para voltar aos da Dock.
+    pub fn widgets_env(&mut self, i: usize, json: &str) {
+        let v = serde_json::from_str::<serde_json::Value>(json).ok().filter(|v| v.is_array() && v.to_string().len() <= 4096);
+        if let Some(e) = self.envs.get_mut(i) {
+            e.widgets = v;
+        }
+    }
+
+    /// A aparência com os widgets de todos os ambientes juntos: decide o que
+    /// medir (rede, teclado, música, bandeja) sem esperar a troca de ambiente.
+    pub fn widgets_look(&self) -> serde_json::Value {
+        let mut look = self.look.clone();
+        let extra: Vec<serde_json::Value> = self.envs.iter().filter_map(|e| e.widgets.as_ref()?.as_array().cloned()).flatten().collect();
+        if !extra.is_empty() && let Some(obj) = look.as_object_mut() {
+            let mut all = obj.get("widgets").and_then(|w| w.as_array()).cloned().unwrap_or_default();
+            all.extend(extra);
+            obj.insert("widgets".into(), serde_json::Value::Array(all));
+        }
+        look
     }
 
     pub fn color_env(&mut self, i: usize, color: &str) {
@@ -647,6 +671,19 @@ pub fn half(px: &[u8], n: u32) -> Vec<u8> {
     out
 }
 
+/// Miniatura de uma foto (as capturas de tela do widget Captura), em PNG.
+pub fn thumb_png(path: &str) -> Option<Vec<u8>> {
+    #[cfg(windows)]
+    return crate::wall::thumb(std::path::Path::new(path), 220).map(|(png, ..)| png);
+    #[cfg(target_os = "linux")]
+    return crate::linux::thumb_png(path, 220);
+    #[cfg(not(any(windows, target_os = "linux")))]
+    {
+        let _ = path;
+        None
+    }
+}
+
 #[cfg(not(windows))]
 pub fn icon_png(path: &str) -> Option<Vec<u8>> {
     #[cfg(target_os = "linux")]
@@ -844,7 +881,7 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         backup(&dir);
         assert!(backups(&dir).is_empty(), "sem dock.json não há cópia");
-        let d = Dock { envs: vec![Env { name: "Trabalho".into(), apps: Vec::new(), color: None, theme: None }], ..Dock::default() };
+        let d = Dock { envs: vec![Env { name: "Trabalho".into(), apps: Vec::new(), color: None, theme: None, widgets: None }], ..Dock::default() };
         d.save(&dir);
         backup(&dir);
         let days = backups(&dir);
@@ -1009,7 +1046,7 @@ mod tests {
     #[test]
     fn ambientes() {
         let mut d = Dock {
-            envs: vec![Env { name: "Trabalho".into(), apps: vec![], color: None, theme: None }, Env { name: "Pessoal".into(), apps: vec![], color: None, theme: None }],
+            envs: vec![Env { name: "Trabalho".into(), apps: vec![], color: None, theme: None, widgets: None }, Env { name: "Pessoal".into(), apps: vec![], color: None, theme: None, widgets: None }],
             ..Dock::default()
         };
         let app = App { name: "Terminal".into(), path: "C:/t.lnk".into() };
@@ -1028,7 +1065,7 @@ mod tests {
     #[test]
     fn ambientes_editados() {
         let app = |n: &str| App { name: n.into(), path: format!("C:/{n}.lnk") };
-        let mut d = Dock { envs: vec![Env { name: "Trabalho".into(), apps: vec![app("a"), app("b"), app("c")], color: None, theme: None }], ..Dock::default() };
+        let mut d = Dock { envs: vec![Env { name: "Trabalho".into(), apps: vec![app("a"), app("b"), app("c")], color: None, theme: None, widgets: None }], ..Dock::default() };
         d.move_app(0, 2);
         assert_eq!(d.current().unwrap().apps.iter().map(|a| a.name.as_str()).collect::<Vec<_>>(), ["b", "c", "a"]);
         d.move_app(9, 0);
@@ -1050,6 +1087,17 @@ mod tests {
         assert_eq!(d.envs[1].theme.as_deref(), Some("natal"));
         d.theme_env(1, "");
         assert_eq!(d.envs[1].theme, None);
+        d.theme_env(1, "vidro-liquido");
+        assert_eq!(d.envs[1].theme.as_deref(), Some("vidro-liquido"));
+        d.look = serde_json::json!({ "widgets": ["relogio"] });
+        d.widgets_env(1, r#"["clima", ["foco", "agua"]]"#);
+        assert_eq!(d.envs[1].widgets, Some(serde_json::json!(["clima", ["foco", "agua"]])));
+        assert_eq!(d.widgets_look()["widgets"], serde_json::json!(["relogio", "clima", ["foco", "agua"]]));
+        d.widgets_env(1, "{}");
+        assert_eq!(d.envs[1].widgets, None, "só uma lista vale");
+        d.widgets_env(1, r#"["clima"]"#);
+        d.widgets_env(1, "null");
+        assert_eq!(d.envs[1].widgets, None);
         d.switch(1);
         d.delete_env(1);
         assert_eq!((d.envs.len(), d.active), (1, 0));

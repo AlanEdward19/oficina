@@ -341,6 +341,11 @@ struct DockCity: Codable, Equatable {
 final class DockPrefs: ObservableObject {
     @Published var theme: DockTheme { didSet { defaults.set(theme.rawValue, forKey: "dockTheme") } }
     @Published var widgets: [DockWidget] { didSet { defaults.set(widgets.map(\.rawValue), forKey: "dockWidgets") } }
+    /// Widgets só da estação em uso (nil: os da Dock). Quem guarda é a estação (onStation).
+    @Published var stationWidgets: [DockWidget]? = nil { didSet { onStation(stationWidgets) } }
+    var onStation: ([DockWidget]?) -> Void = { _ in }
+    /// Os widgets que aparecem agora: os da estação, se ela tiver, senão os da Dock.
+    var shownWidgets: [DockWidget] { stationWidgets ?? widgets }
     @Published var city: DockCity? { didSet { defaults.set(try? JSONEncoder().encode(city), forKey: "dockCity") } }
     @Published private(set) var water = 0
     @Published var focusEnd: Date? { didSet { defaults.set(focusEnd, forKey: "dockFocusEnd") } }
@@ -400,6 +405,10 @@ final class DockPrefs: ObservableObject {
     @Published var indColor: String { didSet { defaults.set(indColor, forKey: "dockIndColor") } }
     /// Ao passar o mouse: "" segue a Dock do macOS; "ampliar", "crescer" ou "nada".
     @Published var hover: String { didSet { defaults.set(hover, forKey: "dockHover") } }
+    /// Com ocultação ligada: some só quando uma janela encosta na barra.
+    @Published var smartHide: Bool { didSet { defaults.set(smartHide, forKey: "dockSmartHide") } }
+    /// Uma Dock em cada monitor (a principal fica no primeiro).
+    @Published var allScreens: Bool { didSet { defaults.set(allScreens, forKey: "dockAllScreens") } }
     /// Tamanho dos ícones: 0 segue a Dock do macOS; senão de 32 a 96 pontos.
     @Published var size: Double { didSet { defaults.set(size, forKey: "dockSize") } }
     /// Marca de app aberto: ponto ou linha.
@@ -449,6 +458,8 @@ final class DockPrefs: ObservableObject {
         reflect = defaults.string(forKey: "dockReflect") ?? ""
         indColor = defaults.string(forKey: "dockIndColor") ?? ""
         hover = defaults.string(forKey: "dockHover") ?? ""
+        smartHide = defaults.bool(forKey: "dockSmartHide")
+        allScreens = defaults.bool(forKey: "dockAllScreens")
         size = defaults.object(forKey: "dockSize") as? Double ?? 0
         indicator = defaults.string(forKey: "dockIndicator") ?? "ponto"
         bookmarks = Self.load("dockBookmarks") ?? []
@@ -458,7 +469,7 @@ final class DockPrefs: ObservableObject {
 
     /// Os lugares da Dock: um widget sozinho ou uma pilha, na ordem da lista.
     func slots(vertical: Bool) -> [[DockWidget]] {
-        let shown = widgets.filter { !vertical || !$0.wide }
+        let shown = shownWidgets.filter { !vertical || !$0.wide }
         var out: [[DockWidget]] = []
         var used = Set<DockWidget>()
         for w in shown where !used.contains(w) {
@@ -493,15 +504,17 @@ final class DockPrefs: ObservableObject {
     }
 
     func toggle(_ w: DockWidget) {
-        if let i = widgets.firstIndex(of: w) {
-            widgets.remove(at: i)
+        var list = shownWidgets
+        if let i = list.firstIndex(of: w) {
+            list.remove(at: i)
             stacks = stacks.map { $0.filter { $0 != w } }.filter { $0.count > 1 }
         } else {
             // Volta para a ordem da lista, para os widgets não ficarem soltos.
             let order = DockWidget.allCases
-            widgets.append(w)
-            widgets.sort { order.firstIndex(of: $0)! < order.firstIndex(of: $1)! }
+            list.append(w)
+            list.sort { order.firstIndex(of: $0)! < order.firstIndex(of: $1)! }
         }
+        if stationWidgets != nil { stationWidgets = list } else { widgets = list }
     }
 
     func drink(_ delta: Int) {
@@ -1883,6 +1896,13 @@ struct DockWidgetsRow: View {
             Text(tr("Crescer")).tag("crescer")
             Text(tr("Nada")).tag("nada")
         }
+        if NSScreen.screens.count > 1 {
+            Toggle(tr("Em todos os monitores"), isOn: $prefs.allScreens)
+        }
+        Picker(tr("Ocultar"), selection: $prefs.smartHide) {
+            Text(tr("Quando o mouse sai")).tag(false)
+            Text(tr("Quando uma janela encosta")).tag(true)
+        }
         Picker(tr("Cor do ponto"), selection: $prefs.indColor) {
             Text(tr("Do tema")).tag("")
             Text(tr("Da estação")).tag("estacao")
@@ -1932,7 +1952,7 @@ struct DockWidgetsRow: View {
             if prefs.pet != nil {
                 Divider()
                 Picker(tr("Pelagem"), selection: $prefs.petCoat) {
-                    ForEach(0..<3, id: \.self) { i in Text(tr("Pelagem %@", "\(i + 1)")).tag(i) }
+                    ForEach(0..<4, id: \.self) { i in Text(tr("Pelagem %@", "\(i + 1)")).tag(i) }
                 }
                 Picker(tr("Tamanho"), selection: $prefs.petSize) {
                     Text(tr("Pequeno")).tag(1.0)
@@ -1964,13 +1984,20 @@ struct DockWidgetsRow: View {
         Menu(tr("Widgets")) {
             ForEach(DockWidget.allCases) { w in
                 Button { prefs.toggle(w) } label: {
-                    if prefs.widgets.contains(w) { Label(w.title, systemImage: "checkmark") } else { Text(w.title) }
+                    if prefs.shownWidgets.contains(w) { Label(w.title, systemImage: "checkmark") } else { Text(w.title) }
                 }
             }
+            Divider()
+            Button {
+                prefs.stationWidgets = prefs.stationWidgets == nil ? prefs.widgets : nil
+            } label: {
+                let title = tr("Só nesta estação (%@)", store.current.title)
+                if prefs.stationWidgets != nil { Label(title, systemImage: "checkmark") } else { Text(title) }
+            }
         }
-        if prefs.widgets.contains(.clima) { Button(tr("Cidade do clima…")) { chooseCity() } }
-        if prefs.widgets.contains(.agua) { Button(tr("Zerar a água de hoje")) { prefs.drink(-prefs.water) } }
-        if prefs.widgets.contains(.lixeira), feeds.trashFull == true {
+        if prefs.shownWidgets.contains(.clima) { Button(tr("Cidade do clima…")) { chooseCity() } }
+        if prefs.shownWidgets.contains(.agua) { Button(tr("Zerar a água de hoje")) { prefs.drink(-prefs.water) } }
+        if prefs.shownWidgets.contains(.lixeira), feeds.trashFull == true {
             Divider()
             Button(tr("Esvaziar a Lixeira…")) { emptyTrash() }
         }
