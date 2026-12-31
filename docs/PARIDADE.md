@@ -166,6 +166,7 @@ o Linux num Xvfb, sem placa de vídeo), tira prints e mede CPU e memória parada
 | Arrastar para reordenar, arrastar para fora para tirar | ✅ |
 | Foco pelo teclado | ✅ Ctrl+Alt+D leva o foco para a Dock: as setas andam pelos ícones, Enter abre, Esc volta ao app de antes |
 | Cópias de segurança | ✅ uma cópia dos ambientes por dia (as 14 mais novas), Restaurar nos Ajustes › Ambientes; Exportar para Downloads e Importar em outro computador |
+| Some na tela cheia | ✅ com um vídeo ou jogo em tela cheia na frente, a Dock sai do topo e volta depois, como a ilha |
 | Busca nos Ajustes | ✅ um campo no topo procura em todas as abas e mostra só as linhas que batem |
 | Ambiente seguinte e anterior pelo teclado | ✅ Ctrl+Alt+PageDown e PageUp, dando a volta (no Mac, ⌃⌥PageDown e PageUp) |
 | Menu do app (mostrar na pasta, manter, tirar, fechar janelas) | ✅ |

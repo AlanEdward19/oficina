@@ -1885,6 +1885,8 @@ fn main() {
     // O que a página sabe da tela cheia: lá ela guarda o que acontece e,
     // na volta, mostra um resumo (modo foco).
     let mut ilha_full = false;
+    // App em tela cheia na frente (vídeo, jogo): a Dock sai do topo, como a ilha.
+    let mut docks_full = false;
 
     let mut prefs = taskbar::read();
     let apply_screens = |docks: &mut [DockWin], prefs: taskbar::Prefs| {
@@ -3505,6 +3507,12 @@ fn main() {
                 {
                     ilha_full = sample.full;
                     let _ = view.evaluate_script(&ilha_focus_js(ilha_full));
+                }
+                if docks_full != sample.full {
+                    docks_full = sample.full;
+                    for d in docks.iter().filter(|d| !d.covered && !d.popped) {
+                        d.win.set_always_on_top(!docks_full);
+                    }
                 }
                 let place = prefs.with_look(&dock_data.look).windows;
                 let on = docks.iter().filter(|d| !d.off).count();
