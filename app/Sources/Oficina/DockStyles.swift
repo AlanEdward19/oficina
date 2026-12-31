@@ -36,6 +36,10 @@ extension DockPrefs {
 }
 
 /// Cores da barra por cima de qualquer tema (no vidro, ele fica tingido). As mesmas da Dock web.
+/// Uma cor por estação, para a marca de app aberto "Da estação" (as mesmas da Dock do Windows).
+let dockEnvColors: [Color] = [Color(red: 0.04, green: 0.52, blue: 1), Color(red: 1, green: 0.22, blue: 0.37), Color(red: 1, green: 0.62, blue: 0.04),
+                              Color(red: 0.19, green: 0.82, blue: 0.35), Color(red: 0.75, green: 0.35, blue: 0.95), Color(red: 0.56, green: 0.56, blue: 0.58)]
+
 let dockBarTints: [(hex: String, name: String)] = [("#0a84ff", tr("Azul")), ("#30d158", tr("Verde")), ("#ff9f0a", tr("Laranja")),
                                                    ("#ff375f", tr("Rosa")), ("#bf5af2", tr("Roxo")), ("#5e5ce6", tr("Anil")), ("#8e8e93", tr("Cinza"))]
 

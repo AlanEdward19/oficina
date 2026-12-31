@@ -45,7 +45,7 @@ stop() { kill $pid 2>/dev/null; pkill -f "$app/Contents/MacOS/oficinad"; sleep 2
 read -r W H < <(swift -e 'import AppKit; let f = NSScreen.main!.frame; print(Int(f.width), Int(f.height))' 2>/dev/null || echo "1024 768")
 echo "tela: ${W}x${H}" >> "$out/relatorio.txt"
 
-for theme in vidro claro grafite faisca flutuante neon papel canarinho meia-noite cristal foguete natal noite-de-neve bengala halloween noite-assombrada doces juizo-final armadura mutante galaxia lado-sombrio magia-escarlate magia-esmeralda magia-safira magia-ambar; do
+for theme in vidro claro vidro-liquido grafite faisca flutuante prateleira neon papel canarinho meia-noite cristal foguete natal noite-de-neve bengala halloween noite-assombrada doces juizo-final armadura mutante galaxia lado-sombrio magia-escarlate magia-esmeralda magia-safira magia-ambar; do
   defaults write $id dockTheme -string $theme
   start 18
   /tmp/mouse $((W / 2)) 200; sleep 1
@@ -61,6 +61,16 @@ start 18
 screencapture -x "$out/tema-ajustado.png"
 stop
 defaults delete $id dockBarTint; defaults delete $id dockCorners; defaults delete $id dockOutline
+
+# Mais ajustes: grafite a 70%, brilho forte, reflexos, ponto na cor da estação e ícones de 64 pt.
+defaults write $id dockTheme -string grafite
+defaults write $id dockBarOpacity -float 0.7; defaults write $id dockGlow -string forte; defaults write $id dockReflect -string sim
+defaults write $id dockIndColor -string estacao; defaults write $id dockSize -float 64
+start 18
+/tmp/mouse $((W / 2)) 200; sleep 1
+screencapture -x "$out/tema-ajustes-novos.png"
+stop
+for k in dockBarOpacity dockGlow dockReflect dockIndColor dockSize; do defaults delete $id $k; done
 
 # Mascote: com o processador ocupado ele sai passeando pela barra.
 defaults write $id dockPet -string raposa

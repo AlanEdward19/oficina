@@ -342,6 +342,8 @@ enum SystemDock {
         look.autohide = replacing ? (saved?["intent"] as? Bool ?? true) : (value("autohide") as? Bool ?? false)
         let tile = (value("tilesize") as? NSNumber)?.doubleValue ?? 48
         look.tile = CGFloat(min(max(tile, 24), 96))
+        // Tamanho próprio da nossa Dock (Ajustes › Tamanho dos ícones); 0 segue o do macOS.
+        if let own = UserDefaults.standard.object(forKey: "dockSize") as? Double, own >= 32 { look.tile = CGFloat(min(own, 96)) }
         if value("magnification") as? Bool == true {
             let large = (value("largesize") as? NSNumber)?.doubleValue ?? 128
             look.magnify = max(1, min(CGFloat(large) / look.tile, 2.2))
@@ -510,6 +512,8 @@ struct DockView: View {
     private var theme: DockTheme { store.theme(prefs) }
     private var vertical: Bool { look.edge != .bottom }
     private var headroom: CGFloat { dockHeadroom(look) }
+    /// Reflexo dos ícones embaixo deles: nos temas que têm, ou pedido em Ajustar o tema.
+    private var reflects: Bool { prefs.reflect == "sim" || (prefs.reflect != "nao" && [.flutuante, .prateleira, .cristal].contains(theme)) }
 
     private var hovered: String? {
         guard let p = pointer.location else { return nil }
@@ -539,7 +543,7 @@ struct DockView: View {
         .padding(vertical ? .vertical : .horizontal, 12)
         .padding(vertical ? .horizontal : .vertical, 8)
         // Flutuante: uma folga embaixo para o reflexo dos ícones aparecer.
-        .padding(.bottom, theme == .flutuante && !vertical ? 8 : 0)
+        .padding(.bottom, reflects && !vertical ? 8 : 0)
         .background(bar)
         .padding(headroomEdge, headroom)
         .overlay { if theme.family == .natal { DockSnow().onAppear { ScreenSnow.shared.update(on: ScreenSnow.wanted) }.onDisappear { ScreenSnow.shared.update(on: false) } } }
@@ -555,19 +559,21 @@ struct DockView: View {
     /// A barra no tema escolhido: vidro do sistema ou cor sólida, contorno e brilho.
     private var bar: some View {
         // Ajustes por cima do tema: cantos, cor da barra e contorno.
-        let radius = ["retos": 0.12, "suaves": 0.3, "redondos": 0.62][prefs.corners].map { look.tile * $0 } ?? 20
+        let radius = ["retos": 0.12, "suaves": 0.3, "redondos": 0.62][prefs.corners].map { look.tile * $0 } ?? (theme == .vidroLiquido ? look.tile * 0.62 : 20)
+        let glow: Color? = prefs.glow == "sem" ? nil : prefs.glow == "forte" ? theme.accent.opacity(0.6) : theme.glow
         let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         let garland: Alignment = !vertical ? .top : look.edge == .left ? .trailing : .leading
         let edge: Color = prefs.outline == "fino" ? .gray.opacity(0.45) : prefs.outline == "cor" ? theme.accent : theme.stroke
         return ZStack {
             if theme.glass { Glass(dark: theme.dark) }
             Rectangle().fill(theme.fill)
-            if !prefs.barTint.isEmpty && theme != .flutuante {
-                Rectangle().fill(petColor(prefs.barTint, coat: []).opacity(theme.glass ? 0.42 : 0.85))
+            if !prefs.barTint.isEmpty && theme != .flutuante && theme != .prateleira {
+                Rectangle().fill(petColor(prefs.barTint, coat: []).opacity(theme.glass || theme == .vidroLiquido ? 0.42 : 0.85))
             }
             DockThemeArt(theme: theme, vertical: vertical)
         }
         .clipShape(shape)
+        .opacity(prefs.barOpacity)
         .overlay(shape.strokeBorder(edge, lineWidth: [.neon, .canarinho, .foguete, .bengala, .noiteAssombrada, .noiteDeNeve, .juizoFinal, .armadura, .mutante, .galaxia, .ladoSombrio].contains(theme) || theme.magic || prefs.outline == "cor" ? 1.5 : 1))
         .overlay {
             // Magia e Mutante: um segundo contorno, mais escuro, por dentro.
@@ -588,7 +594,7 @@ struct DockView: View {
                 DockSnowCap().frame(height: 52).offset(y: -50)
             }
         }
-        .shadow(color: theme.glow ?? .clear, radius: theme.glow == nil ? 0 : 8)
+        .shadow(color: glow ?? .clear, radius: glow == nil ? 0 : prefs.glow == "forte" ? 12 : 8)
     }
 
     private var headroomEdge: Edge.Set {
@@ -627,7 +633,7 @@ struct DockView: View {
                 })
                 .background(alignment: .top) {
                     // Flutuante: sem barra, cada ícone com o reflexo embaixo.
-                    if theme == .flutuante && look.edge == .bottom {
+                    if reflects && look.edge == .bottom {
                         Image(nsImage: app.icon).resizable().interpolation(.high)
                             .frame(width: look.tile, height: look.tile)
                             .scaleEffect(x: 1, y: -1)
@@ -648,7 +654,7 @@ struct DockView: View {
         .overlay(alignment: runningDotAlignment) {
             let line = prefs.indicator == "linha"
             Capsule()
-                .fill(theme.ink.opacity(0.85))
+                .fill(prefs.indColor == "estacao" ? dockEnvColors[store.active % dockEnvColors.count] : theme.ink.opacity(0.85))
                 .frame(width: line && !vertical ? 14 : 4, height: line && vertical ? 14 : line ? 3 : 4)
                 .offset(runningDotOffset)
                 .opacity(app.running ? 1 : 0)
@@ -930,6 +936,9 @@ final class DockController {
         }.store(in: &bag)
         store.prefs.objectWillChange.sink { [weak self] _ in
             DispatchQueue.main.async { MainActor.assumeIsolated { self?.syncWidgets() } }
+        }.store(in: &bag)
+        store.prefs.$size.dropFirst().removeDuplicates().sink { [weak self] _ in
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.syncSystemSettings() } }
         }.store(in: &bag)
         // Ao sair dos Ajustes do sistema, relê Mesa e Dock.
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didDeactivateApplicationNotification, object: nil, queue: .main) { [weak self] note in

@@ -10,7 +10,7 @@ import SwiftUI
 // MARK: Temas
 
 enum DockTheme: String, CaseIterable, Identifiable {
-    case vidro, claro, grafite, faisca, flutuante, neon, papel, canarinho
+    case vidro, claro, vidroLiquido = "vidro-liquido", grafite, faisca, flutuante, prateleira, neon, papel, canarinho
     case meiaNoite = "meia-noite", cristal, foguete
     case natal, noiteDeNeve = "noite-de-neve", bengala
     case halloween, noiteAssombrada = "noite-assombrada", doces
@@ -26,6 +26,8 @@ enum DockTheme: String, CaseIterable, Identifiable {
         case .grafite: return tr("Grafite")
         case .faisca: return tr("Faísca")
         case .flutuante: return tr("Flutuante")
+        case .prateleira: return tr("Prateleira")
+        case .vidroLiquido: return tr("Vidro líquido")
         case .neon: return tr("Neon")
         case .papel: return tr("Papel")
         case .canarinho: return tr("Canarinho")
@@ -122,7 +124,8 @@ enum DockTheme: String, CaseIterable, Identifiable {
         case .vidro: return .black.opacity(0.12)
         case .claro: return .white.opacity(0.35)
         case .faisca: return Color(red: 1, green: 0.55, blue: 0.1).opacity(0.10)
-        case .flutuante: return .clear
+        case .flutuante, .prateleira: return .clear
+        case .vidroLiquido: return .white.opacity(0.08)
         case .grafite: return Color(red: 0.16, green: 0.17, blue: 0.19)
         case .neon: return Color(red: 0.05, green: 0.04, blue: 0.11)
         case .papel: return Color(red: 0.96, green: 0.93, blue: 0.87)
@@ -153,7 +156,8 @@ enum DockTheme: String, CaseIterable, Identifiable {
         case .vidro, .grafite: return .white.opacity(0.14)
         case .claro: return .white.opacity(0.7)
         case .faisca: return Color(red: 1, green: 0.62, blue: 0.16).opacity(0.65)
-        case .flutuante: return .clear
+        case .flutuante, .prateleira: return .clear
+        case .vidroLiquido: return .white.opacity(0.7)
         case .neon: return Color(red: 1, green: 0.2, blue: 0.85)
         case .papel: return Color(red: 0.55, green: 0.45, blue: 0.33).opacity(0.35)
         case .canarinho: return Color(red: 0, green: 0.61, blue: 0.23)
@@ -206,6 +210,7 @@ enum DockTheme: String, CaseIterable, Identifiable {
         switch self {
         case .claro: return .white.opacity(0.55)
         case .flutuante: return Color(red: 0.08, green: 0.08, blue: 0.09).opacity(0.5)
+        case .prateleira, .vidroLiquido: return .white.opacity(0.18)
         case .papel: return .white.opacity(0.6)
         case .canarinho: return Color(red: 0, green: 0.61, blue: 0.23).opacity(0.14)
         case .neon: return Color(red: 0.2, green: 0.9, blue: 1).opacity(0.10)
@@ -386,6 +391,14 @@ final class DockPrefs: ObservableObject {
     @Published var corners: String { didSet { defaults.set(corners, forKey: "dockCorners") } }
     @Published var barTint: String { didSet { defaults.set(barTint, forKey: "dockBarTint") } }
     @Published var outline: String { didSet { defaults.set(outline, forKey: "dockOutline") } }
+    /// Opacidade da barra (1: a do tema), brilho em volta ("sem", "forte") e reflexos dos ícones ("sim", "nao").
+    @Published var barOpacity: Double { didSet { defaults.set(barOpacity, forKey: "dockBarOpacity") } }
+    @Published var glow: String { didSet { defaults.set(glow, forKey: "dockGlow") } }
+    @Published var reflect: String { didSet { defaults.set(reflect, forKey: "dockReflect") } }
+    /// Cor da marca de app aberto: a do tema ou a da estação em uso ("estacao").
+    @Published var indColor: String { didSet { defaults.set(indColor, forKey: "dockIndColor") } }
+    /// Tamanho dos ícones: 0 segue a Dock do macOS; senão de 32 a 96 pontos.
+    @Published var size: Double { didSet { defaults.set(size, forKey: "dockSize") } }
     /// Marca de app aberto: ponto ou linha.
     @Published var indicator: String { didSet { defaults.set(indicator, forKey: "dockIndicator") } }
     let waterGoal = 8
@@ -428,6 +441,11 @@ final class DockPrefs: ObservableObject {
         corners = defaults.string(forKey: "dockCorners") ?? ""
         barTint = defaults.string(forKey: "dockBarTint") ?? ""
         outline = defaults.string(forKey: "dockOutline") ?? ""
+        barOpacity = defaults.object(forKey: "dockBarOpacity") as? Double ?? 1
+        glow = defaults.string(forKey: "dockGlow") ?? ""
+        reflect = defaults.string(forKey: "dockReflect") ?? ""
+        indColor = defaults.string(forKey: "dockIndColor") ?? ""
+        size = defaults.object(forKey: "dockSize") as? Double ?? 0
         indicator = defaults.string(forKey: "dockIndicator") ?? "ponto"
         bookmarks = Self.load("dockBookmarks") ?? []
         collection = defaults.stringArray(forKey: "dockCollection") ?? []
@@ -1766,6 +1784,24 @@ struct DockWidgetsRow: View {
                 Text(tr("Fino")).tag("fino")
                 Text(tr("Na cor de destaque")).tag("cor")
             }
+            Picker(tr("Opacidade"), selection: $prefs.barOpacity) {
+                ForEach([1.0, 0.85, 0.7, 0.55, 0.4], id: \.self) { v in Text(v == 1 ? tr("Do tema") : "\(Int(v * 100))%").tag(v) }
+            }
+            Picker(tr("Brilho"), selection: $prefs.glow) {
+                Text(tr("Do tema")).tag("")
+                Text(tr("Sem")).tag("sem")
+                Text(tr("Forte")).tag("forte")
+            }
+            Picker(tr("Reflexos"), selection: $prefs.reflect) {
+                Text(tr("Do tema")).tag("")
+                Text(tr("Sim")).tag("sim")
+                Text(tr("Não")).tag("nao")
+            }
+            Divider()
+            Button(tr("Restaurar o tema")) {
+                prefs.corners = ""; prefs.barTint = ""; prefs.outline = ""
+                prefs.barOpacity = 1; prefs.glow = ""; prefs.reflect = ""
+            }
         }
         if store.envs.count > 1 {
             Button { prefs.followFocus.toggle() } label: {
@@ -1808,6 +1844,14 @@ struct DockWidgetsRow: View {
         Picker(tr("App aberto"), selection: $prefs.indicator) {
             Text(tr("Ponto")).tag("ponto")
             Text(tr("Linha")).tag("linha")
+        }
+        Picker(tr("Cor do ponto"), selection: $prefs.indColor) {
+            Text(tr("Do tema")).tag("")
+            Text(tr("Da estação")).tag("estacao")
+        }
+        Picker(tr("Tamanho dos ícones"), selection: $prefs.size) {
+            Text(tr("Igual à Dock do macOS")).tag(0.0)
+            ForEach([32.0, 40, 48, 56, 64, 72, 80, 96], id: \.self) { v in Text("\(Int(v)) pt").tag(v) }
         }
         if theme.family == .natal {
             Menu(tr("Neve")) {

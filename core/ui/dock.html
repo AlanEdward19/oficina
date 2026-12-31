@@ -20,6 +20,10 @@
   [data-theme="neon"] { --bar: rgba(6,4,14,.86); --edge: #ff2bd6; --edge2: #ff2bd6; --shadow: 0 0 22px rgba(0,240,255,.45), 0 0 2px #ff2bd6, 0 12px 40px rgba(0,0,0,.4); --tile: rgba(0,240,255,.08); --tile-ink: #e9fdff; --tile-faint: rgba(160,250,255,.7); --dot: #00f0ff; --radius: calc(var(--s) * .5); }
   [data-theme="papel"] { --bar: rgba(251,250,247,.97); --edge: rgba(0,0,0,.06); --edge2: rgba(0,0,0,.1); --shadow: 0 6px 18px rgba(0,0,0,.14); --radius: 10px; --tile: #f1efe9; --tile-ink: #222; --tile-faint: rgba(0,0,0,.5); --dot: #222; }
   [data-theme="canarinho"] { --bar: linear-gradient(90deg, rgba(255,214,10,.92), rgba(28,160,72,.92)); --edge: #1d4ed8; --edge2: #1d4ed8; --tile: rgba(255,255,255,.28); --tile-ink: #0b2a12; --tile-faint: rgba(0,40,10,.65); --dot: #1d4ed8; }
+  /* Prateleira: os ícones ficam em pé numa prateleira de vidro que afunila para o fundo. */
+  [data-theme="prateleira"] { --bar: transparent; --edge: transparent; --edge2: transparent; --shadow: none; --tile: rgba(255,255,255,.22); --tile-ink: #fff; --tile-faint: rgba(255,255,255,.75); --dot: #fff; }
+  /* Vidro líquido: quase sem cor, o papel de parede aparece nítido, e a borda pega luz. */
+  [data-theme="vidro-liquido"] { --bar: linear-gradient(180deg, rgba(255,255,255,.16), rgba(255,255,255,.05) 55%, rgba(255,255,255,.1)); --edge: rgba(255,255,255,.75); --edge2: rgba(255,255,255,.22); --shadow: 0 10px 30px rgba(0,0,0,.22); --radius: calc(var(--s) * .62); --tile: rgba(255,255,255,.16); --tile-ink: #fff; --tile-faint: rgba(255,255,255,.8); --dot: #fff; }
   [data-theme="flutuante"] { --bar: transparent; --edge: transparent; --edge2: transparent; --shadow: none; --tile: rgba(20,20,24,.5); --tile-ink: #fff; --tile-faint: rgba(255,255,255,.65); --dot: #fff; }
   [data-theme="faisca"] { --bar: rgba(14,12,10,.78); --edge: color-mix(in srgb, var(--tint) 40%, transparent); --edge2: rgba(0,0,0,.6); --tile: color-mix(in srgb, var(--tint) 12%, rgba(255,255,255,.06)); --tile-ink: #fff6ea; --tile-faint: rgba(255,240,220,.6); --dot: var(--tint); }
   [data-theme="halloween"] { --bar: linear-gradient(180deg, rgba(58,20,86,.94), rgba(26,8,40,.95)); --edge: #ff8a1f; --edge2: #6b2a00; --tile: rgba(255,138,31,.12); --tile-ink: #fff3e6; --tile-faint: rgba(255,210,170,.7); --dot: #ff8a1f; }
@@ -91,6 +95,25 @@
   [data-theme="cristal"] .it:not(.envs) .face { -webkit-box-reflect: below 1px linear-gradient(transparent 62%, rgba(255,255,255,.3)); }
   html.vert[data-theme="cristal"] .it:not(.envs) .face, html.top[data-theme="cristal"] .it:not(.envs) .face { -webkit-box-reflect: none; }
   #bg::before { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; background: var(--bartint, transparent); opacity: .4; }
+  #bg { opacity: var(--barop, 1); }
+  [data-theme="vidro-liquido"] #bg { box-shadow: inset 0 1.5px 0 var(--edge), inset 0 -1px 0 rgba(255,255,255,.3), inset 1px 0 0 rgba(255,255,255,.3), inset -1px 0 0 rgba(255,255,255,.18), inset 0 0 0 1px var(--edge2), inset 0 0 14px rgba(255,255,255,.12); }
+  [data-theme="vidro-liquido"] #bg::after { opacity: 1; background: radial-gradient(120% 140% at 12% -30%, rgba(255,255,255,.38), transparent 42%), radial-gradient(90% 120% at 92% 130%, rgba(255,255,255,.16), transparent 45%); }
+  [data-theme="vidro-liquido"] .it .face, [data-theme="prateleira"] .it .face { text-shadow: 0 1px 2px rgba(0,0,0,.35); }
+  /* A prateleira: um trapézio de vidro no pé da barra, com a beirada da frente acesa. */
+  [data-theme="prateleira"] #bg::after { opacity: 1; top: auto; height: 50%; border-radius: 0; clip-path: polygon(6% 0, 94% 0, 100% calc(100% - 7px), 100% 100%, 0 100%, 0 calc(100% - 7px));
+    background: linear-gradient(180deg, rgba(255,255,255,.8) 0 1.5px, rgba(236,243,252,.62) 2px, rgba(205,220,240,.5) 45%, rgba(176,196,224,.55) calc(100% - 8px), #fff calc(100% - 7px), rgba(225,235,248,.9) calc(100% - 5px), rgba(130,152,186,.9) 100%);
+    filter: drop-shadow(0 4px 6px rgba(0,0,0,.25)); }
+  [data-theme="prateleira"] #lift { box-shadow: none; }
+  [data-theme="prateleira"] #dock { margin-bottom: calc(var(--s) * .2); }
+  [data-theme="prateleira"] .it:not(.envs) .face { -webkit-box-reflect: below 1px linear-gradient(transparent 70%, rgba(255,255,255,.32)); }
+  html.vert[data-theme="prateleira"] #bg::after { top: 0; bottom: 0; height: auto; width: 44%; clip-path: polygon(0 0, 100% 5%, 100% 95%, 0 100%); background: linear-gradient(90deg, rgba(150,170,200,.75) 0 3px, rgba(255,255,255,.85) 4px, rgba(190,208,232,.38) 30%, rgba(232,240,250,.5) calc(100% - 2px), rgba(255,255,255,.75) calc(100% - 1.5px)); }
+  html.vert.right[data-theme="prateleira"] #bg::after { left: auto; right: 0; transform: scaleX(-1); }
+  html.vert:not(.right)[data-theme="prateleira"] #bg::after { right: auto; }
+  html.top[data-theme="prateleira"] #bg::after { top: 0; bottom: auto; transform: scaleY(-1); }
+  html.vert[data-theme="prateleira"] .it:not(.envs) .face, html.top[data-theme="prateleira"] .it:not(.envs) .face { -webkit-box-reflect: none; }
+  /* Reflexos pedidos em Ajustar o tema (ou tirados). */
+  :root.refl-on:not(.vert):not(.top) .it:not(.envs) .face { -webkit-box-reflect: below 2px linear-gradient(transparent 60%, rgba(255,255,255,.28)); }
+  :root.refl-off .it .face { -webkit-box-reflect: none !important; }
   #bg::after { content: ""; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; opacity: 0; transition: opacity .3s; }
   [data-theme="faisca"] #bg::after { opacity: var(--glow, 0); background: radial-gradient(circle calc(var(--s) * 2.6) at var(--mx, 50%) 110%, color-mix(in srgb, var(--tint) 55%, transparent), transparent 70%); }
   [data-theme="faisca"] #bg { box-shadow: inset 0 1px 0 color-mix(in srgb, var(--tint) 55%, transparent), inset 0 0 0 1px var(--edge); }
@@ -871,7 +894,7 @@ const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
 const THEMES = [
-  ["vidro", t("Vidro")], ["grafite", t("Grafite")], ["faisca", "Faísca"], ["flutuante", t("Flutuante")],
+  ["vidro", t("Vidro")], ["vidro-liquido", t("Vidro líquido")], ["grafite", t("Grafite")], ["faisca", "Faísca"], ["flutuante", t("Flutuante")], ["prateleira", t("Prateleira")],
   ["neon", t("Neon")], ["papel", t("Papel")], ["canarinho", t("Canarinho")], ["meia-noite", t("Meia-noite")], ["cristal", t("Cristal")], ["foguete", t("Foguete")],
   ["natal", t("Natal")], ["noite-de-neve", t("Noite de neve")], ["bengala", t("Bengala doce")],
   ["halloween", t("Halloween")], ["noite-assombrada", t("Noite assombrada")], ["doces", t("Doces")],
@@ -1552,6 +1575,14 @@ function render() {
   lk.bartint ? root.setProperty("--bartint", lk.bartint) : root.removeProperty("--bartint");
   const O = { fino: "rgba(127,127,127,.45)", cor: "var(--tint)" }[lk.outline];
   O ? root.setProperty("--edge2", O) : root.removeProperty("--edge2");
+  lk.baropacity ? root.setProperty("--barop", lk.baropacity) : root.removeProperty("--barop");
+  const G = { sem: "none", forte: "0 0 18px color-mix(in srgb, var(--tint) 65%, transparent), 0 10px 30px rgba(0,0,0,.35)" }[lk.glow];
+  G ? root.setProperty("--shadow", G) : root.removeProperty("--shadow");
+  document.documentElement.classList.toggle("refl-on", lk.reflect === "sim");
+  document.documentElement.classList.toggle("refl-off", lk.reflect === "nao");
+  // O ponto do app aberto na cor do ambiente em uso.
+  const envc = s.envs.length && (s.envs[s.active] || {}).color || ENV_COLORS[s.active % ENV_COLORS.length];
+  lk.indcolor === "ambiente" ? root.setProperty("--dot", envc) : root.removeProperty("--dot");
   const dock = $("dock");
   const pack = lk.pack || (lk.plates ? "placas" : "original");
   for (const k of ["placas", "mono", "faisca"]) dock.classList.toggle("pack-" + k, pack === k);
@@ -2453,11 +2484,12 @@ function settingsPanel(tab = "aparencia") {
       <div class="setrow"><span>${t("Tema da época")}</span>${seg("seasonal", [[false, t("Não")], [true, t("Sim")]], !!lk.seasonal)}</div>
       ${fam(theme()) === "natal" ? `<div class="setrow"><span>${t("Neve")}</span>${seg("snow", [["leve", t("Leve")], [undefined, t("Normal")], ["nevasca", t("Nevasca")]])}</div>` : ""}
       <h3>${t("Barra")}</h3>
-      <div class="setrow packrow"><span>${t("Tamanho")}</span><input type="range" min="36" max="80" step="2" value="${wantSize()}" data-ev="input" data-h="${on((e) => { S.state.look.size = +e.target.value; render(); clearTimeout(S.sizeT); S.sizeT = setTimeout(() => ipc("look:" + JSON.stringify(S.state.look)), 300); })}"><button class="link" data-h="${on(() => { setLook({ size: null }); showPop(settingsPanel(tab)); })}">${t("Automático") + (lk.size ? "" : " ✓")}</button></div>
+      <div class="setrow packrow"><span>${t("Tamanho")}</span><input type="range" min="32" max="96" step="2" value="${wantSize()}" data-ev="input" data-h="${on((e) => { S.state.look.size = +e.target.value; render(); clearTimeout(S.sizeT); S.sizeT = setTimeout(() => ipc("look:" + JSON.stringify(S.state.look)), 300); })}"><button class="link" data-h="${on(() => { setLook({ size: null }); showPop(settingsPanel(tab)); })}">${t("Automático") + (lk.size ? "" : " ✓")}</button></div>
       <div class="setrow"><span>${t("Posição")}</span>${seg("position", [["baixo", t("Embaixo")], ["topo", t("Em cima")], ["esquerda", t("À esquerda")], ["direita", t("À direita")]])}</div>
       <div class="setrow"><span>${t("Ao passar o mouse")}</span>${seg("effect", [["ampliar", t("Ampliar")], ["crescer", t("Crescer")], ["nada", t("Nada")]])}</div>
       <div class="setrow"><span>${t("Ao abrir um app")}</span>${seg("launch", [["pular", t("Pular")], ["pulsar", t("Pulsar")], ["tremer", t("Tremer")], ["nada", t("Nada")]])}</div>
       <div class="setrow"><span>${t("App aberto")}</span>${seg("indicator", [["ponto", t("Ponto")], ["linha", t("Linha")]])}</div>
+      <div class="setrow"><span>${t("Cor do ponto")}</span>${seg("indcolor", [[undefined, t("Do tema")], ["ambiente", t("Do ambiente")]])}</div>
       <div class="setrow"><span>${t("Estilo dos ícones")}</span>${seg("pack", [["original", t("Original")], ["placas", t("Placas")], ["mono", t("Mono")], ["faisca", t("Na cor dela")]], lk.pack || (lk.plates ? "placas" : "original"))}</div>
       <div class="setrow packrow"><span>${t("Pacote de ícones")}</span>${S.packs && S.packs.length ? seg("iconpack", [[null, t("Nenhum")], ...S.packs.slice(0, 6).map(n => [n, esc(n)])], lk.iconpack || null) : `<span class="muted" style="font-size:12px">${t("Nenhum ainda")}</span>`}<button class="link" title="${t("Cada pasta lá dentro é um pacote; cada imagem tem o nome do app (code.png, spotify.svg)")}" data-h="${on(() => { ipc("packdir"); S.packs = undefined; })}">${t("Abrir pasta")}</button></div>
       <div class="setrow"><span>${t("Movimento")}</span>${seg("motion", [[undefined, t("Normal")], ["minimo", t("Mínimo")]])}</div>
@@ -2467,7 +2499,11 @@ function settingsPanel(tab = "aparencia") {
       <h3>${t("Ajustar o tema")}</h3>
       <div class="setrow"><span>${t("Cantos")}</span>${seg("corners", [[undefined, t("Do tema")], ["retos", t("Retos")], ["suaves", t("Suaves")], ["redondos", t("Redondos")]])}</div>
       <div class="setrow"><span>${t("Cor da barra")}</span><div class="swatches">${[null, "#0a84ff", "#30d158", "#ff9f0a", "#ff375f", "#bf5af2", "#5e5ce6", "#8e8e93"].map(c => `<span class="swatch${(lk.bartint || null) === c ? " on" : ""}${c ? "" : " none"}" title="${c ? c : t("Do tema")}" style="${c ? `background:${c}` : ""}" data-h="${on(() => { setLook({ bartint: c }); showPop(settingsPanel(tab)); })}"></span>`).join("")}</div></div>
-      <div class="setrow"><span>${t("Contorno")}</span>${seg("outline", [[undefined, t("Do tema")], ["fino", t("Fino")], ["cor", t("Na cor dela")]])}</div>`;
+      <div class="setrow"><span>${t("Contorno")}</span>${seg("outline", [[undefined, t("Do tema")], ["fino", t("Fino")], ["cor", t("Na cor dela")]])}</div>
+      <div class="setrow packrow"><span>${t("Opacidade")}</span><input type="range" min="30" max="100" step="5" value="${Math.round((lk.baropacity || 1) * 100)}" data-ev="input" data-h="${on(e => { const v = +e.target.value / 100; setLook({ baropacity: v >= 1 ? undefined : v }); })}"></div>
+      <div class="setrow"><span>${t("Brilho")}</span>${seg("glow", [[undefined, t("Do tema")], ["sem", t("Sem")], ["forte", t("Forte")]])}</div>
+      <div class="setrow"><span>${t("Reflexos")}</span>${seg("reflect", [[undefined, t("Do tema")], ["sim", t("Sim")], ["nao", t("Não")]])}</div>
+      <div class="setrow"><span></span><button class="link" data-h="${on(() => { setLook({ corners: undefined, bartint: null, outline: undefined, baropacity: undefined, glow: undefined, reflect: undefined }); showPop(settingsPanel(tab)); })}">${t("Restaurar o tema")}</button></div>`;
   } else if (tab === "widgets") {
     const name = id => (WIDGETS.find(w => w[0] === id) || [id, id])[1];
     const isWide = id => !!(WIDGETS.find(w => w[0] === id) || [])[2];
@@ -2532,7 +2568,8 @@ function miniBar(id) {
   const m = {
     vidro: "background:rgba(255,255,255,.45);border-radius:5px;backdrop-filter:blur(4px)", grafite: "background:rgba(16,16,20,.8);border-radius:5px",
     faisca: "background:rgba(14,12,10,.85);border-radius:5px;box-shadow:inset 0 1px 0 var(--tint),0 0 8px color-mix(in srgb,var(--tint) 60%,transparent)",
-    flutuante: "", neon: "background:#07050e;border-radius:7px;box-shadow:0 0 6px #00f0ff,inset 0 0 0 1px #ff2bd6", papel: "background:#fbfaf7;border-radius:3px",
+    flutuante: "", prateleira: "background:linear-gradient(transparent 55%,rgba(255,255,255,.85) 56%,rgba(190,208,232,.5) 90%,#fff);clip-path:polygon(0 0,100% 0,100% 100%,0 100%)",
+    "vidro-liquido": "background:linear-gradient(rgba(255,255,255,.22),rgba(255,255,255,.06));border-radius:7px;box-shadow:inset 0 1px 0 rgba(255,255,255,.8),inset 0 0 0 1px rgba(255,255,255,.3)", neon: "background:#07050e;border-radius:7px;box-shadow:0 0 6px #00f0ff,inset 0 0 0 1px #ff2bd6", papel: "background:#fbfaf7;border-radius:3px",
     canarinho: "background:linear-gradient(90deg,#ffd60a,#1ca048);border-radius:5px;box-shadow:inset 0 0 0 1px #1d4ed8", natal: "background:#145238;border-radius:5px;box-shadow:inset 0 0 0 1px #e2bb4a;border-top:2px solid #fff",
     halloween: "background:linear-gradient(#3a1456,#1a0828);border-radius:5px;box-shadow:inset 0 0 0 1px #ff8a1f,0 0 8px rgba(255,138,31,.5)",
     "meia-noite": "background:radial-gradient(1px 1px at 20% 35%,#fff,transparent),radial-gradient(1px 1px at 70% 60%,#fff,transparent),linear-gradient(#141838,#060818);border-radius:5px;box-shadow:inset 0 0 0 1px rgba(140,160,255,.45)",

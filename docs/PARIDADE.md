@@ -158,7 +158,7 @@ o Linux num Xvfb, sem placa de vídeo), tira prints e mede CPU e memória parada
 | Ambientes com apps próprios, troca por Ctrl+Alt+1–9, roda do mouse e clique | ✅ cores por ambiente, renomear, apagar, mandar app para outro |
 | Janelas acompanham o ambiente | ✅ opcional, em Ajustes › Ambientes |
 | Apps abertos depois de um separador | ✅ com nome do executável e ícone |
-| Indicador de app aberto | ✅ ponto ou linha; mais forte no app da frente |
+| Indicador de app aberto | ✅ ponto ou linha; mais forte no app da frente; na cor do tema ou na do ambiente em uso |
 | Clique traz a janela; clique no da frente minimiza | ✅ |
 | Shift+clique e botão do meio abrem janela nova | ✅ |
 | Ampliação como no Mac (vizinhos abrem espaço) | ✅ ampliar, crescer ou nada; widgets ampliam junto |
@@ -166,7 +166,7 @@ o Linux num Xvfb, sem placa de vídeo), tira prints e mede CPU e memória parada
 | Arrastar para reordenar, arrastar para fora para tirar | ✅ |
 | Menu do app (mostrar na pasta, manter, tirar, fechar janelas) | ✅ |
 | Ícones nítidos | ✅ ícone grande do Windows (até 256 px em tela de alta densidade), sem margem e em pixel inteiro, e opção de placas |
-| Tamanho da barra | ✅ automático pela altura do monitor, ou de 36 a 80 px |
+| Tamanho da barra | ✅ automático pela altura do monitor, ou de 32 a 96 px; no Mac, igual à Dock do macOS ou de 32 a 96 pt |
 | Auto-ocultar | ✅ não some com um painel aberto; atraso rápido, normal ou devagar |
 | Uma Dock por monitor | ✅ |
 | Botão Iniciar | ✅ widget Iniciar, com menu próprio (busca, fixados, recentes, todos os apps, energia) ou o do Windows |
@@ -179,10 +179,10 @@ o Linux num Xvfb, sem placa de vídeo), tira prints e mede CPU e memória parada
 ### Temas
 | Recurso | Estado |
 |---|---|
-| Temas | ✅ Vidro (claro e escuro), Grafite, Faísca (brilho que segue o mouse), Flutuante (com reflexo), Neon, Papel, Canarinho, Meia-noite (com estrelas), Cristal (prateleira de vidro com reflexo) e Foguete |
+| Temas | ✅ Vidro (claro e escuro), Vidro líquido (quase sem cor, o papel de parede nítido atrás e a borda pegando luz; tinge com a cor da barra), Grafite, Faísca (brilho que segue o mouse), Flutuante (com reflexo), Prateleira (os ícones em pé numa prateleira 3D de vidro que afunila para o fundo, com reflexo), Neon, Papel, Canarinho, Meia-noite (com estrelas), Cristal e Foguete |
 | Temas de cinema | ✅ Juízo Final (placas de ferro com rebites e faíscas verdes que sobem), Armadura (metal vermelho e dourado com núcleo brilhante), Mutante (azul com painéis amarelos), Galáxia e Lado sombrio (estrelas e lâmina de luz azul ou vermelha) e Magia em quatro casas (escarlate, esmeralda, safira e âmbar, com velas flutuando que tremulam). As animações rodam uns segundos de tempos em tempos e param com o movimento mínimo. No Mac, no Windows e no Linux |
 | Temas de época | ✅ Natal, Noite de neve e Bengala doce (neve caindo e pisca-pisca); Halloween, Noite assombrada e Doces (abóboras, teia e morcegos). "Tema da época" liga o Natal e o Halloween sozinho na data |
-| Ajustar cores, borda e cantos de cada tema | ✅ cantos, cor da barra e contorno por cima de qualquer tema |
+| Ajustar cores, borda e cantos de cada tema | ✅ cantos, cor da barra, contorno, opacidade, brilho e reflexos por cima de qualquer tema, e "Restaurar o tema". No Mac, no Windows e no Linux |
 
 ### Widgets
 | Recurso | Estado |
@@ -232,7 +232,7 @@ Feita em SwiftUI (`Dock.swift` e `DockWidgets.swift`), sem página web, para gas
 |---|---|
 | Estações com apps próprios, segue os Ajustes de Mesa e Dock, substitui a Dock do macOS | ✅ |
 | Barra cabe na tela | ✅ ícones encolhem até 16 pt e voltam ao tamanho dos Ajustes |
-| Temas | ✅ Vidro escuro e claro, Grafite, Faísca, Flutuante (com reflexo dos ícones), Neon, Papel, Canarinho, Meia-noite, Cristal, Foguete, Natal, Noite de neve, Bengala doce, Halloween, Noite assombrada, Doces, Juízo Final, Armadura, Mutante, Galáxia, Lado sombrio e as quatro Magias; tema próprio por estação; tema da época liga sozinho. "Ajustar o tema" troca cantos, cor da barra e contorno |
+| Temas | ✅ Vidro escuro e claro, Vidro líquido, Grafite, Faísca, Flutuante (com reflexo dos ícones), Prateleira (3D, com reflexo), Neon, Papel, Canarinho, Meia-noite, Cristal, Foguete, Natal, Noite de neve, Bengala doce, Halloween, Noite assombrada, Doces, Juízo Final, Armadura, Mutante, Galáxia, Lado sombrio e as quatro Magias; tema próprio por estação; tema da época liga sozinho. "Ajustar o tema" troca cantos, cor da barra, contorno, opacidade, brilho e reflexos, com "Restaurar o tema" |
 | Pacotes de ícones | ✅ a mesma pasta do Windows (`Application Support/Oficina/icones`) |
 | Widgets | ✅ 38: uso do Claude, do Codex e do OpenCode, cronômetro, relógio mundial, progresso do tempo, layout do teclado, contribuições no GitHub, Atalhos, relógio digital e analógico, clima, agenda, lembretes, tarefas, nota, sistema, bateria, foco, água, GitHub, conta-gotas, área de transferência, emojis, música, conversor, temporizador, contagem regressiva, rede, captura de tela, favoritos, coleção de apps, AirDrop, prateleira, travar o teclado, ventoinhas, Downloads e Lixeira. Botão direito troca tema e widgets |
 | Pilha de widgets, conversor, música | ✅ a roda do mouse troca o widget da pilha; música do app Música e do Spotify, pelo aviso do próprio player |

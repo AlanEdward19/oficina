@@ -38,6 +38,34 @@ struct DockThemeArt: View {
                     ctx.fill(Path(ellipseIn: CGRect(x: x, y: y, width: r * 2, height: r * 2)), with: .color(.white.opacity(0.35 + DockSnow.noise(i, 4) * 0.5)))
                 }
             }
+        case .prateleira:
+            // A prateleira de vidro: um trapézio que afunila para o fundo, com a beirada da frente acesa.
+            Canvas { ctx, size in
+                guard !vertical else { return }
+                let h = size.height * 0.5, top = size.height - h, inset = size.width * 0.06
+                var shelf = Path()
+                shelf.move(to: CGPoint(x: inset, y: top))
+                shelf.addLine(to: CGPoint(x: size.width - inset, y: top))
+                shelf.addLine(to: CGPoint(x: size.width, y: size.height - 7))
+                shelf.addLine(to: CGPoint(x: 0, y: size.height - 7))
+                shelf.closeSubpath()
+                ctx.fill(shelf, with: .linearGradient(Gradient(colors: [Color(red: 0.93, green: 0.95, blue: 0.99).opacity(0.62), Color(red: 0.69, green: 0.77, blue: 0.88).opacity(0.55)]),
+                                                      startPoint: CGPoint(x: 0, y: top), endPoint: CGPoint(x: 0, y: size.height - 7)))
+                ctx.fill(Path(CGRect(x: inset, y: top, width: size.width - inset * 2, height: 1.5)), with: .color(.white.opacity(0.8)))
+                ctx.fill(Path(CGRect(x: 0, y: size.height - 7, width: size.width, height: 7)),
+                         with: .linearGradient(Gradient(colors: [.white, Color(red: 0.88, green: 0.92, blue: 0.97), Color(red: 0.51, green: 0.6, blue: 0.73)]),
+                                               startPoint: CGPoint(x: 0, y: size.height - 7), endPoint: CGPoint(x: 0, y: size.height)))
+            }
+        case .vidroLiquido:
+            // O vidro líquido: quase sem cor, com a luz batendo no canto de cima e um brilho fraco embaixo.
+            Canvas { ctx, size in
+                ctx.fill(Path(CGRect(origin: .zero, size: size)), with: .radialGradient(Gradient(colors: [.white.opacity(0.38), .clear]),
+                                                                                         center: CGPoint(x: size.width * 0.12, y: -size.height * 0.3), startRadius: 0, endRadius: size.width * 0.3))
+                ctx.fill(Path(CGRect(origin: .zero, size: size)), with: .radialGradient(Gradient(colors: [.white.opacity(0.16), .clear]),
+                                                                                         center: CGPoint(x: size.width * 0.92, y: size.height * 1.3), startRadius: 0, endRadius: size.width * 0.25))
+                ctx.fill(Path(CGRect(x: 0, y: 0, width: size.width, height: 1.5)), with: .color(.white.opacity(0.75)))
+                ctx.fill(Path(CGRect(x: 0, y: size.height - 1, width: size.width, height: 1)), with: .color(.white.opacity(0.3)))
+            }
         case .galaxia, .ladoSombrio:
             // Estrelas e uma lâmina de luz na beirada de cima.
             Canvas { ctx, size in
