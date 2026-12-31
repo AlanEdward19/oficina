@@ -330,3 +330,20 @@ pids=$(pgrep -f "$app/Contents/MacOS" | tr '\n' ',' | sed 's/,$//')
 echo "== parada, 60 s, todos os widgets (% de um núcleo; média de amostras de 5 s) ==" >> "$out/relatorio.txt"
 top -l 13 -s 5 -stats pid,command,cpu,mem -pid ${pids//,/ -pid } | awk '/^PID/{n++; next} n>1 && $2 ~ /^(Oficina|oficinad)$/ {c[$2]+=$3; k[$2]++; m[$2]=$4} END {for (p in c) printf "%7.2f%%  %s  %s\n", c[p]/k[p], m[p], p}' >> "$out/relatorio.txt"
 stop
+
+# Uma Dock em cada monitor: o runner só tem uma tela, então um monitor virtual
+# faz o segundo; com "Em todos os monitores" ligado, os dois ganham uma Dock.
+if clang -fobjc-arc -framework Foundation -framework CoreGraphics -o /tmp/tela2 "$here/tela2.m" 2>> "$out/relatorio.txt"; then
+  /tmp/tela2 1280 720 >> "$out/relatorio.txt" 2>&1 & tela=$!
+  sleep 4
+  swift -e 'import AppKit; for s in NSScreen.screens { print("monitor:", s.localizedName, Int(s.frame.minX), Int(s.frame.minY), Int(s.frame.width), Int(s.frame.height)) }' >> "$out/relatorio.txt" 2>&1
+  defaults write $id dockTheme -string vidro
+  defaults write $id dockAllScreens -bool true
+  start 20
+  /tmp/mouse $((W / 2)) 200; sleep 2
+  swift -e 'import AppKit; let l = CGWindowListCopyWindowInfo([.optionOnScreenOnly], kCGNullWindowID) as? [[String: Any]] ?? []; for w in l where (w[kCGWindowOwnerName as String] as? String) == "Oficina" && (w[kCGWindowLayer as String] as? Int ?? 0) > 0 { let b = w[kCGWindowBounds as String] as? [String: Double] ?? [:]; if (b["Height"] ?? 0) > 40 { print("janela da Oficina:", Int(b["X"] ?? 0), Int(b["Y"] ?? 0), Int(b["Width"] ?? 0), Int(b["Height"] ?? 0)) } }' >> "$out/relatorio.txt" 2>&1
+  screencapture -x "$out/rodada7-monitor-1.png" "$out/rodada7-monitor-2.png"
+  stop
+  defaults delete $id dockAllScreens
+  kill $tela 2>/dev/null
+fi
