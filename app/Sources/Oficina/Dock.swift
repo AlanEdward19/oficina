@@ -661,10 +661,10 @@ struct DockView: View {
     }
 
     var body: some View {
-        bar.environment(\.dockIconStyle, prefs.iconStyle)
+        dockContent.environment(\.dockIconStyle, prefs.iconStyle)
     }
 
-    @ViewBuilder private var bar: some View {
+    @ViewBuilder private var dockContent: some View {
         let gap = dockGap(look.tile)
         let layout = vertical ? AnyLayout(VStackLayout(spacing: gap)) : AnyLayout(HStackLayout(alignment: .bottom, spacing: gap))
         layout {
