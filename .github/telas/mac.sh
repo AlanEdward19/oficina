@@ -9,6 +9,7 @@ here="$(cd "$(dirname "$0")" && pwd)"
 id=dev.oficina.app
 swiftc -O -o /tmp/mouse "$here/mouse.swift"
 swiftc -O -o /tmp/notify "$here/notify.swift"
+swiftc -O -o /tmp/drag "$here/drag.swift"
 open -a TextEdit; open -a Calculator; sleep 3
 # Cidade fixa para o clima (São Paulo), sem pedir localização.
 city=$(printf '{"name":"São Paulo","lat":-23.55,"lon":-46.63}' | xxd -p | tr -d '\n')
@@ -129,6 +130,30 @@ screencapture -x "$out/rodada7-estacao-icone-pelagem.png"
 stop
 defaults delete $id dockPet; defaults delete $id dockPetCoat; defaults delete $id dockPetSize
 rm -rf "$icons"; cp /tmp/dock-antes.json "$HOME/Library/Application Support/Oficina/dock.json"
+
+# Arrastar o Mail para longe da Dock tira ele da estação (com a fumacinha).
+defaults write $id dockTheme -string vidro
+start 18
+/tmp/drag 196 735 520 300; sleep 3
+screencapture -x "$out/rodada7-arrastou-mail-para-fora.png"
+stop
+python3 -c 'import json,sys; d=json.load(open(sys.argv[1])); print("Mail na estação depois de arrastar para fora:", "com.apple.mail" in d["environments"][0]["apps"])' "$HOME/Library/Application Support/Oficina/dock.json" >> "$out/relatorio.txt" 2>&1
+cp /tmp/dock-antes.json "$HOME/Library/Application Support/Oficina/dock.json"
+
+# Ocultar "quando uma janela encosta": sem janela perto da barra ela fica à
+# mostra; a Calculadora volta no canto de baixo, encosta na barra e ela some.
+defaults write $id dockSmartHide -bool true
+pkill -x Calculator; sleep 2
+OFICINA_DOCK_OCULTA=1 "$app/Contents/MacOS/Oficina" >> "$out/oficina-saida.txt" 2>> "$out/oficina-erros.txt" &
+pid=$!
+sleep 14
+/tmp/mouse $((W / 2)) 200; sleep 3
+screencapture -x "$out/rodada7-ocultar-sem-janela.png"
+open -a Calculator; sleep 5
+/tmp/mouse $((W / 2)) 200; sleep 3
+screencapture -x "$out/rodada7-ocultar-com-janela.png"
+stop
+defaults delete $id dockSmartHide
 
 # Neve que acumulou em cima da barra, com os dois bonecos de neve.
 defaults write $id dockTheme -string noite-de-neve
