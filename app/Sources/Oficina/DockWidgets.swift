@@ -2,6 +2,7 @@ import AppKit
 import EventKit
 import IOKit.ps
 import SwiftUI
+import UniformTypeIdentifiers
 
 // Temas e widgets da Dock do Mac, os mesmos da Dock do Windows, feitos em
 // SwiftUI. Nada fica verificando em ciclo curto: cada widget mede só quando
@@ -1509,6 +1510,25 @@ struct DockWidgetsRow: View {
                     .font(.system(size: size * 0.44, weight: .regular))
                     .opacity(0.85)
             }
+        }
+        // Soltar na Lixeira: um ícone da Dock sai da estação; arquivos vão para a Lixeira.
+        .onDrop(of: [.plainText, .fileURL], isTargeted: nil) { items in
+            for item in items {
+                if item.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) {
+                    _ = item.loadObject(ofClass: URL.self) { url, _ in
+                        guard let url else { return }
+                        DispatchQueue.main.async {
+                            NSWorkspace.shared.recycle([url]) { _, _ in self.feeds.loadTrash() }
+                        }
+                    }
+                } else {
+                    _ = item.loadObject(ofClass: NSString.self) { text, _ in
+                        guard let s = text as? String, s.hasPrefix("oficina-app:") else { return }
+                        DispatchQueue.main.async { self.store.unpin(String(s.dropFirst("oficina-app:".count))) }
+                    }
+                }
+            }
+            return !items.isEmpty
         }
     }
 

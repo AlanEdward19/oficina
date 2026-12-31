@@ -164,6 +164,8 @@ o Linux num Xvfb, sem placa de vídeo), tira prints e mede CPU e memória parada
 | Ampliação como no Mac (vizinhos abrem espaço) | ✅ ampliar, crescer ou nada; widgets ampliam junto |
 | Animação ao abrir | ✅ pular, pulsar, tremer ou nada (no Mac também, em Ajustes › Ao abrir um app) |
 | Arrastar para reordenar, arrastar para fora para tirar | ✅ |
+| Foco pelo teclado | ✅ Ctrl+Alt+D leva o foco para a Dock: as setas andam pelos ícones, Enter abre, Esc volta ao app de antes |
+| Cópias de segurança | ✅ uma cópia dos ambientes por dia (as 14 mais novas), Restaurar nos Ajustes › Ambientes; Exportar para Downloads e Importar em outro computador |
 | Busca nos Ajustes | ✅ um campo no topo procura em todas as abas e mostra só as linhas que batem |
 | Ambiente seguinte e anterior pelo teclado | ✅ Ctrl+Alt+PageDown e PageUp, dando a volta (no Mac, ⌃⌥PageDown e PageUp) |
 | Menu do app (mostrar na pasta, manter, tirar, fechar janelas) | ✅ |
@@ -244,6 +246,7 @@ Feita em SwiftUI (`Dock.swift` e `DockWidgets.swift`), sem página web, para gas
 | Ao passar o mouse | ✅ igual à Dock do macOS, ampliar (os vizinhos crescem um pouco), crescer ou nada |
 | Trocar de estação com a roda do mouse | ✅ em cima das estações, ou com ⌘ em qualquer ponto da Dock |
 | Abrir ao iniciar sessão | ✅ no menu da Faísca › Dock |
+| Arrastar na Dock | ✅ arrastar um ícone reordena; soltar um app do Finder fixa ele ali; soltar um ícone na Lixeira tira da estação e soltar arquivos manda para a Lixeira |
 | Foco pelo teclado | ✅ ⌃⌥D leva o foco para a Dock: as setas andam pelos apps, Return ou Espaço abrem, Esc volta ao app de antes |
 | Atalhos | ✅ widget que lista os Atalhos do macOS e roda o escolhido, pelo `shortcuts` do sistema |
 | Bandeja ao arrastar arquivos (Drop Zone) | ✅ ao arrastar arquivos de qualquer app, uma bandeja de vidro aparece no canto de baixo à esquerda; soltou, vão para a Prateleira. Desliga no botão direito da Dock |

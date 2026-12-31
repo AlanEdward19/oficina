@@ -112,6 +112,40 @@ fn file(dir: &Path) -> PathBuf {
     dir.join("dock.json")
 }
 
+/// Uma cópia por dia do `dock.json` em `copias/`, as 14 mais novas. O nome é o
+/// dia (dias desde 1970), para a página escrever a data no idioma dela.
+pub fn backup(dir: &Path) {
+    let Ok(bytes) = fs::read(file(dir)) else { return };
+    if serde_json::from_slice::<Dock>(&bytes).map(|d| d.envs.is_empty()).unwrap_or(true) {
+        return;
+    }
+    let copies = dir.join("copias");
+    let today = crate::system::now() / 86_400;
+    let _ = fs::create_dir_all(&copies);
+    let _ = fs::write(copies.join(format!("dock-{today}.json")), &bytes);
+    for old in backups(dir).into_iter().skip(14) {
+        let _ = fs::remove_file(copies.join(format!("dock-{old}.json")));
+    }
+}
+
+/// Os dias que têm cópia, do mais novo para o mais velho.
+pub fn backups(dir: &Path) -> Vec<u64> {
+    let mut days: Vec<u64> = fs::read_dir(dir.join("copias"))
+        .map(|r| r.flatten().filter_map(|e| e.file_name().to_str()?.strip_prefix("dock-")?.strip_suffix(".json")?.parse().ok()).collect())
+        .unwrap_or_default();
+    days.sort_unstable_by(|a, b| b.cmp(a));
+    days
+}
+
+/// Lê uma Dock guardada (cópia do dia ou arquivo importado); só serve se tiver ambientes.
+pub fn parse(bytes: &[u8]) -> Option<Dock> {
+    serde_json::from_slice::<Dock>(bytes).ok().filter(|d| !d.envs.is_empty() && (d.look.is_null() || valid_look(&d.look)))
+}
+
+pub fn restore(dir: &Path, day: u64) -> Option<Dock> {
+    parse(&fs::read(dir.join("copias").join(format!("dock-{day}.json"))).ok()?)
+}
+
 impl Dock {
     /// Abre a Dock salva; na primeira vez monta Trabalho e Pessoal com o que achar.
     pub fn open(dir: &Path) -> Self {
@@ -802,6 +836,24 @@ pub fn base64(data: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn copias_de_seguranca() {
+        // Pasta própria, nunca a pasta de dados de verdade.
+        let dir = std::env::temp_dir().join(format!("oficina-copias-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        backup(&dir);
+        assert!(backups(&dir).is_empty(), "sem dock.json não há cópia");
+        let d = Dock { envs: vec![Env { name: "Trabalho".into(), apps: Vec::new(), color: None, theme: None }], ..Dock::default() };
+        d.save(&dir);
+        backup(&dir);
+        let days = backups(&dir);
+        assert_eq!(days, vec![crate::system::now() / 86_400]);
+        assert_eq!(restore(&dir, days[0]).map(|r| r.envs.len()), Some(1));
+        assert!(parse(b"{\"envs\": []}").is_none(), "sem ambientes não serve");
+        assert!(parse(b"nada").is_none());
+        let _ = fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn png_valido() {

@@ -1,6 +1,7 @@
 import AppKit
 import Carbon.HIToolbox
 import Combine
+import UniformTypeIdentifiers
 import SwiftUI
 
 // MARK: Modelo
@@ -242,6 +243,23 @@ final class DockStore: ObservableObject {
         guard !envs[active].apps.contains(id) else { return }
         envs[active].apps.append(id)
         save()
+    }
+
+    /// Arrastar na Dock: põe o app (fixado ou não) antes de `before`, ou no fim.
+    func place(_ id: String, before: String?) {
+        guard id != before else { return }
+        var apps = envs[active].apps
+        apps.removeAll { $0 == id }
+        let at = before.flatMap { apps.firstIndex(of: $0) } ?? apps.count
+        apps.insert(id, at: at)
+        envs[active].apps = apps
+        save()
+    }
+
+    /// Um app solto na Dock vindo do Finder: o identificador dele, se for um app.
+    static func bundleID(_ url: URL) -> String? {
+        guard url.pathExtension == "app" else { return nil }
+        return Bundle(url: url)?.bundleIdentifier
     }
 
     func unpin(_ id: String) {
@@ -561,6 +579,28 @@ struct DockView: View {
         }
     }
 
+    /// Recebe o que foi solto na Dock: um ícone da própria Dock (reordena) ou apps do Finder (fixa).
+    private func dropApps(_ items: [NSItemProvider], before: String?) -> Bool {
+        var took = false
+        for item in items {
+            if item.canLoadObject(ofClass: NSString.self), !item.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier) {
+                took = true
+                _ = item.loadObject(ofClass: NSString.self) { text, _ in
+                    guard let s = text as? String, s.hasPrefix("oficina-app:") else { return }
+                    let id = String(s.dropFirst("oficina-app:".count))
+                    DispatchQueue.main.async { store.place(id, before: before) }
+                }
+            } else if item.canLoadObject(ofClass: URL.self) {
+                took = true
+                _ = item.loadObject(ofClass: URL.self) { url, _ in
+                    guard let url, let id = DockStore.bundleID(url) else { return }
+                    DispatchQueue.main.async { store.place(id, before: before) }
+                }
+            }
+        }
+        return took
+    }
+
     private var hovered: String? {
         guard let p = pointer.location else { return nil }
         switch look.edge {
@@ -591,6 +631,8 @@ struct DockView: View {
         // Flutuante: uma folga embaixo para o reflexo dos ícones aparecer.
         .padding(.bottom, reflects && !vertical ? 8 : 0)
         .background(bar)
+        // Solto na barra, fora de um ícone: o app vai para o fim da estação.
+        .onDrop(of: [.plainText, .fileURL], isTargeted: nil) { dropApps($0, before: nil) }
         .padding(headroomEdge, headroom)
         .overlay { if theme.family == .natal { DockSnow().onAppear { ScreenSnow.shared.update(on: ScreenSnow.wanted) }.onDisappear { ScreenSnow.shared.update(on: false) } } }
         .fixedSize()
@@ -700,6 +742,9 @@ struct DockView: View {
                 } animation: { _ in .easeInOut(duration: 0.13) }
         }
         .buttonStyle(.plain)
+        // Arrastar para reordenar; soltar um app do Finder em cima fixa ele ali.
+        .onDrag { NSItemProvider(object: ("oficina-app:" + app.id) as NSString) }
+        .onDrop(of: [.plainText, .fileURL], isTargeted: nil) { items in dropApps(items, before: app.id) }
         .overlay(alignment: runningDotAlignment) {
             let line = prefs.indicator == "linha"
             Capsule()

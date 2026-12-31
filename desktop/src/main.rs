@@ -717,6 +717,8 @@ enum UserEvent {
     /// O atalho "Perguntar sobre esta janela": o Iniciar abre já na pergunta.
     #[cfg(windows)]
     AskKey,
+    /// Ctrl+Alt+D: o foco do teclado vai para a Dock (setas, Enter, Esc).
+    FocusKey,
     /// Texto selecionado ou copiado (JSON), para a pergunta do Iniciar da Dock de um monitor.
     #[cfg(windows)]
     DockSel(usize, String),
@@ -1848,6 +1850,7 @@ fn main() {
     // A Dock, como no Mac: ambientes, apps fixados e a casinha da Faísca. Uma
     // por monitor, cada uma substituindo a barra de tarefas do seu monitor.
     let mut dock_data = dock::Dock::open(&data_dir());
+    dock::backup(&data_dir());
     let mut dock_icons: std::collections::HashMap<String, String> = std::collections::HashMap::new();
     let mut icons_loose: std::collections::HashSet<String> = std::collections::HashSet::new();
     let mut dock_peek_until: Option<Instant> = None;
@@ -2044,6 +2047,7 @@ fn main() {
     let mut hotkey_env: std::collections::HashMap<u32, usize> = std::collections::HashMap::new();
     let chat_key = HotKey::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::Space);
     let next_key = HotKey::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::PageDown);
+    let focus_key = HotKey::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyD);
     let prev_key = HotKey::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::PageUp);
     if let Some(m) = &hotkeys {
         let digits = [Code::Digit1, Code::Digit2, Code::Digit3, Code::Digit4, Code::Digit5, Code::Digit6, Code::Digit7, Code::Digit8, Code::Digit9];
@@ -2057,6 +2061,7 @@ fn main() {
         // Ctrl+Alt+PageDown e PageUp: ambiente seguinte e anterior, dando a volta.
         let _ = m.register(next_key);
         let _ = m.register(prev_key);
+        let _ = m.register(focus_key);
     }
     // "Perguntar sobre esta janela" (Win+Shift+F), ligado nos Ajustes › Windows.
     #[cfg(windows)]
@@ -2407,7 +2412,9 @@ fn main() {
                 if id == ask_key.id() {
                     let _ = proxy.send_event(UserEvent::AskKey);
                 }
-                if id == chat_key.id() {
+                if id == focus_key.id() {
+                    let _ = proxy.send_event(UserEvent::FocusKey);
+                } else if id == chat_key.id() {
                     match &chat {
                         Some((w, _)) if w.is_visible() => {
                             w.set_visible(false);
@@ -3003,6 +3010,32 @@ fn main() {
                         load_icons(files.into_iter().filter(|a| !dock_icons.contains_key(&a.path)).collect(), proxy.clone());
                     }
                     "file" => system::open_path(arg),
+                    // Cópias de segurança: lista, volta a uma, exporta para Downloads e importa.
+                    "backups" => {
+                        if let Some(d) = docks.get(i) {
+                            let _ = d.view.evaluate_script(&format!("Dock.backups({})", serde_json::json!(dock::backups(&data_dir()))));
+                        }
+                    }
+                    "restore" | "import" => {
+                        let got = if cmd == "restore" { arg.parse().ok().and_then(|day| dock::restore(&data_dir(), day)) } else { dock::parse(arg.as_bytes()) };
+                        if let Some(d) = got {
+                            dock::backup(&data_dir());
+                            let active = d.active.min(d.envs.len() - 1);
+                            (dock_data.envs, dock_data.active) = (d.envs, active);
+                            if !d.look.is_null() {
+                                dock_data.look = d.look;
+                            }
+                            changed = true;
+                        }
+                    }
+                    "export" => {
+                        if let Some(dir) = system::downloads_dir() {
+                            let path = dir.join(format!("oficina-dock-{}.json", system::now() / 86_400));
+                            if std::fs::write(&path, serde_json::to_vec_pretty(&dock_data).unwrap_or_default()).is_ok() {
+                                system::open_path(&dir.to_string_lossy());
+                            }
+                        }
+                    }
                     "folder" => {
                         if let Some(d) = system::downloads_dir() {
                             system::open_path(&d.to_string_lossy());
@@ -3542,6 +3575,30 @@ fn main() {
             Event::UserEvent(UserEvent::DockSel(i, json)) => {
                 if let Some(d) = docks.get(i) {
                     let _ = d.view.evaluate_script(&format!("Dock.frontSel({json})"));
+                }
+            }
+            Event::UserEvent(UserEvent::FocusKey) => {
+                // A Dock do monitor do mouse (ou a principal) recebe o foco do teclado.
+                let at = target.cursor_position().ok().and_then(|p| {
+                    docks.iter().position(|d| {
+                        let (o, s) = (d.monitor.position(), d.monitor.size());
+                        !d.off && p.x >= o.x as f64 && p.y >= o.y as f64 && p.x < o.x as f64 + s.width as f64 && p.y < o.y as f64 + s.height as f64
+                    })
+                });
+                if let (true, Some(d)) = (dock_data.visible, docks.get_mut(at.unwrap_or(home_dock))) {
+                    d.seen = Instant::now();
+                    dock_peek_until = Some(Instant::now() + Duration::from_secs(8));
+                    if d.hidden {
+                        bring_back(d, edge_of(&dock_data.look));
+                    }
+                    #[cfg(windows)]
+                    if let Some(before) = system::bring_front(hwnd_of(&d.win)) {
+                        start_from = Some(before);
+                    }
+                    #[cfg(not(windows))]
+                    d.win.set_focus();
+                    let _ = d.view.focus();
+                    let _ = d.view.evaluate_script("Dock.keys()");
                 }
             }
             #[cfg(windows)]

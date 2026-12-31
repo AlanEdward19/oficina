@@ -33,7 +33,7 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev libxdo-dev
       - name: Testes do app de desktop
         shell: bash
-        run: bash scripts/piso-de-testes.sh desktop 75
+        run: bash scripts/piso-de-testes.sh desktop 76
 
   windows:
     runs-on: windows-latest
@@ -44,7 +44,7 @@ jobs:
         run: bash scripts/piso-de-testes.sh core 184
       - name: Testes do app de desktop
         shell: bash
-        run: bash scripts/piso-de-testes.sh desktop 141
+        run: bash scripts/piso-de-testes.sh desktop 142
       - name: Testes do instalador
         shell: bash
         run: bash scripts/piso-de-testes.sh instalador 3
