@@ -2813,7 +2813,7 @@ function tour(i) {
   if (!st) return closePop();
   const last = i === steps.length - 1;
   showPop(`<div class="panel tour" style="width:320px"><div class="muted">${i + 1}/${steps.length}</div><h2>${st[1]}</h2><p>${st[2]}</p>
-    <div class="foot">${last ? "<span></span>" : `<button data-h="${on(closePop)}">${t("Pular")}</button>`}<button class="solid" data-h="${on(() => tour(i + 1))}">${last ? t("Pronto") : t("Próximo")}</button></div></div>`, document.querySelector(st[0]));
+    <div class="foot">${last ? "<span></span>" : `<button data-h="${on(closePop)}">${t("Agora não")}</button>`}<button class="solid" data-h="${on(() => tour(i + 1))}">${last ? t("Pronto") : t("Próximo")}</button></div></div>`, document.querySelector(st[0]));
 }
 
 let picks = [];

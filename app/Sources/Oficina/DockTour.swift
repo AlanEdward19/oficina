@@ -63,7 +63,7 @@ private struct DockTourCard: View {
             Text(step.2).font(.system(size: 13)).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
             HStack {
-                if !last { Button(tr("Pular"), action: done).buttonStyle(.plain).foregroundStyle(.secondary) }
+                if !last { Button(tr("Agora não"), action: done).buttonStyle(.plain).foregroundStyle(.secondary) }
                 Spacer()
                 Button(last ? tr("Pronto") : tr("Próximo")) {
                     if last { done() } else { withAnimation(.easeOut(duration: 0.18)) { model.step += 1 } }
