@@ -747,6 +747,8 @@ const UI: &[(&str, &str, &str)] = &[
     ("pet.html", "text/html; charset=utf-8", include_str!("../ui/pet.html")),
     ("chat.html", "text/html; charset=utf-8", include_str!("../ui/chat.html")),
     ("dock.html", "text/html; charset=utf-8", include_str!("../ui/dock.html")),
+    // A galeria de pacotes de ícones (scripts/galeria.py): a página e o Mac leem daqui.
+    ("galeria.json", "application/json", include_str!("../ui/galeria.json")),
     ("ilha.html", "text/html; charset=utf-8", include_str!("../ui/ilha.html")),
     ("app.js", "text/javascript; charset=utf-8", include_str!("../ui/app.js")),
     ("faisca.js", "text/javascript; charset=utf-8", include_str!("../ui/faisca.js")),

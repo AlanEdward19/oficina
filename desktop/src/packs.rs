@@ -65,6 +65,34 @@ pub fn load(dir: &Path, name: &str) -> BTreeMap<String, String> {
     out
 }
 
+/// A galeria que vem com a Oficina (gerada por `scripts/galeria.py`): desenhos
+/// próprios, um por tipo de app, vestidos de jeitos diferentes. Sem internet.
+const GALLERY: &str = include_str!("../../core/ui/galeria.json");
+
+/// Instala um pacote da galeria em `<dir>/<nome>/`: um SVG por app conhecido.
+/// Devolve quantos ícones escreveu (0 = pacote que não existe).
+pub fn install(dir: &Path, name: &str) -> usize {
+    let Ok(g) = serde_json::from_str::<serde_json::Value>(GALLERY) else { return 0 };
+    let Some(pack) = g["packs"].as_array().and_then(|l| l.iter().find(|p| p["name"] == name)) else { return 0 };
+    let (Some(icons), Some(apps)) = (pack["icons"].as_object(), g["apps"].as_object()) else { return 0 };
+    let folder = dir.join(name);
+    if std::fs::create_dir_all(&folder).is_err() {
+        return 0;
+    }
+    let mut n = 0;
+    for (app, glyph) in apps {
+        let Some(svg) = glyph.as_str().and_then(|g| icons.get(g)).and_then(|s| s.as_str()) else { continue };
+        // Só letras e números: o nome do arquivo não sai da pasta.
+        if app.is_empty() || key(app) != *app || !svg.starts_with("<svg") {
+            continue;
+        }
+        if std::fs::write(folder.join(format!("{app}.svg")), svg).is_ok() {
+            n += 1;
+        }
+    }
+    n
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -98,6 +126,22 @@ mod tests {
         assert!(icons["spotify"].starts_with("data:image/svg+xml;base64,"));
         assert!(load(&d, "../Neon").is_empty());
         assert!(load(&d, "nao-existe").is_empty());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn galeria_instala_um_pacote() {
+        let d = tmp("galeria");
+        assert_eq!(install(&d, "Não existe"), 0);
+        assert_eq!(install(&d, "../fora"), 0);
+        let n = install(&d, "Pastel");
+        assert!(n > 150, "instalou {n}");
+        assert!(list(&d).contains(&"Pastel".to_string()));
+        let icons = load(&d, "Pastel");
+        assert_eq!(icons.len(), n);
+        for app in ["code", "spotify", "explorer", "firefox", "safari", "finder"] {
+            assert!(icons[app].starts_with("data:image/svg+xml;base64,"), "{app}");
+        }
         let _ = std::fs::remove_dir_all(&d);
     }
 }

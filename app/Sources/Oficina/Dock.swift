@@ -1111,6 +1111,7 @@ final class DockController {
         if SystemDock.replacing { SystemDock.enforce() }
         apply()
         syncWidgets()
+        galleryFromEnv()
         // Instalação nova: o tour, uma vez (OFICINA_TOUR força, para os prints do CI).
         if store.fresh || ProcessInfo.processInfo.environment["OFICINA_TOUR"] != nil {
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
@@ -1123,6 +1124,25 @@ final class DockController {
     }
 
     private let tour = DockTour()
+
+    /// Para os prints do CI: instala e liga um pacote da galeria ao abrir.
+    private func galleryFromEnv() {
+        guard let name = ProcessInfo.processInfo.environment["OFICINA_GALERIA"] else { return }
+        Task { [weak self] in
+            // O núcleo pode ainda estar subindo: tenta por até 15 s.
+            var n = 0
+            for _ in 0..<15 {
+                n = await DockIconPacks.install(name)
+                if n > 0 { break }
+                try? await Task.sleep(nanoseconds: 1_000_000_000)
+            }
+            print("galeria \(name): \(n) ícones")
+            guard let self, n > 0 else { return }
+            self.store.prefs.iconPack = name
+            DockIconPacks.shared.select(name)
+            self.store.reloadIcons()
+        }
+    }
 
     /// O próximo lembrete: na hora, a Faísca fala e ele sai da lista.
     private func scheduleReminder() {

@@ -2092,6 +2092,13 @@ struct DockWidgetsRow: View {
                 }
             }
             Divider()
+            Menu(tr("Galeria de ícones")) {
+                ForEach(DockIconPacks.gallery, id: \.self) { name in
+                    Button(name) {
+                        Task { if await DockIconPacks.install(name) > 0 { setPack(name) } }
+                    }
+                }
+            }
             Button(tr("Abrir a pasta dos pacotes")) { DockIconPacks.openFolder() }
         }
         Menu(tr("Widgets")) {
@@ -2178,6 +2185,32 @@ final class DockIconPacks {
             if let url = files[k], let image = NSImage(contentsOf: url) { return image }
         }
         return nil
+    }
+}
+
+extension DockIconPacks {
+    /// Os pacotes da galeria que vem com a Oficina (core/ui/galeria.json, de scripts/galeria.py).
+    static let gallery = ["Pastel", "Noite", "Contorno", "Vivo"]
+
+    /// Lê a galeria do núcleo local (sem internet) e grava o pacote na pasta dos
+    /// pacotes: um SVG por app conhecido. Devolve quantos ícones gravou.
+    static func install(_ name: String) async -> Int {
+        guard gallery.contains(name), let url = URL(string: "http://127.0.0.1:7878/ui/galeria.json"),
+              let res = try? await URLSession.shared.data(from: url),
+              let g = try? JSONSerialization.jsonObject(with: res.0) as? [String: Any],
+              let apps = g["apps"] as? [String: String],
+              let packs = g["packs"] as? [[String: Any]],
+              let pack = packs.first(where: { $0["name"] as? String == name }),
+              let icons = pack["icons"] as? [String: String] else { return 0 }
+        let folder = dir.appendingPathComponent(name)
+        try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        var n = 0
+        // Só letras e números no nome: o arquivo não sai da pasta.
+        for (app, glyph) in apps where !app.isEmpty && key(app) == app {
+            guard let svg = icons[glyph], svg.hasPrefix("<svg") else { continue }
+            if (try? svg.write(to: folder.appendingPathComponent(app + ".svg"), atomically: true, encoding: .utf8)) != nil { n += 1 }
+        }
+        return n
     }
 }
 

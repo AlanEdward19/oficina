@@ -2895,6 +2895,15 @@ fn main() {
                             let _ = p.send_event(UserEvent::DockPack(serde_json::json!({"name": name, "icons": icons}).to_string()));
                         });
                     }
+                    // Galeria: instala o pacote escolhido e avisa a página.
+                    "gallery" => {
+                        let dir = data_dir().join("icones");
+                        let n = packs::install(&dir, arg);
+                        if let Some(d) = docks.get(i) {
+                            let list = serde_json::json!(packs::list(&dir));
+                            let _ = d.view.evaluate_script(&format!("Dock.packs({list}); Dock.galleryDone({}, {n})", serde_json::json!(arg)));
+                        }
+                    }
                     "packdir" => {
                         let dir = data_dir().join("icones");
                         let _ = std::fs::create_dir_all(&dir);

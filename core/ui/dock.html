@@ -580,6 +580,10 @@
   @keyframes popin { from { transform: translateY(8px) scale(.98); opacity: 0; } }
   .panel h2 { font-size: 15px; margin: 0 0 2px; font-weight: 700; letter-spacing: -.01em; }
   .tour p { margin: 6px 0 12px; line-height: 1.45; font-size: 13px; }
+  .galrow { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: .5px solid rgba(128,128,128,.25); }
+  .galrow:first-of-type { border-top: 0; }
+  .galic { display: flex; gap: 6px; margin-top: 6px; }
+  .galic img { width: 34px; height: 34px; }
   .panel h3 { font-size: 11px; margin: 14px 0 6px; font-weight: 600; color: var(--faint); text-transform: uppercase; letter-spacing: .06em; }
   .panel .muted { color: var(--faint); font-size: 12px; }
   .panel button { font: inherit; border: 0; background: none; color: var(--faint); cursor: pointer; padding: 0; font-weight: 500; }
@@ -2574,7 +2578,7 @@ function settingsPanel(tab = "aparencia") {
       <div class="setrow"><span>${t("App aberto")}</span>${seg("indicator", [["ponto", t("Ponto")], ["linha", t("Linha")]])}</div>
       <div class="setrow"><span>${t("Cor do ponto")}</span>${seg("indcolor", [[undefined, t("Do tema")], ["ambiente", t("Do ambiente")]])}</div>
       <div class="setrow"><span>${t("Estilo dos ícones")}</span>${seg("pack", [["original", t("Original")], ["placas", t("Placas")], ["mono", t("Mono")], ["faisca", t("Na cor dela")]], lk.pack || (lk.plates ? "placas" : "original"))}</div>
-      <div class="setrow packrow"><span>${t("Pacote de ícones")}</span>${S.packs && S.packs.length ? seg("iconpack", [[null, t("Nenhum")], ...S.packs.slice(0, 6).map(n => [n, esc(n)])], lk.iconpack || null) : `<span class="muted" style="font-size:12px">${t("Nenhum ainda")}</span>`}<button class="link" title="${t("Cada pasta lá dentro é um pacote; cada imagem tem o nome do app (code.png, spotify.svg)")}" data-h="${on(() => { ipc("packdir"); S.packs = undefined; })}">${t("Abrir pasta")}</button></div>
+      <div class="setrow packrow"><span>${t("Pacote de ícones")}</span>${S.packs && S.packs.length ? seg("iconpack", [[null, t("Nenhum")], ...S.packs.slice(0, 6).map(n => [n, esc(n)])], lk.iconpack || null) : `<span class="muted" style="font-size:12px">${t("Nenhum ainda")}</span>`}<button class="link" title="${t("Cada pasta lá dentro é um pacote; cada imagem tem o nome do app (code.png, spotify.svg)")}" data-h="${on(() => { ipc("packdir"); S.packs = undefined; })}">${t("Abrir pasta")}</button><button class="link" data-h="${on(() => showPop(galleryPanel()))}">${t("Galeria")}</button></div>
       <div class="setrow"><span>${t("Movimento")}</span>${seg("motion", [[undefined, t("Normal")], ["minimo", t("Mínimo")]])}</div>
       <div class="setrow" title="${t("Fora da tomada, os enfeites param e a Dock acorda menos")}"><span>${t("Economia de bateria")}</span>${seg("battery_saver", [[undefined, t("Ligada")], [false, t("Desligada")]])}</div>
       <div class="setrow" title="${t("Vale com “Ocultar automaticamente” ligado")}"><span>${t("Ocultar")}</span>${seg("hide_mode", [[undefined, t("Quando o mouse sai")], ["janela", t("Quando uma janela encosta")]])}</div>
@@ -2814,6 +2818,21 @@ function tour(i) {
   const last = i === steps.length - 1;
   showPop(`<div class="panel tour" style="width:320px"><div class="muted">${i + 1}/${steps.length}</div><h2>${st[1]}</h2><p>${st[2]}</p>
     <div class="foot">${last ? "<span></span>" : `<button data-h="${on(closePop)}">${t("Agora não")}</button>`}<button class="solid" data-h="${on(() => tour(i + 1))}">${last ? t("Pronto") : t("Próximo")}</button></div></div>`, document.querySelector(st[0]));
+}
+
+/// Galeria de ícones: os pacotes que vêm com a Oficina (galeria.json), com uma
+/// prévia. Instalar grava os arquivos na pasta dos pacotes e já liga o pacote.
+function galleryPanel() {
+  if (S.gallery === undefined) {
+    S.gallery = null;
+    fetch("galeria.json").then(r => r.json()).then(g => { S.gallery = g; }).catch(() => { S.gallery = false; })
+      .then(() => { if (S.pop && $("pop").querySelector(".galp")) showPop(galleryPanel()); });
+  }
+  const g = S.gallery, cur = look().iconpack, have = new Set(S.packs || []);
+  const show = ["terminal", "codigo", "globo", "pasta", "musica", "conversa", "foto"];
+  const body = !g ? `<p class="muted">${g === false ? t("Não consegui abrir a galeria.") : t("Abrindo…")}</p>` : g.packs.map(p => `<div class="galrow"><div><b>${esc(p.name)}</b><div class="galic">${show.map(k => p.icons[k] ? `<img src="data:image/svg+xml;base64,${btoa(p.icons[k])}" alt="">` : "").join("")}</div></div>${cur === p.name ? `<span class="muted">${t("Em uso")}</span>` : `<button class="solid" data-h="${on(() => ipc("gallery:" + p.name))}">${have.has(p.name) ? t("Usar") : t("Instalar")}</button>`}</div>`).join("");
+  return `<div class="panel galp" style="width:420px"><h2>${t("Galeria de ícones")}</h2><div class="muted">${t("Desenhos da Oficina para os apps mais comuns, sem internet.")}</div>${body}
+    <div class="foot"><button data-h="${on(() => showPop(settingsPanel("aparencia")))}">${t("Voltar")}</button>${cur ? `<button data-h="${on(() => { setLook({ iconpack: null }); showPop(galleryPanel()); })}">${t("Ícones originais")}</button>` : "<span></span>"}</div></div>`;
 }
 
 let picks = [];
@@ -4988,6 +5007,11 @@ window.Dock = {
     S.media = m && m.title ? { title: String(m.title), artist: String(m.artist || ""), playing: !!m.playing, art } : null;
     refreshWidgets();
     refreshCentral();
+  },
+  /// Um pacote da galeria foi instalado: passa a valer.
+  galleryDone(name, n) {
+    if (n > 0) setLook({ iconpack: String(name) });
+    if (S.pop && $("pop").querySelector(".galp")) showPop(galleryPanel());
   },
   packs(list) {
     S.packs = Array.isArray(list) ? list.map(String) : [];

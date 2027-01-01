@@ -325,6 +325,17 @@ sleep 16
 screencapture -x "$out/rodada8-tour.png"
 stop
 
+# Galeria de ícones: o pacote Noite instalado e ligado.
+OFICINA_GALERIA=Noite OFICINA_DOCK_FIXA=1 "$app/Contents/MacOS/Oficina" >> "$out/oficina-saida.txt" 2>> "$out/oficina-erros.txt" &
+pid=$!
+sleep 18
+/tmp/mouse $((W / 2)) 200; sleep 1
+screencapture -x "$out/rodada8-galeria-noite.png"
+stop
+grep "galeria Noite" "$out/oficina-saida.txt" | tail -1 >> "$out/relatorio.txt"
+ls "$HOME/Library/Application Support/Oficina/icones/Noite" 2>/dev/null | wc -l | sed 's/^/ícones do Noite na pasta: /' >> "$out/relatorio.txt"
+defaults delete $id dockIconPack 2>/dev/null || true
+
 # Estilos dos ícones: os widgets vestem o mesmo estilo (placas, mono, na cor dela).
 defaults write $id dockTheme -string vidro
 for style in placas mono faisca claro-placas; do
