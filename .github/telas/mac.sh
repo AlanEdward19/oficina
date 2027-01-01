@@ -318,6 +318,13 @@ grep -h "Oficina: painel" "$out/oficina-erros.txt" | tail -2 >> "$out/relatorio.
 for f in ~/Library/Logs/DiagnosticReports/Oficina*; do [ -f "$f" ] && cp "$f" "$out/"; done
 defaults delete $id cleanLinksOn; defaults delete $id colorFormat; defaults delete $id quitKeep; defaults delete $id clipboardOn; defaults delete $id rascunhos; defaults delete $id rascunhoPrevia
 
+# Tour da primeira vez: o primeiro passo em cima da Dock.
+OFICINA_TOUR=1 OFICINA_DOCK_FIXA=1 "$app/Contents/MacOS/Oficina" >> "$out/oficina-saida.txt" 2>> "$out/oficina-erros.txt" &
+pid=$!
+sleep 16
+screencapture -x "$out/rodada8-tour.png"
+stop
+
 # Estilos dos ícones: os widgets vestem o mesmo estilo (placas, mono, na cor dela).
 defaults write $id dockTheme -string vidro
 for style in placas mono faisca claro-placas; do

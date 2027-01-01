@@ -579,6 +579,7 @@
   ::-webkit-scrollbar-thumb:hover { background-color: color-mix(in srgb, var(--ink) 42%, transparent); }
   @keyframes popin { from { transform: translateY(8px) scale(.98); opacity: 0; } }
   .panel h2 { font-size: 15px; margin: 0 0 2px; font-weight: 700; letter-spacing: -.01em; }
+  .tour p { margin: 6px 0 12px; line-height: 1.45; font-size: 13px; }
   .panel h3 { font-size: 11px; margin: 14px 0 6px; font-weight: 600; color: var(--faint); text-transform: uppercase; letter-spacing: .06em; }
   .panel .muted { color: var(--faint); font-size: 12px; }
   .panel button { font: inherit; border: 0; background: none; color: var(--faint); cursor: pointer; padding: 0; font-weight: 500; }
@@ -2800,6 +2801,21 @@ function stackPanel(list) {
     <div class="foot"><span></span><button data-h="${on(() => { ipc("folder:downloads"); closePop(); })}">${t("Abrir pasta")}</button></div></div>`;
 }
 
+/// Tour da primeira vez: três passos, cada um apontando para o que explica.
+/// Aparece uma vez só (instalação nova); fechar ou pular conta como visto.
+function tour(i) {
+  const steps = [
+    ['.it[data-kind="envs"]', t("Suas estações"), t("Cada estação guarda os apps de um momento, como Trabalho e Pessoal. Troque com um clique ou com dois dedos no trackpad.")],
+    ['.it[data-kind="app"]', t("Do seu jeito"), t("Arraste apps para a Dock e para fora dela. Com o botão direito você troca o tema, os widgets e os ajustes.")],
+    ['.it.w', t("Widgets"), t("Clique num widget para abrir o painel dele. A Faísca fica de olho nos seus agentes e avisa quando eles precisam de você.")],
+  ].filter(([sel]) => document.querySelector(sel));
+  const st = steps[i];
+  if (!st) return closePop();
+  const last = i === steps.length - 1;
+  showPop(`<div class="panel tour" style="width:320px"><div class="muted">${i + 1}/${steps.length}</div><h2>${st[1]}</h2><p>${st[2]}</p>
+    <div class="foot">${last ? "<span></span>" : `<button data-h="${on(closePop)}">${t("Pular")}</button>`}<button class="solid" data-h="${on(() => tour(i + 1))}">${last ? t("Pronto") : t("Próximo")}</button></div></div>`, document.querySelector(st[0]));
+}
+
 let picks = [];
 function openPicker() {
   ipc("picker");
@@ -4870,6 +4886,8 @@ window.Dock = {
     S.state = { ...s, look: { ...DEFAULT_LOOK, ...(s.look || {}) } };
     S.state.envs = (s.envs || []).map(e => typeof e === "string" ? { name: e } : e);
     render();
+    // Instalação nova: o tour, uma vez. Já marca como visto para não voltar.
+    if (S.state.look.tour === true && !S.toured) { S.toured = true; setTimeout(() => { setLook({ tour: undefined }); tour(0); }, 1200); }
   },
   live(l) {
     const before = JSON.stringify([S.live.run, S.live.open, !!S.live.battery, saving(), S.live.trash > 0, S.live.downloads, S.live.att, S.live.min, S.live.count, S.live.recent, S.live.mins]);

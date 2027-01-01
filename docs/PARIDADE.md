@@ -173,6 +173,7 @@ o Linux num Xvfb, sem placa de vídeo), tira prints e mede CPU e memória parada
 | Ícones nítidos | ✅ ícone grande do Windows (até 256 px em tela de alta densidade), sem margem e em pixel inteiro, e opção de placas |
 | Tamanho da barra | ✅ automático pela altura do monitor, ou de 32 a 96 px; no Mac, igual à Dock do macOS ou de 32 a 96 pt |
 | Auto-ocultar | ✅ não some com um painel aberto; atraso na hora, rápido, normal ou devagar; "Quando uma janela encosta" deixa a Dock à mostra e só some quando uma janela chega na barra (no Mac também) |
+| Tour da primeira vez | ✅ três passos apontando para as estações, um app e um widget; aparece só numa instalação nova |
 | Uma Dock por monitor | ✅ |
 | Ocultar em quais monitores | ✅ Ajustes › Windows › "Ocultar em": todos, só no principal ou só nos outros (a Dock dos outros fica sempre à mostra) |
 | Economia de bateria | ✅ ligada por padrão: fora da tomada, neve, pisca-pisca e mascote passeando param e o relógio da página acorda de 5 em 5 s |
@@ -244,6 +245,7 @@ Feita em SwiftUI (`Dock.swift` e `DockWidgets.swift`), sem página web, para gas
 | Temas | ✅ Vidro escuro e claro, Vidro líquido, Grafite, Faísca, Flutuante (com reflexo dos ícones), Prateleira (3D, com reflexo), Neon, Papel, Canarinho, Meia-noite, Cristal, Foguete, Natal, Noite de neve, Bengala doce, Halloween, Noite assombrada, Doces, Juízo Final, Armadura, Mutante, Galáxia, Lado sombrio e as quatro Magias; tema próprio por estação; tema da época liga sozinho. "Ajustar o tema" troca cantos, cor da barra, contorno, opacidade, brilho e reflexos, com "Restaurar o tema" |
 | Pacotes de ícones | ✅ a mesma pasta do Windows (`Application Support/Oficina/icones`); estilos Original, Placas, Mono e Na cor dela (botão direito › Estilo dos ícones), com as placas dos widgets no mesmo estilo |
 | Atraso para ocultar | ✅ na hora (como a Dock do macOS), rápido, normal ou devagar |
+| Tour da primeira vez | ✅ três passos sobre a Dock (estações, do seu jeito, widgets), uma vez só |
 | Widgets | ✅ 38: uso do Claude, do Codex e do OpenCode, cronômetro, relógio mundial, progresso do tempo, layout do teclado, contribuições no GitHub, Atalhos, relógio digital e analógico, clima, agenda, lembretes, tarefas, nota, sistema, bateria, foco, água, GitHub, conta-gotas, área de transferência, emojis, música, conversor, temporizador, contagem regressiva, rede, captura de tela, favoritos, coleção de apps, AirDrop, prateleira, travar o teclado, ventoinhas, Downloads e Lixeira. Botão direito troca tema e widgets |
 | Pilha de widgets, conversor, música | ✅ a roda do mouse troca o widget da pilha; música do app Música e do Spotify, pelo aviso do próprio player |
 | Temporizador, contagem, rede, captura, favoritos, coleção, Codex, OpenCode, cronômetro, relógio mundial, progresso do tempo, contribuições no GitHub | ✅ os mesmos do Windows; os painéis viram menus |

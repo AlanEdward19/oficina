@@ -171,6 +171,8 @@ impl Dock {
                 Env { name: crate::lang::tr("Pessoal").into(), apps: home, color: Some("#ff375f".into()), theme: None, widgets: None },
             ],
             downloads_seen: crate::system::now(),
+            // A página mostra o tour da primeira vez e apaga a marca.
+            look: serde_json::json!({ "tour": true }),
             ..Dock::default()
         }
     }
@@ -873,6 +875,19 @@ pub fn base64(data: &[u8]) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tour_so_na_primeira_vez() {
+        // Pasta própria, nunca a pasta de dados de verdade.
+        let dir = std::env::temp_dir().join(format!("oficina-tour-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let mut d = Dock::open(&dir);
+        assert_eq!(d.look["tour"], true, "instalação nova mostra o tour");
+        d.look = serde_json::json!({ "size": 48 });
+        d.save(&dir);
+        assert!(Dock::open(&dir).look.get("tour").is_none(), "depois de visto, não volta");
+        let _ = fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn copias_de_seguranca() {

@@ -90,6 +90,8 @@ final class DockStore: ObservableObject {
     private var icons: [String: NSImage] = [:]
     private var names: [String: String] = [:]
     private let finder = "com.apple.finder"
+    /// Instalação nova: a Dock acabou de ser montada (mostra o tour).
+    private(set) var fresh = false
 
     init(home: URL) {
         file = home.appendingPathComponent("dock.json")
@@ -107,6 +109,7 @@ final class DockStore: ObservableObject {
             envs = DockStore.seed()
             active = 0
             save()
+            fresh = true
         }
         refreshRunning()
         prefs.stationWidgets = envs[active].widgets.map { $0.compactMap(DockWidget.init(rawValue:)) }
@@ -1108,7 +1111,18 @@ final class DockController {
         if SystemDock.replacing { SystemDock.enforce() }
         apply()
         syncWidgets()
+        // Instalação nova: o tour, uma vez (OFICINA_TOUR força, para os prints do CI).
+        if store.fresh || ProcessInfo.processInfo.environment["OFICINA_TOUR"] != nil {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    self.tour.start(above: self.panel.frame)
+                }
+            }
+        }
     }
+
+    private let tour = DockTour()
 
     /// O próximo lembrete: na hora, a Faísca fala e ele sai da lista.
     private func scheduleReminder() {
